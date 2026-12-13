@@ -1,0 +1,86 @@
+# Contractor CAD — Development Instructions
+
+Following an independent code review by ChatGPT, implement the following improvements in priority order.
+
+## 1. Construction Accuracy and Modeling
+
+* Store wall height, thickness, framing size, interior finish and exterior finish independently for each wall.
+* Support actual 2×4, 2×6 and 2×8 framing dimensions.
+* Allow precise imperial measurements down to 1/16 inch.
+* Generate floors from closed wall boundaries rather than rectangular bounding boxes.
+* Support L-shaped buildings, additions and multiple intersecting roof sections.
+* Add adjustable roof pitch, overhangs, fascia, rake boards, soffits and roofing materials.
+* Calculate accurate roof surface areas and material quantities.
+* Allow individual doors and windows to be selected, moved, resized and deleted.
+* Distinguish manufacturer unit dimensions from rough opening dimensions.
+
+## 2. Photorealistic Rendering
+
+The rendering quality must be suitable for professional homeowner presentations, not just schematic 3D drawings.
+
+* Upgrade the Three.js rendering pipeline where appropriate.
+* Implement physically based materials with realistic textures, normal maps and roughness maps.
+* Add environmental lighting, ambient occlusion, realistic reflections and improved shadows.
+* Implement realistic transparent glass.
+* Include natural cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood flooring, tile, stone, quartz and painted drywall.
+* Add realistic interior lighting and eye-level walkthrough cameras.
+* Provide separate drafting, interactive 3D and high-quality presentation rendering modes.
+* Investigate browser-based path tracing for photorealistic still images.
+* Allow high-resolution rendering exports.
+
+## 3. Project Management
+
+* Implement complete JSON project saving and loading.
+* Add automatic local saving and recovery.
+* Implement full undo and redo for all editing operations.
+* Add object selection, movement, rotation, duplication and deletion.
+* Add persistent dimension labels.
+* Allow editable material prices, waste factors and labor rates.
+* Separate interior and exterior material takeoffs.
+
+## 4. Manufacturer Product Libraries
+
+Develop an expandable product library supporting:
+
+* Andersen windows and doors.
+* Therma-Tru exterior doors.
+* Kohler tubs, toilets, sinks and fixtures.
+* Marvin and Pella windows.
+* AZEK trim and decking.
+* Kitchen cabinets, bathroom vanities and appliances.
+
+Each verified product should include its manufacturer, model number, actual dimensions, rough opening where applicable, available finishes and source reference.
+
+Support importing manufacturer-provided 3D models where available and permitted. Never invent manufacturer specifications or represent generic models as exact products.
+
+## 5. Intelligent Design Tools
+
+Add a roadmap for the following advanced capabilities:
+
+* Natural-language design commands.
+* Room creation from supplied measurements.
+* Photo and video imports, including footage from Meta Ray-Ban glasses.
+* Assisted room reconstruction from video.
+* Product and manufacturer recognition.
+* Automatic placement of recognized products.
+* Before-and-after renovation presentations.
+* Automatic construction material lists.
+
+Clearly distinguish estimated dimensions from verified measurements. Do not claim accurate reconstruction from photographs or videos without appropriate scale references and validation.
+
+## Development Requirements
+
+* Preserve the single HTML file architecture.
+* Keep the application free to operate without mandatory paid services.
+* Do not remove existing working functionality.
+* Implement improvements incrementally.
+* Test each feature before marking it complete.
+* Test compatibility with Safari, Chrome and iPad browsers.
+* Commit and push each completed feature to GitHub.
+* Maintain an accurate README roadmap.
+* Document known bugs, limitations and incomplete features.
+* Dispose of unused Three.js geometry, materials and textures to prevent memory leaks.
+
+ChatGPT will independently review published changes for bugs, construction accuracy, rendering quality and performance.
+
+The ultimate goal is to combine the precision of AutoCAD, the usability of SketchUp and the presentation quality of professional architectural rendering software into one contractor-focused application.
