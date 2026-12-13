@@ -14,6 +14,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Gable or hip roof over the building footprint, with pitch and overhang. Gable roofs let you pick the ridge direction (click the roof to turn it). Hip roofs keep the ridge on the long side. Erase removes the roof.
 - Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
+- Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
 - Save the current view as a PNG
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, each room's flooring, interior paint, and a rough cost
@@ -27,7 +28,7 @@ Built one feature at a time, each as its own commit.
 - [x] Move and resize doors and windows after placing them
 - [x] Save and load projects (JSON)
 - [x] Floors and rooms with per-room finishes
-- [ ] Dimension labels on the drawing
+- [x] Dimension labels on the drawing
 - [ ] Editable cost rates
 - [ ] Path-traced renders for photorealistic output
 - [ ] Import and export glTF and DXF

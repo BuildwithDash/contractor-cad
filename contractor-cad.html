@@ -28,6 +28,11 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
 #stage{position:relative;min-width:0;min-height:0}
 #view{position:absolute;inset:0}
 #view canvas{display:block;width:100%;height:100%}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:1px 5px;font:500 12px/1.3 'Barlow Semi Condensed',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lbl.room{background:none;border:0;text-align:center;text-shadow:0 0 3px var(--panel),0 0 3px var(--panel),0 0 2px var(--panel)}
+.lbl.room b{display:block;font-size:13px}
+.chk{display:flex;align-items:center;gap:6px;margin-top:10px;color:var(--ink)}
 #status{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-width:calc(100% - 20px)}
 table{width:100%;border-collapse:collapse}
 td{padding:5px 0;border-bottom:1px solid var(--line)}
@@ -79,12 +84,13 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <div class="seg"><button id="mModel" aria-pressed="true">Model</button><button id="mReal" aria-pressed="false">Realistic</button></div>
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Top view</button><button id="p3d">3D view</button></div>
+  <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
   <h2>Project</h2>
   <div class="row"><button id="save">Save project</button><button id="open">Open project</button><input id="file" type="file" accept=".json,application/json" hidden></div>
   <div class="row"><button id="undo">Undo wall</button><button id="sample">Sample house</button><button id="clear">Clear</button><button id="png">Save image</button></div>
   <p class="note">Your work is also kept in this browser between visits.</p>
 </aside>
-<div id="stage"><div id="view"></div><div id="status"></div></div>
+<div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -96,7 +102,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={rooms:[],rsel:null,rstart:null,walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={dims:true,rooms:[],rsel:null,rstart:null,walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 const view=$('view'),status=$('status');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
@@ -205,7 +211,7 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,rate:8.5,color:0xc9a
 const PAINT=.9;
 const rw=m=>m.x1-m.x0,rd=m=>m.z1-m.z0,rarea=m=>rw(m)*rd(m);
 function buildRoom(m,i){const F=FLOORS[m.floor],W=rw(m),D=rd(m);
-  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(W/F.tile,D/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:F.color,roughness:1});
+  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(W/F.tile,D/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
   const f=new THREE.Mesh(new THREE.BoxGeometry(W,.04,D),mat);f.position.set((m.x0+m.x1)/2,.02+i*.001,(m.z0+m.z1)/2);f.receiveShadow=true;f.userData.ri=i;return f}
 function buildFloor(){
@@ -230,6 +236,7 @@ function rebuild(){
   root.children.slice().forEach(c=>{root.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
+  buildLabels();
   const f=buildFloor();f&&root.add(f);S.rooms.forEach((m,i)=>root.add(buildRoom(m,i)));if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}const rf=buildRoof();rf&&root.add(rf);takeoff();autosave();
 }
 
@@ -395,7 +402,7 @@ function setRoof(type){S.roof=type?{type,ridge:$('rr').value}:null;if(type)$('rs
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
 $('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
 function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor}rebuild()}
-$('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();autosave()}};
+$('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();buildLabels();autosave()}};
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 $('rmdel').onclick=()=>{if(S.rsel){S.rooms.splice(S.rooms.indexOf(S.rsel),1);msg(S.rsel.name+' deleted.')}setRoom(null)};
 $('rmdone').onclick=()=>{setRoom(null);msg(hints.room)};
@@ -411,7 +418,27 @@ function frame(top){let x0=0,x1=30,z0=0,z1=20;if(S.walls.length){x0=z0=1e9;x1=z1
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   top?cam.position.set(cx,s*1.5+10,cz+.01):cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
 $('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
-$('png').onclick=()=>{renderer.render(scene,cam);cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
+/* dimension labels: HTML tags placed over the view each frame, and drawn into saved images */
+let labels=[];
+function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
+  const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y,z),el,cls,text})};
+  S.walls.forEach(w=>{const l=fmt(wlen(w));add((w.a[0]+w.b[0])/2,S.H+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
+  S.rooms.forEach(m=>{const d=fmt(rw(m))+' × '+fmt(rd(m))+' · '+Math.round(rarea(m))+' sq ft';add((m.x0+m.x1)/2,.1,(m.z0+m.z1)/2,'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
+const v3=new THREE.Vector3();
+function placeLabels(){const r=view.getBoundingClientRect();labels.forEach(L=>{v3.copy(L.p).project(cam);const vis=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;
+  L.el.style.display=vis?'':'none';if(vis){L.x=(v3.x+1)/2*r.width;L.y=(1-v3.y)/2*r.height;L.el.style.left=L.x+'px';L.el.style.top=L.y+'px'}L.vis=vis})}
+function drawLabels(g,k){const css=getComputedStyle(document.documentElement),panel=css.getPropertyValue('--panel').trim()||'#f6f7f7',ink=css.getPropertyValue('--ink').trim()||'#1c2a31',line=css.getPropertyValue('--line').trim()||'#c7d1d6';
+  g.textAlign='center';g.textBaseline='middle';placeLabels();
+  labels.forEach(L=>{if(!L.vis)return;const x=L.x*k,y=L.y*k,lh=16*k;
+    L.text.forEach((t,i)=>{const room=L.cls==='room',yy=y+(i-(L.text.length-1)/2)*lh;g.font=(room&&i===0?'600 ':'500 ')+(room&&i===0?13:12)*k+"px 'Barlow Semi Condensed',sans-serif";
+      const w=g.measureText(t).width+10*k;
+      if(!room){g.fillStyle=panel;g.strokeStyle=line;g.lineWidth=k;g.fillRect(x-w/2,yy-lh/2,w,lh);g.strokeRect(x-w/2,yy-lh/2,w,lh)}
+      else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
+      g.fillStyle=ink;g.fillText(t,x,yy)})})}
+$('dims').onchange=e=>{S.dims=e.target.checked;buildLabels();autosave()};
+$('png').onclick=()=>{renderer.render(scene,cam);
+  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);drawLabels(g,cv.width/view.getBoundingClientRect().width);
+  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
 $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
   S.walls=[{a:[0,0],b:[30,0],o:[O('door',8),O('window',21)]},{a:[30,0],b:[30,20],o:[O('window',10)]},{a:[30,20],b:[0,20],o:[O('window',7),O('window',22)]},
    {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.rooms=[{name:'Living',floor:'hardwood',x0:0,z0:0,x1:18,z1:20},{name:'Bedroom',floor:'carpet',x0:18,z0:0,x1:30,z1:20}];S.rsel=null;$('roomp').hidden=true;
@@ -419,11 +446,11 @@ $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
-(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam)})();
+(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
-  settings:{wallHeight:S.H,wallThickness:S.T,finish:S.fin,roofPitch:S.pitch,roofOverhang:S.over},
+  settings:{showDimensions:S.dims,wallHeight:S.H,wallThickness:S.T,finish:S.fin,roofPitch:S.pitch,roofOverhang:S.over},
   walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge},
   rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,x0:m.x0,z0:m.z0,x1:m.x1,z1:m.z1}))}}
@@ -436,7 +463,7 @@ function fromJSON(d){
   const rooms=(d.rooms||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
     const q={name:String(m.name||'Room').slice(0,40),floor:m.floor,x0:num(m.x0,-1e4,1e4),z0:num(m.z0,-1e4,1e4),x1:num(m.x1,-1e4,1e4),z1:num(m.z1,-1e4,1e4)};if(q.x1<=q.x0||q.z1<=q.z0)throw new Error('a room has no area');return q});
   endDrag(true);S.sel=null;$('selp').hidden=true;S.rooms=rooms;S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.walls=walls;S.H=num(st.wallHeight??8,6,20);S.T=num(st.wallThickness??.5,.2,2);S.fin=fin;S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.walls=walls;S.H=num(st.wallHeight??8,6,20);S.T=num(st.wallThickness??.5,.2,2);S.fin=fin;S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('ht').value=S.H;$('th').value=String(S.T*12);$('fin').value=S.fin;$('rp').value=String(S.pitch);$('ro').value=S.over;
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge}$('rr').disabled=!!roof&&roof.type==='hip';rebuild()}
 function autosave(){try{localStorage.setItem(AUTOSAVE,JSON.stringify(toJSON()))}catch(e){}}
