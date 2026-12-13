@@ -45,7 +45,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
     <button data-t="window">Add window</button><button data-t="erase">Erase</button>
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
-    <button data-t="move">Move / resize</button><button data-t="orbit">Look around</button>
+    <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="orbit">Look around</button>
   </div>
   <div id="selp" hidden>
     <h2 id="selh">Selected opening</h2>
@@ -53,6 +53,12 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <label for="oh">Height (ft)</label><input id="oh" type="number" min="1" max="18" step="0.25">
     <label for="os">Sill height (ft)</label><input id="os" type="number" min="0" max="15" step="0.25">
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
+  </div>
+  <div id="roomp" hidden>
+    <h2>Selected room</h2>
+    <label for="rmn">Name</label><input id="rmn" type="text" maxlength="40" style="width:100%">
+    <label for="rmf">Floor finish</label><select id="rmf"></select>
+    <div class="row"><button id="rmdel">Delete room</button><button id="rmdone">Done</button></div>
   </div>
   <h2>Walls</h2>
   <label for="ht">Height (ft)</label><input id="ht" type="number" min="6" max="20" step="0.5" value="8">
@@ -82,7 +88,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
-  <p class="note">Rates are placeholder averages for quick estimates. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste. Roof rafters are 2×8 at 16 in on center, sheathing is 4×8 OSB, shingles are 3 bundles per square, both with 10% waste. Gable ends count toward exterior finish. Hip roofs add four hip rafters, and jack rafters are counted at 16 in on center along the eaves.</p>
+  <p class="note">Rates are placeholder averages for quick estimates. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste. Roof rafters are 2×8 at 16 in on center, sheathing is 4×8 OSB, shingles are 3 bundles per square, both with 10% waste. Gable ends count toward exterior finish. Hip roofs add four hip rafters, and jack rafters are counted at 16 in on center along the eaves. Room floors include 10% waste. Interior paint covers each room's walls at full height, two coats.</p>
 </aside>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -90,7 +96,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={sel:null,walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={rooms:[],rsel:null,rstart:null,walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 const view=$('view'),status=$('status');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
@@ -117,6 +123,10 @@ const draws={
  planks:(g,s)=>{const C=6,cw=s/C;for(let c=0;c<C;c++){g.fillStyle=`hsl(30,45%,${rnd(36,50)}%)`;g.fillRect(c*cw,0,cw,s);g.fillStyle='rgba(0,0,0,.35)';g.fillRect(c*cw,0,2,s);g.fillRect(c*cw,rnd(10,s-10),cw,2)}noise(g,s,14)},
  shingle:(g,s)=>{const R=10,C=8,rh=s/R,cw=s/C;g.fillStyle='#2b2c2e';g.fillRect(0,0,s,s);
   for(let r=0;r<R;r++)for(let c=-1;c<=C;c++){g.fillStyle=`hsl(210,${rnd(3,8)}%,${rnd(22,33)}%)`;g.fillRect(c*cw+(r%2)*cw/2+1,r*rh,cw-2,rh-3)}noise(g,s,22)},
+ tile:(g,s)=>{const C=4,cw=s/C;g.fillStyle='#9c9a94';g.fillRect(0,0,s,s);for(let r=0;r<C;r++)for(let c=0;c<C;c++){g.fillStyle=`hsl(40,${rnd(6,10)}%,${rnd(82,88)}%)`;g.fillRect(c*cw+2,r*cw+2,cw-4,cw-4)}noise(g,s,12)},
+ carpet:(g,s)=>{g.fillStyle='#8d8579';g.fillRect(0,0,s,s);noise(g,s,40)},
+ vinyl:(g,s)=>{const C=5,cw=s/C;for(let c=0;c<C;c++){g.fillStyle=`hsl(35,18%,${rnd(66,74)}%)`;g.fillRect(c*cw,0,cw,s);g.fillStyle='rgba(0,0,0,.18)';g.fillRect(c*cw,0,1,s);g.fillRect(c*cw,rnd(10,s-10),cw,1)}noise(g,s,10)},
+ concrete:(g,s)=>{g.fillStyle='#a7a6a1';g.fillRect(0,0,s,s);noise(g,s,22)},
  grass:(g,s)=>{g.fillStyle='#5d7d42';g.fillRect(0,0,s,s);noise(g,s,46)}
 };
 const cache={};const T=(k,rep)=>cache[k+rep]||(cache[k+rep]=tex(draws[k],rep));
@@ -189,11 +199,20 @@ function buildRoof(){
     m.castShadow=m.receiveShadow=true;m.userData.roof=true;g.add(m)});
   g.position.set(r.cx,0,r.cz);if(!r.alongX)g.rotation.y=Math.PI/2;return g;
 }
+/* rooms: rectangles with a floor finish. Rates are per sq ft installed material; tile size in ft sets the texture scale */
+const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,rate:8.5,color:0xc9a27a},tile:{name:'Ceramic tile',tex:'tile',tile:4,rate:7,color:0xe4e1d8},
+  carpet:{name:'Carpet',tex:'carpet',tile:3,rate:4,color:0xa49b8e},vinyl:{name:'Vinyl plank',tex:'vinyl',tile:5,rate:3.5,color:0xcfc3b0},concrete:{name:'Sealed concrete',tex:'concrete',tile:6,rate:1.5,color:0xb3b2ad}};
+const PAINT=.9;
+const rw=m=>m.x1-m.x0,rd=m=>m.z1-m.z0,rarea=m=>rw(m)*rd(m);
+function buildRoom(m,i){const F=FLOORS[m.floor],W=rw(m),D=rd(m);
+  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(W/F.tile,D/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:F.color,roughness:1});
+  if(m===S.rsel){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
+  const f=new THREE.Mesh(new THREE.BoxGeometry(W,.04,D),mat);f.position.set((m.x0+m.x1)/2,.02+i*.001,(m.z0+m.z1)/2);f.receiveShadow=true;f.userData.ri=i;return f}
 function buildFloor(){
   if(S.walls.length<3)return null;
   const [x0,x1,z0,z1]=bbox();
   const W=x1-x0,D=z1-z0;if(W<3||D<3)return null;
-  const m=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(W/4,D/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
+  const m=new THREE.MeshStandardMaterial(S.rooms.length?{color:S.real?0x9d9c97:0xc4ced3,roughness:1}:S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(W/4,D/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
   const f=new THREE.Mesh(new THREE.BoxGeometry(W,.3,D),m);f.position.set((x0+x1)/2,-.15,(z0+z1)/2);f.receiveShadow=true;return f;
 }
 /* selected opening panel (move tool) */
@@ -211,11 +230,13 @@ function rebuild(){
   root.children.slice().forEach(c=>{root.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
-  const f=buildFloor();f&&root.add(f);const rf=buildRoof();rf&&root.add(rf);takeoff();autosave();
+  const f=buildFloor();f&&root.add(f);S.rooms.forEach((m,i)=>root.add(buildRoom(m,i)));if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}const rf=buildRoof();rf&&root.add(rf);takeoff();autosave();
 }
 
 /* preview objects */
 const ring=new THREE.Mesh(new THREE.RingGeometry(.35,.5,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xf0b400,depthTest:false}));ring.renderOrder=9;ring.visible=false;scene.add(ring);
+const rg=new THREE.BufferGeometry().setFromPoints([0,1,2,3].map(()=>new THREE.Vector3()));
+const rect=new THREE.LineLoop(rg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));rect.renderOrder=9;rect.visible=false;rect.frustumCulled=false;scene.add(rect);
 const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
 
@@ -243,6 +264,7 @@ function setMode(r){S.real=r;$('mModel').setAttribute('aria-pressed',!r);$('mRea
 /* takeoff */
 const fmt=ft=>{const t=Math.round(ft*12);return Math.floor(t/12)+"'-"+(t%12)+'"'};
 const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 function takeoff(){
   let L=0,gross=0,op=0,dr=0,wn=0,studs=0,plates=0;
   S.walls.forEach(w=>{const l=wlen(w);L+=l;gross+=l*S.H;studs+=Math.ceil(l*.75)+1+4*w.o.length;plates+=Math.ceil(3*l/8);
@@ -254,16 +276,20 @@ function takeoff(){
   if(r){osb=Math.ceil(ra/32*1.1);bundles=Math.ceil(ra/100*3*1.1);c.osb=osb*24;c.shingles=bundles*38;
     if(r.hip){rafters=Math.ceil(r.perim*.75);c.rafters=ra*.75*1.6+4*r.hipLen*2.4}
     else{rafters=2*(Math.ceil(r.L*.75)+1);c.rafters=rafters*r.slope*1.6}}
+  let paint=0;S.rooms.forEach((m,i)=>{const F=FLOORS[m.floor];c['room'+i]=rarea(m)*F.rate*1.1;paint+=2*(rw(m)+rd(m))*S.H});
+  if(S.rooms.length)c.paint=paint*PAINT;
   const rows=[['Wall length',fmt(L)],['Net wall area',Math.round(net)+' sq ft'],['Doors',dr],['Windows',wn],
    ['Studs ('+studs+')',usd(c.studs)],['Plates ('+plates+')',usd(c.plates)],['Drywall ('+sheets+' sheets)',usd(c.dry)],
    ['Exterior finish ('+S.fin+')',usd(c.fin)],['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
   if(r)rows.push([(r.hip?'Hip':'Gable')+' roof area',Math.round(ra)+' sq ft ('+S.pitch+'/12)'],[(r.hip?'Rafters ('+rafters+') + 4 hips':'Rafters ('+rafters+')'),usd(c.rafters)],['Roof sheathing ('+osb+' sheets)',usd(c.osb)],['Shingles ('+bundles+' bundles)',usd(c.shingles)]);
+  S.rooms.forEach((m,i)=>rows.push([esc(m.name)+': '+Math.round(rarea(m))+' sq ft '+FLOORS[m.floor].name.toLowerCase(),usd(c['room'+i])]));
+  if(S.rooms.length)rows.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)]);
   $('to').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')+`<tr class="t"><td>Rough materials</td><td>${usd(Object.values(c).reduce((a,b)=>a+b,0))}</td></tr>`;
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='move'&&S.sel)setSel(null);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',room:'Click two opposite corners to draw a room. Click a room to rename it or change its floor.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
   ring.visible=false;msg(hints[t])}
@@ -309,6 +335,9 @@ cv.addEventListener('pointerdown',e=>{if(S.tool!=='move'||e.button!==0)return;
 cv.addEventListener('pointermove',e=>{
   if(drag){dragTo(e);return}
   if(S.tool==='move'){const h=wallHit(e);cv.style.cursor=h&&h.object.userData.oi!==undefined?'grab':''}
+  if(S.tool==='room'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+    if(S.rstart){const a=rg.attributes.position,q=S.rstart;a.setXYZ(0,q[0],.06,q[1]);a.setXYZ(1,p[0],.06,q[1]);a.setXYZ(2,p[0],.06,p[1]);a.setXYZ(3,q[0],.06,p[1]);a.needsUpdate=true;rect.visible=true;
+      msg('Room '+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
@@ -322,6 +351,14 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push({a:S.start,b:p,o:[]});S.start=p;rebuild()}}
+  else if(S.tool==='room'){
+    if(!S.rstart){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.ri!==undefined||x.object.userData.wi!==undefined);
+      if(h&&h.object.userData.ri!==undefined){setRoom(S.rooms[h.object.userData.ri]);msg('Room selected. Rename it or change its floor on the left.');return}
+      const p=groundPt(e);if(!p)return;if(S.rsel)setRoom(null);S.rstart=p;msg('Click the opposite corner.');return}
+    const p=groundPt(e),q=S.rstart;if(!p)return;S.rstart=null;rect.visible=false;
+    const m={name:'Room '+(S.rooms.length+1),floor:'hardwood',x0:Math.min(p[0],q[0]),x1:Math.max(p[0],q[0]),z0:Math.min(p[1],q[1]),z1:Math.max(p[1],q[1])};
+    if(rw(m)<2||rd(m)<2){msg('Rooms need to be at least 2 ft on each side. Click a first corner to try again.');return}
+    S.rooms.push(m);setRoom(m);msg(m.name+' added, '+Math.round(rarea(m))+' sq ft. Name it and pick a floor on the left.')}
   else if(S.tool==='roof'||S.tool==='hip'){if(S.walls.length<3){msg('Draw at least three walls before adding a roof.');return}
     setRay(e);if(!ray.intersectObjects(root.children,true).length)return;
     const type=S.tool==='hip'?'hip':'gable',name=type==='hip'?'Hip':'Gable';
@@ -329,7 +366,9 @@ cv.addEventListener('pointerup',e=>{
     else if(type==='hip')msg('A hip roof\'s ridge always runs along the long side.');
     else{const r=roofDims();S.roof.ridge=r&&r.alongX?'z':'x';$('rr').value=S.roof.ridge;rebuild();msg('Ridge turned.')}}
   else if(S.tool!=='orbit'){setRay(e);const hits=ray.intersectObjects(root.children,true);
-    if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof);if(hr&&hr.object.userData.roof){setRoof(null);msg('Roof removed.');return}}
+    if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof||x.object.userData.ri!==undefined);
+      if(hr&&hr.object.userData.roof){setRoof(null);msg('Roof removed.');return}
+      if(hr&&hr.object.userData.ri!==undefined){const m=S.rooms.splice(hr.object.userData.ri,1)[0];rebuild();msg(m.name+' removed.');return}}
     const h=hits.find(x=>x.object.userData.wi!==undefined);if(!h)return;
     const i=h.object.userData.wi,w=S.walls[i];
     if(S.tool==='erase'){const k=h.object.userData.oi;
@@ -342,7 +381,7 @@ cv.addEventListener('pointerup',e=>{
 });
 cv.addEventListener('pointercancel',()=>endDrag(true));
 cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
-addEventListener('keydown',e=>{if(e.key==='Escape')endDrag(true);if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
 
 /* controls */
 document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
@@ -354,6 +393,12 @@ $('ro').oninput=e=>{S.over=Math.min(3,Math.max(0,+e.target.value||0));rebuild()}
 $('rr').onchange=e=>{if(S.roof){S.roof.ridge=e.target.value;rebuild()}};
 function setRoof(type){S.roof=type?{type,ridge:$('rr').value}:null;if(type)$('rs').value=type;$('rr').disabled=type==='hip';rebuild()}
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
+$('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
+function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor}rebuild()}
+$('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();autosave()}};
+$('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
+$('rmdel').onclick=()=>{if(S.rsel){S.rooms.splice(S.rooms.indexOf(S.rsel),1);msg(S.rsel.name+' deleted.')}setRoom(null)};
+$('rmdone').onclick=()=>{setRoom(null);msg(hints.room)};
 ['ow','oh','os'].forEach(id=>$(id).onchange=resizeSel);
 $('odel').onclick=()=>{const w=ownerOf(S.sel);if(w){w.o.splice(w.o.indexOf(S.sel),1);msg(oname(S.sel)[0].toUpperCase()+oname(S.sel).slice(1)+' deleted.')}setSel(null)};
 $('odone').onclick=()=>{setSel(null);msg(hints.move)};
@@ -361,7 +406,7 @@ $('rdel').onclick=()=>setRoof(null);
 $('mModel').onclick=()=>setMode(false);$('mReal').onclick=()=>setMode(true);
 $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>{S.walls.pop();S.start=null;line.visible=false;rebuild()};
-$('clear').onclick=()=>{S.walls=[];S.roof=null;S.start=null;line.visible=false;rebuild()};
+$('clear').onclick=()=>{S.walls=[];S.rooms=[];S.rsel=null;$('roomp').hidden=true;S.roof=null;S.start=null;line.visible=false;rebuild()};
 function frame(top){let x0=0,x1=30,z0=0,z1=20;if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   top?cam.position.set(cx,s*1.5+10,cz+.01):cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
@@ -369,7 +414,8 @@ $('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
 $('png').onclick=()=>{renderer.render(scene,cam);cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
 $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
   S.walls=[{a:[0,0],b:[30,0],o:[O('door',8),O('window',21)]},{a:[30,0],b:[30,20],o:[O('window',10)]},{a:[30,20],b:[0,20],o:[O('window',7),O('window',22)]},
-   {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.start=null;setRoof($('rs').value);frame(false)};
+   {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.rooms=[{name:'Living',floor:'hardwood',x0:0,z0:0,x1:18,z1:20},{name:'Bedroom',floor:'carpet',x0:18,z0:0,x1:30,z1:20}];S.rsel=null;$('roomp').hidden=true;
+  S.start=null;setRoof($('rs').value);frame(false)};
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
@@ -379,14 +425,17 @@ const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
   settings:{wallHeight:S.H,wallThickness:S.T,finish:S.fin,roofPitch:S.pitch,roofOverhang:S.over},
   walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,sill:o.sill}))})),
-  roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge}}}
+  roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge},
+  rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,x0:m.x0,z0:m.z0,x1:m.x1,z1:m.z1}))}}
 function fromJSON(d){
   const num=(v,lo,hi)=>{v=+v;if(!isFinite(v)||v<lo||v>hi)throw new Error('a value is missing or out of range');return v},pt=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a wall corner is not a pair of numbers');return[num(q[0],-1e4,1e4),num(q[1],-1e4,1e4)]};
   if(!d||d.app!=='contractor-cad'||!Array.isArray(d.walls))throw new Error('it is not a Contractor CAD project');
   const st=d.settings||{},walls=d.walls.map(w=>({a:pt(w.a),b:pt(w.b),o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
     return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100)}})}));
   const fin=['plaster','brick','siding'].includes(st.finish)?st.finish:'plaster',roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto'};
-  endDrag(true);S.sel=null;$('selp').hidden=true;S.start=null;line.visible=false;
+  const rooms=(d.rooms||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
+    const q={name:String(m.name||'Room').slice(0,40),floor:m.floor,x0:num(m.x0,-1e4,1e4),z0:num(m.z0,-1e4,1e4),x1:num(m.x1,-1e4,1e4),z1:num(m.z1,-1e4,1e4)};if(q.x1<=q.x0||q.z1<=q.z0)throw new Error('a room has no area');return q});
+  endDrag(true);S.sel=null;$('selp').hidden=true;S.rooms=rooms;S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.walls=walls;S.H=num(st.wallHeight??8,6,20);S.T=num(st.wallThickness??.5,.2,2);S.fin=fin;S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('ht').value=S.H;$('th').value=String(S.T*12);$('fin').value=S.fin;$('rp').value=String(S.pitch);$('ro').value=S.over;
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge}$('rr').disabled=!!roof&&roof.type==='hip';rebuild()}
