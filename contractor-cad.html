@@ -43,9 +43,16 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <h2>Tool</h2>
   <div class="tools" id="tools">
     <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
-    <button data-t="window">Add window</button><button data-t="erase">Erase wall</button>
+    <button data-t="window">Add window</button><button data-t="erase">Erase</button>
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
-    <button data-t="orbit">Look around</button>
+    <button data-t="move">Move / resize</button><button data-t="orbit">Look around</button>
+  </div>
+  <div id="selp" hidden>
+    <h2 id="selh">Selected opening</h2>
+    <label for="ow">Width (ft)</label><input id="ow" type="number" min="1.5" max="16" step="0.5">
+    <label for="oh">Height (ft)</label><input id="oh" type="number" min="1" max="18" step="0.25">
+    <label for="os">Sill height (ft)</label><input id="os" type="number" min="0" max="15" step="0.25">
+    <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
   </div>
   <h2>Walls</h2>
   <label for="ht">Height (ft)</label><input id="ht" type="number" min="6" max="20" step="0.5" value="8">
@@ -81,7 +88,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={sel:null,walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 const view=$('view'),status=$('status');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
@@ -133,8 +140,9 @@ function buildWall(w,i){
   const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);
   const m=new THREE.Mesh(g,wallMat());m.castShadow=m.receiveShadow=true;m.userData.wi=i;
   const grp=new THREE.Group();grp.add(m);
-  w.o.forEach(o=>{const d=o.type==='door',b=new THREE.Mesh(new THREE.BoxGeometry(o.w-.2,o.h-.1,d?.15:.05),d?doorMat():glassMat());
-    b.position.set(o.x,o.sill+o.h/2,0);b.castShadow=d;b.userData.wi=i;grp.add(b)});
+  w.o.forEach((o,k)=>{const d=o.type==='door',b=new THREE.Mesh(new THREE.BoxGeometry(o.w-.2,o.h-.1,d?.15:.05),d?doorMat():glassMat());
+    if(o===S.sel){b.material.emissive=new THREE.Color(0xf0b400);b.material.emissiveIntensity=.55}
+    b.position.set(o.x,o.sill+o.h/2,0);b.castShadow=d;b.userData.wi=i;b.userData.oi=k;grp.add(b)});
   grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
 }
 function bbox(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}));return[x0,x1,z0,z1]}
@@ -186,8 +194,20 @@ function buildFloor(){
   const m=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(W/4,D/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
   const f=new THREE.Mesh(new THREE.BoxGeometry(W,.3,D),m);f.position.set((x0+x1)/2,-.15,(z0+z1)/2);f.receiveShadow=true;return f;
 }
+/* selected opening panel (move tool) */
+const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
+function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
+  $('selh').textContent='Selected '+oname(o);$('ow').value=o.w;$('oh').value=o.h;$('os').value=o.sill;$('os').disabled=o.type==='door'}
+function setSel(o){S.sel=o;showSel();rebuild()}
+function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
+  const n={type:o.type,w:+$('ow').value,h:+$('oh').value,sill:o.type==='door'?0:+$('os').value};
+  if(!(n.w>=1.5&&n.h>=1&&n.sill>=0)){msg('Enter a width of at least 1½ ft and a height of at least 1 ft.');return}
+  if(n.sill+n.h>S.H-.5){msg('That '+oname(o)+' is too tall for '+S.H+' ft walls. Keep the top at least 6 in below the wall top.');showSel();return}
+  const f=fitX(w,n,o.x,o);if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
+  Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall.')}
 function rebuild(){
   root.children.slice().forEach(c=>{root.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())});
+  if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
   const f=buildFloor();f&&root.add(f);const rf=buildRoof();rf&&root.add(rf);takeoff();
 }
@@ -240,8 +260,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall to remove it.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){S.tool=t;S.start=null;line.visible=false;
+const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(t!=='move'&&S.sel)setSel(null);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
   ring.visible=false;msg(hints[t])}
@@ -253,7 +273,40 @@ function groundPt(e){setRay(e);if(!ray.ray.intersectPlane(pl,pt))return null;
   if(S.start){const dx=x-S.start[0],dz=z-S.start[1];if(Math.abs(dz)<Math.abs(dx)*.09)z=S.start[1];else if(Math.abs(dx)<Math.abs(dz)*.09)x=S.start[0]}
   return[x,z]}
 const cv=renderer.domElement;
+/* openings: shared fit check for placing and moving. skip is an opening to leave out of the overlap test */
+const oname=o=>o.type==='door'?'door':'window';
+function fitX(w,o,x,skip){const len=wlen(w);
+  if(len<o.w+1)return{err:'That wall is too short for a '+oname(o)+'.'};
+  x=Math.min(Math.max(Math.round(x*2)/2,o.w/2+.5),len-o.w/2-.5);
+  if(w.o.some(q=>q!==skip&&Math.abs(q.x-x)<(q.w+o.w)/2+.3))return{err:'That spot is taken. Try another position along the wall.'};
+  return{x}}
+function wallHit(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.wi!==undefined);return h||null}
+const localX=h=>h.object.parent.worldToLocal(h.point.clone()).x;
+/* move tool: drag state holds the opening, where it started, and the grab offset from its center */
+let drag=null;
+function endDrag(cancel){if(!drag)return;const d=drag;drag=null;ctl.enabled=true;
+  if(cancel&&(d.w!==d.w0||d.o.x!==d.x0)){d.w.o.splice(d.w.o.indexOf(d.o),1);d.o.x=d.x0;d.w0.o.push(d.o);rebuild();msg('Move cancelled.')}
+  else if(!cancel)msg(d.w===d.w0&&d.o.x===d.x0?oname(d.o)[0].toUpperCase()+oname(d.o).slice(1)+' selected. Drag to move it, or change its size on the left.'
+    :oname(d.o)[0].toUpperCase()+oname(d.o).slice(1)+' moved. Its center is '+fmt(d.o.x)+' from the wall start.');
+  cv.style.cursor=S.tool==='move'?'grab':''}
+/* where the pointer meets the current wall's plane, as distance along the wall, or null when off the wall */
+function alongWall(e,w){setRay(e);const len=wlen(w),d=new THREE.Vector3((w.b[0]-w.a[0])/len,0,(w.b[1]-w.a[1])/len),a=new THREE.Vector3(w.a[0],0,w.a[1]);
+  const q=ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(-d.z,0,d.x),a),new THREE.Vector3());
+  if(!q||q.y<0||q.y>S.H+1)return null;const x=q.sub(a).dot(d);return x>=0&&x<=len?x:null}
+function dragTo(e){const o=drag.o;let w=drag.w,x=alongWall(e,w);
+  if(x===null){const h=wallHit(e);if(!h)return;w=S.walls[h.object.userData.wi];x=localX(h)}else x-=drag.off;
+  const f=fitX(w,o,x,o);if(f.err){msg(f.err);return}
+  const hop=w!==drag.w;
+  if(hop){drag.w.o.splice(drag.w.o.indexOf(o),1);w.o.push(o);drag.w=w;drag.off=0}
+  if(hop||o.x!==f.x){o.x=f.x;rebuild()}
+  msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' center '+fmt(o.x)+' along a '+fmt(wlen(w))+' wall. Release to drop, Esc to cancel.')}
+cv.addEventListener('pointerdown',e=>{if(S.tool!=='move'||e.button!==0)return;
+  const h=wallHit(e);if(!h||h.object.userData.oi===undefined)return;
+  const w=S.walls[h.object.userData.wi],o=w.o[h.object.userData.oi];
+  drag={o,w,w0:w,x0:o.x,off:localX(h)-o.x};ctl.enabled=false;if(S.sel!==o)setSel(o);cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
 cv.addEventListener('pointermove',e=>{
+  if(drag){dragTo(e);return}
+  if(S.tool==='move'){const h=wallHit(e);cv.style.cursor=h&&h.object.userData.oi!==undefined?'grab':''}
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
@@ -261,6 +314,8 @@ cv.addEventListener('pointermove',e=>{
 let down=null;
 cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY,e.button]);
 cv.addEventListener('pointerup',e=>{
+  if(drag){endDrag(false);return}
+  if(S.tool==='move'){if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<=4&&S.sel){const h=wallHit(e);if(!h||h.object.userData.oi===undefined){setSel(null);msg(hints.move)}}return}
   if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
@@ -275,16 +330,17 @@ cv.addEventListener('pointerup',e=>{
     if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof);if(hr&&hr.object.userData.roof){setRoof(null);msg('Roof removed.');return}}
     const h=hits.find(x=>x.object.userData.wi!==undefined);if(!h)return;
     const i=h.object.userData.wi,w=S.walls[i];
-    if(S.tool==='erase'){S.walls.splice(i,1);rebuild();return}
-    const d=S.tool==='door',o={type:S.tool,w:d?3:3.5,h:d?6.8:4,sill:d?0:3,x:h.object.parent.worldToLocal(h.point.clone()).x},len=wlen(w);
+    if(S.tool==='erase'){const k=h.object.userData.oi;
+      if(k!==undefined){const o=w.o.splice(k,1)[0];rebuild();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' removed.');return}
+      S.walls.splice(i,1);rebuild();return}
+    const d=S.tool==='door',o={type:S.tool,w:d?3:3.5,h:d?6.8:4,sill:d?0:3};
     if(S.H<o.sill+o.h+.5){msg('Walls are too short for that opening.');return}
-    if(len<o.w+1){msg('That wall is too short for a '+S.tool+'.');return}
-    o.x=Math.min(Math.max(Math.round(o.x*2)/2,o.w/2+.5),len-o.w/2-.5);
-    if(w.o.some(q=>Math.abs(q.x-o.x)<(q.w+o.w)/2+.3)){msg('That spot is taken. Try another position along the wall.');return}
-    w.o.push(o);rebuild()}
+    const f=fitX(w,o,localX(h));if(f.err){msg(f.err);return}
+    o.x=f.x;w.o.push(o);rebuild()}
 });
+cv.addEventListener('pointercancel',()=>endDrag(true));
 cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
+addEventListener('keydown',e=>{if(e.key==='Escape')endDrag(true);if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
 
 /* controls */
 document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
@@ -296,6 +352,9 @@ $('ro').oninput=e=>{S.over=Math.min(3,Math.max(0,+e.target.value||0));rebuild()}
 $('rr').onchange=e=>{if(S.roof){S.roof.ridge=e.target.value;rebuild()}};
 function setRoof(type){S.roof=type?{type,ridge:$('rr').value}:null;if(type)$('rs').value=type;$('rr').disabled=type==='hip';rebuild()}
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
+['ow','oh','os'].forEach(id=>$(id).onchange=resizeSel);
+$('odel').onclick=()=>{const w=ownerOf(S.sel);if(w){w.o.splice(w.o.indexOf(S.sel),1);msg(oname(S.sel)[0].toUpperCase()+oname(S.sel).slice(1)+' deleted.')}setSel(null)};
+$('odone').onclick=()=>{setSel(null);msg(hints.move)};
 $('rdel').onclick=()=>setRoof(null);
 $('mModel').onclick=()=>setMode(false);$('mReal').onclick=()=>setMode(true);
 $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
@@ -313,6 +372,7 @@ $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
 (function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam)})();
+window.__cad={S,cam,root,rebuild,frame};/* hook for automated tests */
 resize();setTool('wall');$('sample').click();setMode(false);
 })();
 </script>
