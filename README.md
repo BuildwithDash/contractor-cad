@@ -12,7 +12,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Move doors and windows by dragging them along a wall or onto another wall, and resize them (width, height, sill height) after placing them
 - Erase walls, doors and windows, undo, clear, and load a sample house
 - Click inside any space the walls close off to make a room of that exact shape (or click two corners for a rectangle), with a name and floor finish (hardwood, ceramic tile, carpet, vinyl plank, sealed concrete), shown on the floor in both views. Room areas are net, measured to the inside faces of the walls
-- Gable or hip roof over the building footprint, with pitch and overhang. Gable roofs let you pick the ridge direction (click the roof to turn it). Hip roofs keep the ridge on the long side. Erase removes the roof.
+- Gable or hip roofs over each closed building outline. L-, T- and U-shaped buildings and additions are split into rectangular roof sections, largest first; a smaller wing runs its ridge into the main roof and stops where the ridges meet, so the sections intersect in valleys. Click a section with the Gable or Hip tool to change just that section, turn its ridge, or set its own pitch (3/12 to 12/12). Overhang, roofing (architectural asphalt shingles, red cedar shakes, standing-seam metal) and trim (painted white or red cedar 1×8 fascia, rake boards and boxed soffits) apply to the whole roof. Gable-end walls carry the wall finish. Erase removes the roof.
 - Each wall has its own height, framing (2×4, 2×6 or 2×8 at actual 3½, 5½ or 7¼ in depth), interior finish (½ or ⅝ in drywall, or none) and exterior finish (stucco, lap siding, brick veneer, or none for interior walls). Thickness comes from the assembly (studs, drywall, 7/16 in OSB sheathing, cladding) unless you override it. Edit wall changes one wall; the New walls settings apply to walls you draw next
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
@@ -21,7 +21,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Export the 3D model as glTF (.glb, in meters) and the plan as DXF (inches, on A-WALL, A-DOOR, A-GLAZ, A-AREA and A-ANNO-DIMS layers, with door swings, room names and wall lengths)
 - Import a DXF as walls (lines and polylines, in the file's units; centerlines are used when the file has an A-WALL-CNTR layer), or a glTF model as a reference object
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
-- Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, each room's flooring, interior paint, and a rough cost
+- Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof surface area measured over the union of the roof sections (where two overlap the higher surface counts once), ridge, hip, valley, eave and rake lengths, rafters, hip and valley rafters, sheathing, underlayment, roofing with 10% waste (15% with hips or valleys), ridge cap, valley membrane, drip edge, fascia and rake boards, soffit, each room's flooring, interior paint, and a rough cost
 - Edit every rate in the takeoff (lumber, drywall, finishes, doors, windows, roofing, flooring, paint). Your rates are saved with the project
 
 ## Roadmap
@@ -45,9 +45,9 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 - [x] Actual 2×4, 2×6 and 2×8 framing dimensions
 - [x] Precise imperial measurements down to 1/16 inch
 - [x] Floors generated from closed wall boundaries instead of bounding boxes
-- [ ] L-shaped buildings, additions and multiple intersecting roof sections
-- [ ] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
-- [ ] Accurate roof surface areas and material quantities
+- [x] L-shaped buildings, additions and multiple intersecting roof sections
+- [x] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
+- [x] Accurate roof surface areas and material quantities
 - [x] Select, move, resize and delete individual doors and windows
 - [ ] Manufacturer unit dimensions kept separate from rough opening dimensions
 
@@ -107,12 +107,15 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 ## Known bugs and limitations
 
 - Browser testing is automated in Chromium only, including an iPad-sized touch emulation. Safari and real iPads have not been tested yet.
-- Roofs follow the rectangle around all the walls, so L-shaped buildings get one oversized roof.
+- Roof sections come from outlines made of walls that meet at right angles. An outline with angled walls gets one roof over the rectangle around it. Walls that do not close a loop get one roof over the rectangle around all walls.
+- A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.
+- Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
+- Roof surface area, eaves, rakes and ridges are measured from the roof as modeled; eave and rake lengths are sampled every 1/2 in.
 - The slab and rooms need walls that meet exactly (use corner snapping). Walls that stop short of each other do not close a space.
 - Rooms keep their shape when walls move; redraw a room after reshaping its walls.
 - Wall corners are butted, not mitered or framed as real corners.
 - The exterior face of each wall is the side outside the building outline. Walls that are not part of a closed outline fall back to facing away from the middle of the building; use Flip exterior side when that is wrong.
-- The roof sits on the tallest wall and uses the thickest exterior wall, so walls of mixed heights leave gaps under the roof.
+- Each roof section sits on the tallest wall along its edges and uses the thickest exterior wall there. Walls of mixed heights under one section leave gaps under the roof.
 - The material takeoff is a rough estimate. Rates are placeholder averages.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
