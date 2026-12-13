@@ -25,17 +25,94 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 
 ## Roadmap
 
-Built one feature at a time, each as its own commit.
+Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. An item is ticked only after it has been tested.
 
-- [x] Gable roof tool
-- [x] Hip roof tool
+### Done before CLAUDE.md
+
+- [x] Gable and hip roof tools
 - [x] Move and resize doors and windows after placing them
-- [x] Save and load projects (JSON)
-- [x] Floors and rooms with per-room finishes
+- [x] Save and load projects (JSON), with autosave in the browser
+- [x] Rectangular rooms with per-room floor finishes
 - [x] Dimension labels on the drawing
 - [x] Editable cost rates
-- [x] Path-traced renders for photorealistic output
+- [x] Path-traced renders (built-in, runs in Web Workers)
 - [x] Import and export glTF and DXF
+
+### 1. Construction accuracy and modeling
+
+- [ ] Wall height, thickness, framing size, interior finish and exterior finish stored per wall
+- [ ] Actual 2×4, 2×6 and 2×8 framing dimensions
+- [ ] Precise imperial measurements down to 1/16 inch
+- [ ] Floors generated from closed wall boundaries instead of bounding boxes
+- [ ] L-shaped buildings, additions and multiple intersecting roof sections
+- [ ] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
+- [ ] Accurate roof surface areas and material quantities
+- [x] Select, move, resize and delete individual doors and windows
+- [ ] Manufacturer unit dimensions kept separate from rough opening dimensions
+
+### 2. Photorealistic rendering
+
+- [ ] Upgrade the Three.js rendering pipeline where appropriate
+- [ ] Physically based materials with textures, normal maps and roughness maps
+- [ ] Environment lighting, ambient occlusion, reflections and better shadows
+- [ ] Realistic transparent glass
+- [ ] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall
+- [ ] Interior lighting and eye-level walkthrough cameras
+- [ ] Separate drafting, interactive 3D and presentation rendering modes
+- [x] Browser-based path tracing for still images (first version)
+- [ ] High-resolution render exports
+
+### 3. Project management
+
+- [ ] Complete JSON project saving and loading (covers every new property)
+- [x] Automatic local saving and recovery
+- [ ] Full undo and redo for all editing operations
+- [ ] Select, move, rotate, duplicate and delete objects
+- [ ] Persistent dimension labels you place yourself
+- [ ] Editable material prices, waste factors and labor rates
+- [ ] Separate interior and exterior material takeoffs
+
+### 4. Manufacturer product libraries
+
+- [ ] Expandable product library (manufacturer, model number, actual size, rough opening, finishes, source)
+- [ ] Andersen windows and doors
+- [ ] Therma-Tru exterior doors
+- [ ] Kohler tubs, toilets, sinks and fixtures
+- [ ] Marvin and Pella windows
+- [ ] AZEK trim and decking
+- [ ] Kitchen cabinets, bathroom vanities and appliances
+- [ ] Import manufacturer-provided 3D models where available and permitted
+
+Only verified products with a source reference go in the library. Generic items are labeled generic and never presented as a specific product.
+
+### 5. Intelligent design tools (future)
+
+- [ ] Natural-language design commands
+- [ ] Room creation from supplied measurements
+- [ ] Photo and video imports, including footage from Meta Ray-Ban glasses
+- [ ] Assisted room reconstruction from video
+- [ ] Product and manufacturer recognition
+- [ ] Automatic placement of recognized products
+- [ ] Before-and-after renovation presentations
+- [ ] Automatic construction material lists
+
+Estimated dimensions will always be marked as estimates, separate from verified measurements. Reconstruction from photos or video will not be called accurate without a scale reference and validation.
+
+### Development requirements
+
+- [ ] Dispose of unused Three.js geometry, materials and textures
+- [ ] Tested in Safari, Chrome and iPad browsers (see limitations)
+
+## Known bugs and limitations
+
+- Browser testing is automated in Chromium only, including an iPad-sized touch emulation. Safari and real iPads have not been tested yet.
+- Roofs and the floor slab follow the rectangle around all the walls, so L-shaped buildings get one oversized roof.
+- Rooms are rectangles.
+- Wall corners are butted, not mitered or framed as real corners.
+- The material takeoff is a rough estimate. Rates are placeholder averages.
+- Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
+- Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
+- Imported glTF models are for reference only and are not saved in the project.
 
 ## Tech
 
