@@ -14,6 +14,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
 - Save the current view as a PNG
+- Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, and a rough cost
 
 ## Roadmap
@@ -23,7 +24,7 @@ Built one feature at a time, each as its own commit.
 - [x] Gable roof tool
 - [x] Hip roof tool
 - [x] Move and resize doors and windows after placing them
-- [ ] Save and load projects (JSON)
+- [x] Save and load projects (JSON)
 - [ ] Floors and rooms with per-room finishes
 - [ ] Dimension labels on the drawing
 - [ ] Editable cost rates
