@@ -17,6 +17,8 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
 - Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
 - Save the current view as a PNG
+- Export the 3D model as glTF (.glb, in meters) and the plan as DXF (inches, on A-WALL, A-DOOR, A-GLAZ, A-AREA and A-ANNO-DIMS layers, with door swings, room names and wall lengths)
+- Import a DXF as walls (lines and polylines, in the file's units; centerlines are used when the file has an A-WALL-CNTR layer), or a glTF model as a reference object
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, each room's flooring, interior paint, and a rough cost
 - Edit every rate in the takeoff (lumber, drywall, finishes, doors, windows, roofing, flooring, paint). Your rates are saved with the project
@@ -33,11 +35,11 @@ Built one feature at a time, each as its own commit.
 - [x] Dimension labels on the drawing
 - [x] Editable cost rates
 - [x] Path-traced renders for photorealistic output
-- [ ] Import and export glTF and DXF
+- [x] Import and export glTF and DXF
 
 ## Tech
 
-- Three.js (r128) for 3D, loaded from a CDN
+- Three.js (r128) for 3D, loaded from a CDN. Its glTF exporter and loader load from the same CDN the first time you use them
 - Procedural textures drawn on canvas, no image files needed
 - A small built-in path tracer (BVH, progressive sampling) that runs in Web Workers, no extra library
 - Single HTML file, no build step
