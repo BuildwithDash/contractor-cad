@@ -9,6 +9,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}}
 :root[data-theme="dark"]{--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Barlow,system-ui,sans-serif}
 #app{display:grid;grid-template-columns:230px 1fr 270px;height:100%}
 aside{background:var(--panel);padding:14px;overflow:auto;border-right:1px solid var(--line)}
@@ -41,6 +42,9 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rates .rt input{width:100%;padding:4px 6px;text-align:right}
 .rates .rt input.chg{border-color:var(--accent)}
 .chk{display:flex;align-items:center;gap:6px;margin-top:10px;color:var(--ink)}
+#pt{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block}
+#ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
+#ptbar button{padding:4px 8px}
 #status{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-width:calc(100% - 20px)}
 table{width:100%;border-collapse:collapse}
 td{padding:5px 0;border-bottom:1px solid var(--line)}
@@ -93,12 +97,14 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Top view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
+  <div class="row"><button id="ptgo">Path-traced render</button></div>
   <h2>Project</h2>
   <div class="row"><button id="save">Save project</button><button id="open">Open project</button><input id="file" type="file" accept=".json,application/json" hidden></div>
   <div class="row"><button id="undo">Undo wall</button><button id="sample">Sample house</button><button id="clear">Clear</button><button id="png">Save image</button></div>
   <p class="note">Your work is also kept in this browser between visits.</p>
 </aside>
-<div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div><div id="status"></div></div>
+<div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
+  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -267,9 +273,10 @@ const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
 
 /* mode, sun, sky */
+function skyColors(){const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
+  return[new THREE.Color(0xe8955a).lerp(new THREE.Color(0x4f8fcb),k),new THREE.Color(0xf6c08a).lerp(new THREE.Color(0xcfe3f2),k)]}
 function sky(){
-  const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
-  const top=new THREE.Color(0xe8955a).lerp(new THREE.Color(0x4f8fcb),k),hor=new THREE.Color(0xf6c08a).lerp(new THREE.Color(0xcfe3f2),k);
+  const [top,hor]=skyColors();
   if(!S.real){scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
   const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
   gr.addColorStop(0,'#'+top.getHexString());gr.addColorStop(.62,'#'+hor.getHexString());gr.addColorStop(1,'#'+hor.getHexString());g.fillStyle=gr;g.fillRect(0,0,2,256);
@@ -500,7 +507,132 @@ $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObje
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   f.text().then(t=>{fromJSON(JSON.parse(t));frame(false);msg('Opened '+f.name+'.')}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
-window.__cad={S,cam,root,rebuild,frame,toJSON,fromJSON};/* hook for automated tests */
+/* ---------- path tracer ----------
+   The model's triangles, materials and textures go to Web Workers. Each worker builds a BVH and traces
+   every Nth row: sun light with soft shadows, sky light, diffuse bounces, and glass that tints what passes.
+   Samples accumulate until Stop, Close, or 1024 samples. */
+function ptWorker(){
+  let tri,uv,tm,mats,texs,nodes,nidx,ord,W,H,k,N,cam,sun,sky,acc=null,iy0=0;
+  const EPS=2e-3;
+  function build(){const n=tm.length,c=new Float32Array(n*3),bmin=new Float32Array(n*3),bmax=new Float32Array(n*3);ord=new Int32Array(n);
+    for(let i=0;i<n;i++){ord[i]=i;for(let a=0;a<3;a++){const x=tri[i*9+a],y=tri[i*9+3+a],z=tri[i*9+6+a];bmin[i*3+a]=Math.min(x,y,z);bmax[i*3+a]=Math.max(x,y,z);c[i*3+a]=(x+y+z)/3}}
+    const B=[],I=[];
+    (function node(s,e){const id=I.length/2;I.push(0,0);let lo=[1e30,1e30,1e30],hi=[-1e30,-1e30,-1e30];
+      for(let i=s;i<e;i++){const t=ord[i];for(let a=0;a<3;a++){lo[a]=Math.min(lo[a],bmin[t*3+a]);hi[a]=Math.max(hi[a],bmax[t*3+a])}}
+      B.push(...lo,...hi);
+      if(e-s<=4){I[id*2]=-(s+1);I[id*2+1]=e-s;return id}
+      let ax=0,cl=[1e30,1e30,1e30],ch=[-1e30,-1e30,-1e30];for(let i=s;i<e;i++)for(let a=0;a<3;a++){const v=c[ord[i]*3+a];cl[a]=Math.min(cl[a],v);ch[a]=Math.max(ch[a],v)}
+      for(let a=1;a<3;a++)if(ch[a]-cl[a]>ch[ax]-cl[ax])ax=a;
+      const sub=Array.from(ord.subarray(s,e)).sort((p,q)=>c[p*3+ax]-c[q*3+ax]);ord.set(sub,s);const m=(s+e)>>1;
+      node(s,m);I[id*2]=node(m,e);I[id*2+1]=0;return id})(0,n);
+    nodes=new Float32Array(B);nidx=new Int32Array(I)}
+  const stack=new Int32Array(128);let hT,hI,hU,hV;
+  function hit(ox,oy,oz,dx,dy,dz,tmax){const ix=1/dx,iy=1/dy,iz=1/dz;let sp=0;stack[sp++]=0;hT=tmax;hI=-1;
+    while(sp){const nd=stack[--sp],b=nd*6;
+      let t1=(nodes[b]-ox)*ix,t2=(nodes[b+3]-ox)*ix,tn=Math.min(t1,t2),tf=Math.max(t1,t2);
+      t1=(nodes[b+1]-oy)*iy;t2=(nodes[b+4]-oy)*iy;tn=Math.max(tn,Math.min(t1,t2));tf=Math.min(tf,Math.max(t1,t2));
+      t1=(nodes[b+2]-oz)*iz;t2=(nodes[b+5]-oz)*iz;tn=Math.max(tn,Math.min(t1,t2));tf=Math.min(tf,Math.max(t1,t2));
+      if(tf<Math.max(tn,0)||tn>hT)continue;
+      const a=nidx[nd*2],cnt=nidx[nd*2+1];
+      if(a<0){for(let j=-a-1,e=j+cnt;j<e;j++){const t=ord[j],p=t*9;
+          const e1x=tri[p+3]-tri[p],e1y=tri[p+4]-tri[p+1],e1z=tri[p+5]-tri[p+2],e2x=tri[p+6]-tri[p],e2y=tri[p+7]-tri[p+1],e2z=tri[p+8]-tri[p+2];
+          const px=dy*e2z-dz*e2y,py=dz*e2x-dx*e2z,pz=dx*e2y-dy*e2x,det=e1x*px+e1y*py+e1z*pz;if(Math.abs(det)<1e-12)continue;
+          const id=1/det,sx=ox-tri[p],sy=oy-tri[p+1],sz=oz-tri[p+2],u=(sx*px+sy*py+sz*pz)*id;if(u<0||u>1)continue;
+          const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x,v=(dx*qx+dy*qy+dz*qz)*id;if(v<0||u+v>1)continue;
+          const tt=(e2x*qx+e2y*qy+e2z*qz)*id;if(tt>EPS&&tt<hT){hT=tt;hI=t;hU=u;hV=v}}}
+      else{stack[sp++]=nd+1;stack[sp++]=a}}
+    return hI>=0}
+  let seed=1;const rnd=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return(seed>>>0)/4294967296};
+  function albedo(t,u,v,out){const m=mats[tm[t]];out[0]=m.c[0];out[1]=m.c[1];out[2]=m.c[2];if(m.tex<0)return m;
+    const q=t*6,w=1-u-v,tu=(uv[q]*w+uv[q+2]*u+uv[q+4]*v)*m.rep[0]+m.off[0],tv=(uv[q+1]*w+uv[q+3]*u+uv[q+5]*v)*m.rep[1]+m.off[1],T=texs[m.tex];
+    let x=Math.floor((tu-Math.floor(tu))*T.w),y=Math.floor((1-(tv-Math.floor(tv)))*T.h);if(y>=T.h)y=T.h-1;const o=(y*T.w+x)*3;
+    out[0]*=T.d[o];out[1]*=T.d[o+1];out[2]*=T.d[o+2];return m}
+  const n=[0,0,0],al=[0,0,0];
+  function normal(t,dx,dy,dz){const p=t*9,e1x=tri[p+3]-tri[p],e1y=tri[p+4]-tri[p+1],e1z=tri[p+5]-tri[p+2],e2x=tri[p+6]-tri[p],e2y=tri[p+7]-tri[p+1],e2z=tri[p+8]-tri[p+2];
+    let x=e1y*e2z-e1z*e2y,y=e1z*e2x-e1x*e2z,z=e1x*e2y-e1y*e2x;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;if(x*dx+y*dy+z*dz>0){x=-x;y=-y;z=-z}n[0]=x;n[1]=y;n[2]=z}
+  function skyL(dy,out){const t=Math.pow(Math.max(0,Math.min(1,dy)),.6);for(let a=0;a<3;a++)out[a]=(sky.hor[a]+(sky.top[a]-sky.hor[a])*t)*sky.k}
+  // transmittance toward the sun through glass, 0 when blocked
+  const tr=[0,0,0];
+  function shadow(ox,oy,oz,dx,dy,dz){tr[0]=tr[1]=tr[2]=1;for(let i=0;i<6;i++){if(!hit(ox,oy,oz,dx,dy,dz,1e4))return true;const m=mats[tm[hI]];if(!m.glass)return false;
+      for(let a=0;a<3;a++)tr[a]*=m.c[a]*.92;ox+=dx*hT;oy+=dy*hT;oz+=dz*hT}return false}
+  const sk=[0,0,0];
+  function trace(ox,oy,oz,dx,dy,dz,out){let r=1,g=1,b=1;out[0]=out[1]=out[2]=0;
+    for(let depth=0;depth<6;depth++){
+      if(!hit(ox,oy,oz,dx,dy,dz,1e4)){skyL(dy,sk);if(depth===0){out[0]=sk[0];out[1]=sk[1];out[2]=sk[2]}else{out[0]+=r*sk[0];out[1]+=g*sk[1];out[2]+=b*sk[2]}return}
+      const t=hI,px=ox+dx*hT,py=oy+dy*hT,pz=oz+dz*hT,m=albedo(t,hU,hV,al);normal(t,dx,dy,dz);
+      if(m.glass){if(rnd()<.08){const d=2*(dx*n[0]+dy*n[1]+dz*n[2]);dx-=d*n[0];dy-=d*n[1];dz-=d*n[2]}else{r*=al[0]*.92;g*=al[1]*.92;b*=al[2]*.92}
+        ox=px+dx*EPS;oy=py+dy*EPS;oz=pz+dz*EPS;depth-=.5;continue}
+      const nx=n[0],ny=n[1],nz=n[2];ox=px+nx*EPS;oy=py+ny*EPS;oz=pz+nz*EPS;r*=al[0];g*=al[1];b*=al[2];
+      // sun: sample a cone around its direction for soft shadow edges
+      let sx=sun.d[0]+(rnd()-.5)*.02,sy=sun.d[1]+(rnd()-.5)*.02,sz=sun.d[2]+(rnd()-.5)*.02;const sl=Math.hypot(sx,sy,sz);sx/=sl;sy/=sl;sz/=sl;
+      const cs=nx*sx+ny*sy+nz*sz;
+      if(cs>0&&shadow(ox,oy,oz,sx,sy,sz)){out[0]+=r*sun.c[0]*cs*tr[0];out[1]+=g*sun.c[1]*cs*tr[1];out[2]+=b*sun.c[2]*cs*tr[2]}
+      if(depth>=2){const pr=Math.max(r,g,b);if(rnd()>pr)return;r/=pr;g/=pr;b/=pr}
+      // cosine-weighted bounce
+      const u1=rnd(),u2=rnd(),rr=Math.sqrt(u1),ph=6.283185307*u2,lx=rr*Math.cos(ph),ly=rr*Math.sin(ph),lz=Math.sqrt(1-u1);
+      const ax=Math.abs(nx)>.9?0:1,ay=ax?0:1;let tx=ay*nz-0*ny,ty=0*nx-ax*nz,tz=ax*ny-ay*nx;const tl=Math.hypot(tx,ty,tz);tx/=tl;ty/=tl;tz/=tl;
+      const bx=ny*tz-nz*ty,by=nz*tx-nx*tz,bz=nx*ty-ny*tx;dx=tx*lx+bx*ly+nx*lz;dy=ty*lx+by*ly+ny*lz;dz=tz*lx+bz*ly+nz*lz}}
+  const px=[0,0,0];
+  onmessage=e=>{const d=e.data;
+    if(d.init){({tri,uv,tm,mats,texs,W,H,k,N,cam,sun,sky}=d);build();acc=null;return}
+    const rows=[];for(let y=k;y<H;y+=N)rows.push(y);const out=new Float32Array(rows.length*W*3);
+    rows.forEach((y,ri)=>{for(let x=0;x<W;x++){seed=(Math.imul(y*W+x+1,2654435761)^Math.imul(d.s+1,40503)^0x9e3779b9)>>>0||1;rnd();rnd();
+      const sx=((x+rnd())/W*2-1)*cam.th*cam.as,sy=(1-(y+rnd())/H*2)*cam.th;
+      let dx=cam.f[0]+cam.r[0]*sx+cam.u[0]*sy,dy=cam.f[1]+cam.r[1]*sx+cam.u[1]*sy,dz=cam.f[2]+cam.r[2]*sx+cam.u[2]*sy;const l=Math.hypot(dx,dy,dz);
+      trace(cam.p[0],cam.p[1],cam.p[2],dx/l,dy/l,dz/l,px);const o=(ri*W+x)*3;
+      out[o]=isFinite(px[0])?px[0]:0;out[o+1]=isFinite(px[1])?px[1]:0;out[o+2]=isFinite(px[2])?px[2]:0}});
+    postMessage({k,s:d.s,out},[out.buffer])}}
+const srgb2lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
+let PT=null;
+function ptScene(){
+  root.updateMatrixWorld(true);ground.updateMatrixWorld(true);
+  const tri=[],uv=[],tm=[],mats=[],mi=new Map(),texs=[],ti=new Map();
+  const texOf=t=>{if(ti.has(t.image))return ti.get(t.image);const c=t.image,g=c.getContext('2d'),px=g.getImageData(0,0,c.width,c.height).data,d=new Float32Array(c.width*c.height*3);
+    for(let i=0,j=0;i<px.length;i+=4,j+=3){d[j]=srgb2lin(px[i]/255);d[j+1]=srgb2lin(px[i+1]/255);d[j+2]=srgb2lin(px[i+2]/255)}
+    texs.push({w:c.width,h:c.height,d});ti.set(t.image,texs.length-1);return texs.length-1};
+  const matOf=m=>{if(mi.has(m))return mi.get(m);const q={c:[m.color.r,m.color.g,m.color.b],tex:-1,rep:[1,1],off:[0,0],glass:!!m.transparent};
+    if(m.map&&m.map.image&&m.map.image.getContext){q.tex=texOf(m.map);q.rep=[m.map.repeat.x,m.map.repeat.y];q.off=[m.map.offset.x,m.map.offset.y]}
+    mats.push(q);mi.set(m,mats.length-1);return mats.length-1};
+  const v=new THREE.Vector3(),add=o=>{if(!o.isMesh||!o.visible)return;const g=o.geometry,P=g.attributes.position,U=g.attributes.uv,id=g.index,cnt=id?id.count:P.count,m=matOf(o.material);
+    for(let i=0;i<cnt;i++){const j=id?id.getX(i):i;v.fromBufferAttribute(P,j).applyMatrix4(o.matrixWorld);tri.push(v.x,v.y,v.z);uv.push(U?U.getX(j):0,U?U.getY(j):0);if(i%3===2)tm.push(m)}};
+  root.traverse(add);add(ground);
+  return{tri:new Float32Array(tri),uv:new Float32Array(uv),tm:new Int32Array(tm),mats,texs}}
+function ptStart(){ptStop(true);if(!S.real)setMode(true);
+  const c=$('pt'),r=view.getBoundingClientRect(),k=Math.min(1,1280/r.width),W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
+  c.width=W;c.height=H;c.hidden=false;$('ptbar').hidden=false;$('ptstop').disabled=false;
+  const sc=ptScene(),[top,hor]=skyColors(),sd=sun.position.clone().sub(sun.target.position).normalize();
+  const f=new THREE.Vector3(),ri=new THREE.Vector3(),up=new THREE.Vector3();cam.updateMatrixWorld();cam.matrixWorld.extractBasis(ri,up,f);f.negate();
+  const N=Math.max(1,Math.min(8,(navigator.hardwareConcurrency||4)-1)),src=URL.createObjectURL(new Blob(['('+ptWorker.toString()+')()'],{type:'text/javascript'}));
+  PT={W,H,N,acc:new Float32Array(W*H*3),cnt:new Int32Array(N),workers:[],img:c.getContext('2d').createImageData(W,H),run:true,max:1024,t0:performance.now()};
+  const init={...sc,W,H,N,cam:{p:cam.position.toArray(),f:f.toArray(),r:ri.toArray(),u:up.toArray(),th:Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as:W/H},
+    sun:{d:sd.toArray(),c:[sun.color.r*sun.intensity,sun.color.g*sun.intensity,sun.color.b*sun.intensity]},
+    sky:{top:[top.r,top.g,top.b].map(srgb2lin),hor:[hor.r,hor.g,hor.b].map(srgb2lin),k:.85}};
+  for(let i=0;i<N;i++){const w=new Worker(src);PT.workers.push(w);
+    w.onmessage=e=>{if(!PT||!PT.workers.includes(w))return;const d=e.data;PT.cnt[d.k]++;ptAdd(d.k,d.out);if(PT.run&&PT.cnt[d.k]<PT.max)w.postMessage({s:PT.cnt[d.k]});else ptDone()};
+    w.onerror=e=>{msg('Path tracing stopped: '+e.message);ptStop(false)};
+    w.postMessage({...init,init:true,k:i});w.postMessage({s:0})}
+  URL.revokeObjectURL(src);$('ptn').textContent='Tracing the first pass…';msg('Path tracing. The image gets cleaner the longer it runs.')}
+const ACES=v=>{const a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081;return a/b};
+const lin2srgb=c=>c<=.0031308?c*12.92:1.055*Math.pow(c,1/2.4)-.055;
+function ptAdd(k,out){const {W,H,N,acc,img}=PT,n=PT.cnt[k],ex=1.05/.6;let ri=0;
+  for(let y=k;y<H;y+=N,ri++)for(let x=0;x<W;x++){const o=(y*W+x)*3,q=(ri*W+x)*3;acc[o]+=out[q];acc[o+1]+=out[q+1];acc[o+2]+=out[q+2];
+    const r=acc[o]/n*ex,g=acc[o+1]/n*ex,b=acc[o+2]/n*ex;
+    const ir=.59719*r+.35458*g+.04823*b,ig=.076*r+.90834*g+.01566*b,ib=.0284*r+.13383*g+.83777*b,fr=ACES(ir),fg=ACES(ig),fb=ACES(ib);
+    const p=(y*W+x)*4;img.data[p]=255*lin2srgb(Math.min(1,Math.max(0,1.60475*fr-.53108*fg-.07367*fb)));img.data[p+1]=255*lin2srgb(Math.min(1,Math.max(0,-.10208*fr+1.10813*fg-.00605*fb)));
+    img.data[p+2]=255*lin2srgb(Math.min(1,Math.max(0,-.00327*fr-.07276*fg+1.07602*fb)));img.data[p+3]=255}
+  $('pt').getContext('2d').putImageData(img,0,0);const s=Math.min(...PT.cnt);
+  $('ptn').textContent=s+' sample'+(s===1?'':'s')+' · '+Math.round((performance.now()-PT.t0)/1000)+' s'+(PT.run?'':' · stopped')}
+function ptDone(){if(PT&&PT.cnt.every((c,i)=>c>=PT.max||!PT.run)){$('ptstop').disabled=true}}
+function ptStop(close){if(!PT)return;PT.run=false;$('ptstop').disabled=true;
+  if(close){PT.workers.forEach(w=>w.terminate());PT=null;$('pt').hidden=true;$('ptbar').hidden=true}}
+$('ptgo').onclick=ptStart;
+$('ptstop').onclick=()=>{ptStop(false);$('ptn').textContent+=' · stopped';msg('Stopped. Save the image or close the render.')};
+$('ptclose').onclick=()=>{ptStop(true);msg('Back to the model.')};
+$('ptsave').onclick=()=>{const c=$('pt'),out=document.createElement('canvas');out.width=c.width;out.height=c.height;const g=out.getContext('2d');g.drawImage(c,0,0);
+  drawLabels(g,c.width/view.getBoundingClientRect().width);
+  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-pathtraced.png';a.click()})};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&PT){ptStop(true);msg('Back to the model.')}});
+window.__cad={S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>

@@ -15,6 +15,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
+- Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
 - Save the current view as a PNG
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, each room's flooring, interior paint, and a rough cost
@@ -31,13 +32,14 @@ Built one feature at a time, each as its own commit.
 - [x] Floors and rooms with per-room finishes
 - [x] Dimension labels on the drawing
 - [x] Editable cost rates
-- [ ] Path-traced renders for photorealistic output
+- [x] Path-traced renders for photorealistic output
 - [ ] Import and export glTF and DXF
 
 ## Tech
 
 - Three.js (r128) for 3D, loaded from a CDN
 - Procedural textures drawn on canvas, no image files needed
+- A small built-in path tracer (BVH, progressive sampling) that runs in Web Workers, no extra library
 - Single HTML file, no build step
 
 ## Run it
