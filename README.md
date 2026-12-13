@@ -7,7 +7,8 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 ## What it does today
 
 - Draw walls on a snapping grid (1 ft down to 1/16 in), with live lengths, straight-line snapping and snapping to existing corners. While drawing, type a length such as 14'7-5/16" and press Enter for an exact wall
-- Every length is shown and entered to 1/16 in: wall length (the end corner moves, and connected walls follow), wall height, thickness override, opening position, width, height and sill, roof overhang
+- Doors and windows keep two sizes: the unit (outside of the manufacturer's frame) and the rough opening (the framed hole). The wall is cut at the rough opening and the unit frame sits inside it, doors on the floor and windows shimmed evenly. Changing the unit keeps the clearance; the rough opening can be set directly, 0 to 6 in larger each way. The takeoff lists each size with its rough opening
+- Every length is shown and entered to 1/16 in: wall length (the end corner moves, and connected walls follow), wall height, thickness override, opening position, unit and rough opening sizes and sill, roof overhang
 - Add doors and windows as real cut-outs in the wall
 - Move doors and windows by dragging them along a wall or onto another wall, and resize them (width, height, sill height) after placing them
 - Erase walls, doors and windows, undo, clear, and load a sample house
@@ -49,7 +50,7 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 - [x] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
 - [x] Accurate roof surface areas and material quantities
 - [x] Select, move, resize and delete individual doors and windows
-- [ ] Manufacturer unit dimensions kept separate from rough opening dimensions
+- [x] Manufacturer unit dimensions kept separate from rough opening dimensions
 
 ### 2. Photorealistic rendering
 
@@ -106,6 +107,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 
 ## Known bugs and limitations
 
+- New doors (unit 37 1/2 × 81 1/2 in, rough opening 38 × 82 in) and windows (unit 41 1/2 × 47 1/2 in, rough opening 42 × 48 in) are generic placeholders, not manufacturer products. Enter the unit and rough opening from the manufacturer's instructions. Projects saved before this change get a unit 1/2 in smaller than the opening each way.
 - Browser testing is automated in Chromium only, including an iPad-sized touch emulation. Safari and real iPads have not been tested yet.
 - Roof sections come from outlines made of walls that meet at right angles. An outline with angled walls gets one roof over the rectangle around it. Walls that do not close a loop get one roof over the rectangle around all walls.
 - A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.

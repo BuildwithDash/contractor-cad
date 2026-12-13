@@ -68,10 +68,13 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   </div>
   <div id="selp" hidden>
     <h2 id="selh">Selected opening</h2>
-    <label for="oo">Left edge from wall start</label><input id="oo" type="text" autocomplete="off" spellcheck="false">
-    <label for="ow">Width</label><input id="ow" type="text" autocomplete="off" spellcheck="false">
-    <label for="oh">Height</label><input id="oh" type="text" autocomplete="off" spellcheck="false">
-    <label for="os">Sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
+    <label for="oo">Rough opening left edge from wall start</label><input id="oo" type="text" autocomplete="off" spellcheck="false">
+    <label for="uw">Unit width</label><input id="uw" type="text" autocomplete="off" spellcheck="false">
+    <label for="uh">Unit height</label><input id="uh" type="text" autocomplete="off" spellcheck="false">
+    <label for="ow">Rough opening width</label><input id="ow" type="text" autocomplete="off" spellcheck="false">
+    <label for="oh">Rough opening height</label><input id="oh" type="text" autocomplete="off" spellcheck="false">
+    <p class="note" style="margin:4px 0 0">Unit is the outside of the frame; the rough opening is the framed hole. This is a generic unit: enter the size and rough opening from the manufacturer's installation instructions. Changing the unit keeps the same clearance.</p>
+    <label for="os">Rough sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
   </div>
   <div id="roomp" hidden>
@@ -278,6 +281,11 @@ const grassMap=T('grass',100);
 
 /* geometry helpers */
 const wlen=w=>Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
+/* openings: w and h are the rough opening (the framed hole); uw and uh the unit, the outside of the manufacturer's frame.
+   New openings are generic: rough opening in inches, unit 1/2 in smaller each way */
+const newOp=(type,ro_w,ro_h,sill)=>({type,w:ro_w/12,h:ro_h/12,uw:(ro_w-.5)/12,uh:(ro_h-.5)/12,sill});
+const unitFill=o=>{if(!(o.uw>0)||o.uw>o.w)o.uw=Math.max(o.w-1/24,o.w/2);if(!(o.uh>0)||o.uh>o.h)o.uh=Math.max(o.h-1/24,o.h/2)};
+const trimOpMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xf3f1ec:0xeef2f3,roughness:.6});
 function buildWall(w,i){
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H);sh.closePath();
@@ -288,9 +296,15 @@ function buildWall(w,i){
   const side=extSide(w),hl=w===S.wsel,face=s=>side===s?extMat(w.ext,hl):intMat(hl);
   const m=new THREE.Mesh(g,[face(-1),intMat(hl),face(1)]);m.castShadow=m.receiveShadow=true;m.userData.wi=i;
   const grp=new THREE.Group();grp.add(m);
-  w.o.forEach((o,k)=>{const d=o.type==='door',b=new THREE.Mesh(new THREE.BoxGeometry(o.w-.2,o.h-.1,d?.15:.05),d?doorMat():glassMat());
-    if(o===S.sel){b.material.emissive=new THREE.Color(0xf0b400);b.material.emissiveIntensity=.55}
-    b.position.set(o.x,o.sill+o.h/2,0);b.castShadow=d;b.userData.wi=i;b.userData.oi=k;grp.add(b)});
+  w.o.forEach((o,k)=>{unitFill(o);const d=o.type==='door',sel=o===S.sel,fw=1.5/12,dep=Math.min(t,4.5/12),fm=trimOpMat();
+    // the unit sits in the rough opening: a door on the floor, a window shimmed evenly
+    const y0=o.sill+(d?0:(o.h-o.uh)/2),cy=y0+o.uh/2,add=(m,gw,gh,gd,x,y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(gw,gh,gd),m);b.position.set(x,y,0);
+      b.castShadow=!m.transparent;b.receiveShadow=true;b.userData.wi=i;b.userData.oi=k;grp.add(b);return b};
+    if(sel){fm.emissive=new THREE.Color(0xf0b400);fm.emissiveIntensity=.55}
+    add(fm,fw,o.uh,dep,o.x-o.uw/2+fw/2,cy);add(fm,fw,o.uh,dep,o.x+o.uw/2-fw/2,cy);add(fm,o.uw-2*fw,fw,dep,o.x,y0+o.uh-fw/2);
+    if(!d)add(fm,o.uw-2*fw,fw,dep,o.x,y0+fw/2);
+    const leaf=add(d?doorMat():glassMat(),o.uw-2*fw,o.uh-(d?1:2)*fw,d?1.75/12:.05,o.x,d?y0+(o.uh-fw)/2:cy);
+    if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}});
   grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
 }
 function bbox(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}));return[x0,x1,z0,z1]}
@@ -455,17 +469,18 @@ function buildFloor(){
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
-  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door'}
+  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door'}
 function setSel(o){S.sel=o;showSel();rebuild()}
 function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
-  const n={type:o.type,w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
-  if([n.w,n.h,n.sill,edge].includes(null)){msg('Enter lengths like 3\'-0", 36", 35 1/2" or 2.5\'.');showSel();return}
+  const n={type:o.type,uw:parseLen($('uw').value),uh:parseLen($('uh').value),w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
+  if([n.uw,n.uh,n.w,n.h,n.sill,edge].includes(null)){msg('Enter lengths like 3\'-0", 36", 35 1/2" or 2.5\'.');showSel();return}
   if(!(n.w>=1.5&&n.h>=1)){msg('Enter a width of at least 1\'-6" and a height of at least 1\'-0".');showSel();return}
+  if(!(n.uw<=n.w+1e-9&&n.uh<=n.h+1e-9&&n.w-n.uw<=.5+1e-9&&n.h-n.uh<=.5+1e-9)){msg('The rough opening has to be 0 to 6" larger than the unit each way.');showSel();return}
   if(n.sill+n.h>w.h-.5){msg('That '+oname(o)+' is too tall for this '+fmt(w.h)+' wall. Keep the top at least 6 in below the wall top.');showSel();return}
   const want=edge+n.w/2,f=fitX(w,n,want,o,1/PER_FT);
   if(!f.err&&Math.abs(f.x-want)>1e-6){msg('That '+oname(o)+' has to stay at least 6" from each end of the wall: its left edge can go from '+fmt(.5)+' to '+fmt(wlen(w)-n.w-.5)+'.');showSel();return}
   if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
-  Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall, left edge '+fmt(o.x-o.w/2)+' from the wall start.')}
+  Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+ins(o.uw)+' × '+ins(o.uh)+' (rough opening '+ins(o.w)+' × '+ins(o.h)+'), left edge '+fmt(o.x-o.w/2)+' from the wall start.')}
 function rebuild(){PLAN=planGraph();
   root.children.slice().forEach(c=>{root.remove(c);disposeTree(c)});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
@@ -525,6 +540,7 @@ function parseLen(str,unit){let s=String(str).toLowerCase().replace(/[\u2032\u20
   else ft=unit==='in'?parseIn(s)/12:parseIn(s);
   return isFinite(ft)&&ft>=0?q16(ft):null}
 const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const ins=ft=>{const t=Math.round(ft*PER_FT),i=Math.floor(t/16),fr=frac16(t%16);return i+(fr?' '+fr:'')+'"'};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 function takeoff(){
   /* walls, per wall: studs at 16 in on center plus a king and jack stud each side of an opening, studs as long as the wall is tall,
@@ -560,7 +576,9 @@ function takeoff(){
   const avgH=S.walls.length?S.walls.reduce((a,w)=>a+w.h*wlen(w),0)/Math.max(L,1e-6):S.def.h;
   let paint=0;S.rooms.forEach((m,i)=>{c['room'+i]=rarea(m)*R(m.floor)*1.1;paint+=perim(rnet(m))*avgH});
   if(S.rooms.length)c.paint=paint*R('paint');
-  const rows=[['Wall length',fmt(L)],['Exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn],...wrows,['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
+  const sched={};S.walls.forEach(w=>w.o.forEach(o=>{const key=o.type+' '+ins(o.uw)+' × '+ins(o.uh)+'|'+ins(o.w)+' × '+ins(o.h);sched[key]=(sched[key]||0)+1}));
+  const orows=Object.keys(sched).sort().map(k=>{const [u,r]=k.split('|'),n=sched[k],t=u.split(' ')[0];return[n+' '+t+(n===1?'':'s')+', unit '+u.slice(t.length+1),'RO '+r]});
+  const rows=[['Wall length',fmt(L)],['Exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn],...orows,...wrows,['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
   rows.push(...rrows);
   S.rooms.forEach((m,i)=>rows.push([esc(m.name)+': '+Math.round(rarea(m))+' sq ft net '+FLOORS[m.floor].name.toLowerCase(),usd(c['room'+i])]));
   if(S.rooms.length)rows.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)]);
@@ -672,7 +690,7 @@ cv.addEventListener('pointerup',e=>{
     if(S.tool==='erase'){const k=h.object.userData.oi;
       if(k!==undefined){const o=w.o.splice(k,1)[0];rebuild();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' removed.');return}
       S.walls.splice(i,1);rebuild();return}
-    const d=S.tool==='door',o={type:S.tool,w:d?3:3.5,h:d?6.8:4,sill:d?0:3};
+    const d=S.tool==='door',o=d?newOp('door',38,82,0):newOp('window',42,48,3);
     if(w.h<o.sill+o.h+.5){msg('That wall is too short for that opening.');return}
     const f=fitX(w,o,localX(h));if(f.err){msg(f.err);return}
     o.x=f.x;w.o.push(o);rebuild()}
@@ -763,6 +781,8 @@ $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 $('rmdel').onclick=()=>{if(S.rsel){S.rooms.splice(S.rooms.indexOf(S.rsel),1);msg(S.rsel.name+' deleted.')}setRoom(null)};
 $('rmdone').onclick=()=>{setRoom(null);msg(hints.room)};
 ['oo','ow','oh','os'].forEach(id=>$(id).onchange=resizeSel);
+// a new unit size keeps the clearance between unit and rough opening
+[['uw','ow','w'],['uh','oh','h']].forEach(([u,r,k])=>$(u).onchange=()=>{const o=S.sel,v=parseLen($(u).value);if(o&&v!==null)$(r).value=fmt(v+o[k]-o['u'+k]);resizeSel()});
 $('odel').onclick=()=>{const w=ownerOf(S.sel);if(w){w.o.splice(w.o.indexOf(S.sel),1);msg(oname(S.sel)[0].toUpperCase()+oname(S.sel).slice(1)+' deleted.')}setSel(null)};
 $('odone').onclick=()=>{setSel(null);msg(hints.move)};
 $('rdel').onclick=()=>setRoof(null);
@@ -795,7 +815,7 @@ $('dims').onchange=e=>{S.dims=e.target.checked;buildLabels();autosave()};
 $('png').onclick=()=>{renderer.render(scene,cam);
   const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);drawLabels(g,cv.width/view.getBoundingClientRect().width);
   out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
-$('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
+$('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):newOp('window',42,48,3)),x});
   const X=(a,b,o)=>({...newWall(a,b),o,h:8,frame:'2x6',int:'drywall',ext:'plaster'});
   S.walls=[X([0,0],[30,0],[O('door',8),O('window',21)]),X([30,0],[30,20],[O('window',10)]),X([30,20],[0,20],[O('window',7),O('window',22)]),
    X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',pts:rectPts(0,0,18,20)},{name:'Bedroom',floor:'carpet',pts:rectPts(18,0,30,20)}];S.rsel=null;$('roomp').hidden=true;
@@ -808,7 +828,7 @@ new ResizeObserver(resize).observe(view);
 const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
   settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
-  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,sill:o.sill}))})),
+  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())}))}}
@@ -822,7 +842,7 @@ function fromJSON(d){
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const walls=d.walls.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
     ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
-    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100)}})}));
+    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0}})}));
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null};
   if(roof)(Array.isArray(d.roof.sections)?d.roof.sections:[]).forEach(o=>{const k=num(o.index,0,1e4)|0,q={};if(o.type==='gable'||o.type==='hip')q.type=o.type;
@@ -1047,7 +1067,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>
