@@ -12,7 +12,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Erase walls, doors and windows, undo, clear, and load a sample house
 - Draw rectangular rooms with a name and floor finish (hardwood, ceramic tile, carpet, vinyl plank, sealed concrete), shown on the floor in both views
 - Gable or hip roof over the building footprint, with pitch and overhang. Gable roofs let you pick the ridge direction (click the roof to turn it). Hip roofs keep the ridge on the long side. Erase removes the roof.
-- Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
+- Each wall has its own height, framing (2×4, 2×6 or 2×8 at actual 3½, 5½ or 7¼ in depth), interior finish (½ or ⅝ in drywall, or none) and exterior finish (stucco, lap siding, brick veneer, or none for interior walls). Thickness comes from the assembly (studs, drywall, 7/16 in OSB sheathing, cladding) unless you override it. Edit wall changes one wall; the New walls settings apply to walls you draw next
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
 - Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
@@ -40,8 +40,8 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 
 ### 1. Construction accuracy and modeling
 
-- [ ] Wall height, thickness, framing size, interior finish and exterior finish stored per wall
-- [ ] Actual 2×4, 2×6 and 2×8 framing dimensions
+- [x] Wall height, thickness, framing size, interior finish and exterior finish stored per wall
+- [x] Actual 2×4, 2×6 and 2×8 framing dimensions
 - [ ] Precise imperial measurements down to 1/16 inch
 - [ ] Floors generated from closed wall boundaries instead of bounding boxes
 - [ ] L-shaped buildings, additions and multiple intersecting roof sections
@@ -109,6 +109,8 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Roofs and the floor slab follow the rectangle around all the walls, so L-shaped buildings get one oversized roof.
 - Rooms are rectangles.
 - Wall corners are butted, not mitered or framed as real corners.
+- The exterior face of each wall is guessed as the side facing away from the middle of the building. Use Flip exterior side when it guesses wrong.
+- The roof sits on the tallest wall and uses the thickest exterior wall, so walls of mixed heights leave gaps under the roof.
 - The material takeoff is a rough estimate. Rates are placeholder averages.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
