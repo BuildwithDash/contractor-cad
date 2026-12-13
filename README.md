@@ -9,16 +9,18 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Draw walls on a snapping grid, with live lengths and straight-line snapping
 - Add doors and windows as real cut-outs in the wall
 - Erase walls, undo, clear, and load a sample house
+- Gable roof over the building footprint, with pitch, overhang, and ridge direction (click the roof to turn the ridge, erase it with Erase)
 - Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
 - Save the current view as a PNG
-- Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, and a rough cost
+- Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters, sheathing, shingles, and a rough cost
 
 ## Roadmap
 
 Built one feature at a time, each as its own commit.
 
-- [ ] Roof tool (gable and hip)
+- [x] Gable roof tool
+- [ ] Hip roof
 - [ ] Move and resize doors and windows after placing them
 - [ ] Save and load projects (JSON)
 - [ ] Floors and rooms with per-room finishes
