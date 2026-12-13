@@ -100,7 +100,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 
 ### Development requirements
 
-- [ ] Dispose of unused Three.js geometry, materials and textures
+- [x] Dispose of unused Three.js geometry, materials and textures
 - [ ] Tested in Safari, Chrome and iPad browsers (see limitations)
 
 ## Known bugs and limitations

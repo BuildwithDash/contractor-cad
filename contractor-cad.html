@@ -158,7 +158,11 @@ const draws={
  concrete:(g,s)=>{g.fillStyle='#a7a6a1';g.fillRect(0,0,s,s);noise(g,s,22)},
  grass:(g,s)=>{g.fillStyle='#5d7d42';g.fillRect(0,0,s,s);noise(g,s,46)}
 };
-const cache={};const T=(k,rep)=>cache[k+rep]||(cache[k+rep]=tex(draws[k],rep));
+const cache={},shared=new Set();const T=(k,rep)=>cache[k+rep]||(cache[k+rep]=tex(draws[k],rep),shared.add(cache[k+rep]),cache[k+rep]);
+/* free GPU memory for an object tree: geometry, materials, and any texture that is not one of the shared cached ones */
+const MAPS=['map','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','emissiveMap','alphaMap','envMap','lightMap'];
+function disposeTree(obj){obj.traverse(o=>{o.geometry&&o.geometry.dispose();
+  [].concat(o.material||[]).forEach(m=>{MAPS.forEach(k=>{const t=m[k];if(t&&t.isTexture&&!shared.has(t))t.dispose()});m.dispose()})})}
 
 /* materials */
 function wallMat(){return S.real?new THREE.MeshStandardMaterial({map:T(S.fin,.25),roughness:.92}):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1})}
@@ -265,7 +269,7 @@ function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
   const f=fitX(w,n,o.x,o);if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
   Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall.')}
 function rebuild(){
-  root.children.slice().forEach(c=>{root.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())});
+  root.children.slice().forEach(c=>{root.remove(c);disposeTree(c)});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
   buildLabels();
@@ -282,12 +286,13 @@ const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTe
 /* mode, sun, sky */
 function skyColors(){const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
   return[new THREE.Color(0xe8955a).lerp(new THREE.Color(0x4f8fcb),k),new THREE.Color(0xf6c08a).lerp(new THREE.Color(0xcfe3f2),k)]}
+function dropBackground(){if(scene.background&&scene.background.isTexture)scene.background.dispose()}
 function sky(){
   const [top,hor]=skyColors();
-  if(!S.real){scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
+  if(!S.real){dropBackground();scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
   const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
   gr.addColorStop(0,'#'+top.getHexString());gr.addColorStop(.62,'#'+hor.getHexString());gr.addColorStop(1,'#'+hor.getHexString());g.fillStyle=gr;g.fillRect(0,0,2,256);
-  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;scene.background=t;scene.fog=new THREE.Fog(hor,150,700);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;dropBackground();scene.background=t;scene.fog=new THREE.Fog(hor,150,700);
 }
 function applyLight(){
   const a=Math.PI*(S.hour-6)/12,e=THREE.MathUtils.degToRad(6+62*Math.sin(a)),d=120;
@@ -656,7 +661,7 @@ $('fglb').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   .then(gl=>{const o=gl.scene;o.name=f.name;o.scale.multiplyScalar(1/M_PER_FT);o.traverse(q=>{if(q.isMesh){q.castShadow=q.receiveShadow=true}});refs.add(o);showRefs();msg('Imported '+f.name+' as a reference model.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message.replace(/\.$/,'')+'.'))};
 function showRefs(){$('refs').innerHTML='';refs.children.forEach(o=>{const li=document.createElement('li'),b=document.createElement('button');li.textContent=o.name+' ';
-  b.textContent='Remove';b.style.padding='2px 6px';b.onclick=()=>{refs.remove(o);o.traverse(q=>{q.geometry&&q.geometry.dispose()});showRefs();msg('Removed '+o.name+'.')};li.appendChild(b);$('refs').appendChild(li)})}
+  b.textContent='Remove';b.style.padding='2px 6px';b.onclick=()=>{refs.remove(o);disposeTree(o);showRefs();msg('Removed '+o.name+'.')};li.appendChild(b);$('refs').appendChild(li)})}
 /* DXF (R12 ASCII). Plan X = x, plan Y = -z, written in inches */
 function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3);
   const line=(l,a,b)=>E.push('0','LINE','8',l,'10',X(a[0]),'20',Y(a[1]),'30','0','11',X(b[0]),'21',Y(b[1]),'31','0');
@@ -717,7 +722,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs};/* hook for automated tests */
+window.__cad={S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>
