@@ -18,6 +18,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Save the current view as a PNG
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof area, rafters (plus hip rafters), sheathing, shingles, each room's flooring, interior paint, and a rough cost
+- Edit every rate in the takeoff (lumber, drywall, finishes, doors, windows, roofing, flooring, paint). Your rates are saved with the project
 
 ## Roadmap
 
@@ -29,7 +30,7 @@ Built one feature at a time, each as its own commit.
 - [x] Save and load projects (JSON)
 - [x] Floors and rooms with per-room finishes
 - [x] Dimension labels on the drawing
-- [ ] Editable cost rates
+- [x] Editable cost rates
 - [ ] Path-traced renders for photorealistic output
 - [ ] Import and export glTF and DXF
 
