@@ -44,7 +44,8 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <div class="tools" id="tools">
     <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
     <button data-t="window">Add window</button><button data-t="erase">Erase wall</button>
-    <button data-t="roof">Gable roof</button><button data-t="orbit">Look around</button>
+    <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
+    <button data-t="orbit">Look around</button>
   </div>
   <h2>Walls</h2>
   <label for="ht">Height (ft)</label><input id="ht" type="number" min="6" max="20" step="0.5" value="8">
@@ -53,6 +54,8 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <label for="fin">Exterior finish</label>
   <select id="fin"><option value="plaster">Plaster</option><option value="brick">Brick</option><option value="siding">Lap siding</option></select>
   <h2>Roof</h2>
+  <label for="rs">Style</label>
+  <select id="rs"><option value="gable">Gable</option><option value="hip">Hip</option></select>
   <label for="rp">Pitch</label>
   <select id="rp"><option value="4">4/12</option><option value="6" selected>6/12</option><option value="8">8/12</option><option value="10">10/12</option><option value="12">12/12</option></select>
   <label for="ro">Overhang (ft)</label><input id="ro" type="number" min="0" max="3" step="0.5" value="1">
@@ -70,7 +73,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
-  <p class="note">Rates are placeholder averages for quick estimates. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste. Roof rafters are 2×8 at 16 in on center, sheathing is 4×8 OSB, shingles are 3 bundles per square, both with 10% waste. Gable ends count toward exterior finish.</p>
+  <p class="note">Rates are placeholder averages for quick estimates. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste. Roof rafters are 2×8 at 16 in on center, sheathing is 4×8 OSB, shingles are 3 bundles per square, both with 10% waste. Gable ends count toward exterior finish. Hip roofs add four hip rafters, and jack rafters are counted at 16 in on center along the eaves.</p>
 </aside>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -135,16 +138,37 @@ function buildWall(w,i){
   grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
 }
 function bbox(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}));return[x0,x1,z0,z1]}
-/* gable roof over the wall footprint: dimensions shared by the model and the takeoff */
+/* gable or hip roof over the wall footprint: dimensions shared by the model and the takeoff.
+   A hip roof's ridge always runs along the long side, so every face keeps the same pitch. */
 function roofDims(){
   if(!S.roof||S.walls.length<3)return null;
   const [x0,x1,z0,z1]=bbox(),W=x1-x0,D=z1-z0;if(W<3||D<3)return null;
-  const alongX=S.roof.ridge==='x'||(S.roof.ridge==='auto'&&W>=D),p=S.pitch/12,o=S.over,t=S.T;
-  const span=alongX?D:W,len=alongX?W:D,hs=span/2+t/2,hw=hs+o,L=len+t+2*o;
-  return{alongX,p,hs,hw,L,len,cx:(x0+x1)/2,cz:(z0+z1)/2,rise:hs*p,slope:Math.hypot(hw,hw*p),gable:hs*hs*p};
+  const hip=S.roof.type==='hip',alongX=hip?W>=D:S.roof.ridge==='x'||(S.roof.ridge==='auto'&&W>=D),p=S.pitch/12,o=S.over,t=S.T;
+  const span=alongX?D:W,len=alongX?W:D,hs=span/2+t/2,hw=hs+o,L=len+t+2*o,slope=Math.hypot(hw,hw*p);
+  const area=hip?L*2*hw*Math.hypot(1,p):2*slope*L;
+  return{hip,alongX,p,hs,hw,L,len,cx:(x0+x1)/2,cz:(z0+z1)/2,rise:hs*p,slope,area,gable:hip?0:hs*hs*p,
+    ridge:hip?L-2*hw:L,hipLen:hw*Math.hypot(Math.SQRT2,p),perim:2*(L+2*hw)};
+}
+/* hip roof as one closed solid: soffit at the eave, a fascia band, two trapezoid faces and two hip ends */
+function buildHip(r){
+  const th=.35,lift=th/Math.cos(Math.atan(r.p)),A=r.L/2,B=r.hw,R=Math.max(0,A-B),yb=S.H-(r.hw-r.hs)*r.p,ye=yb+lift,yr=ye+B*r.p;
+  const pos=[],uv=[],k=1/3,sl=Math.hypot(1,r.p);
+  const face=(pts,uvs)=>{for(let i=1;i<pts.length-1;i++)[0,i,i+1].forEach(j=>{pos.push(...pts[j]);uv.push(...(uvs?uvs[j]:[0,0]))})};
+  // roof faces, wound counter-clockwise seen from outside; UVs in 3 ft tiles, v measured up the slope
+  [-1,1].forEach(s=>{const e0=[-A,ye,s*B],e1=[A,ye,s*B],r1=[R,yr,0],r0=[-R,yr,0],v=B*sl*k;
+    const pts=s>0?[e0,e1,r1,r0]:[e1,e0,r0,r1];face(pts,pts.map(q=>[q[0]*k,(q===r0||q===r1)?v:0]))});
+  [-1,1].forEach(s=>{const e0=[s*A,ye,-B],e1=[s*A,ye,B],t=[s*R,yr,0],v=B*sl*k;
+    const pts=s>0?[e0,t,e1]:[e1,t,e0];face(pts,pts.map(q=>[q[2]*k,q===t?v:0]))});
+  // fascia and soffit
+  const c=[[-A,-B],[A,-B],[A,B],[-A,B]];
+  for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4];face([[b[0],yb,b[1]],[a[0],yb,a[1]],[a[0],ye,a[1]],[b[0],ye,b[1]]])}
+  face(c.map(q=>[q[0],yb,q[1]]));
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const m=new THREE.Mesh(g,roofMat(3,3));m.castShadow=m.receiveShadow=true;m.userData.roof=true;
+  const grp=new THREE.Group();grp.add(m);grp.position.set(r.cx,0,r.cz);if(!r.alongX)grp.rotation.y=Math.PI/2;return grp;
 }
 function buildRoof(){
-  const r=roofDims();if(!r)return null;
+  const r=roofDims();if(!r)return null;if(r.hip)return buildHip(r);
   const g=new THREE.Group(),th=.35,a=Math.atan(r.p),mat=roofMat(r.L,r.slope);
   [-1,1].forEach(s=>{const m=new THREE.Mesh(new THREE.BoxGeometry(r.L,th,r.slope),mat);
     m.rotation.x=s*a;m.position.set(0,S.H+(r.hs-r.hw/2)*r.p+th/2/Math.cos(a),s*r.hw/2);
@@ -201,21 +225,22 @@ function takeoff(){
   let L=0,gross=0,op=0,dr=0,wn=0,studs=0,plates=0;
   S.walls.forEach(w=>{const l=wlen(w);L+=l;gross+=l*S.H;studs+=Math.ceil(l*.75)+1+4*w.o.length;plates+=Math.ceil(3*l/8);
     w.o.forEach(o=>{op+=o.w*o.h;o.type==='door'?dr++:wn++})});
-  const r=roofDims(),ra=r?2*r.slope*r.L:0,gab=r?2*r.gable:0;
+  const r=roofDims(),ra=r?r.area:0,gab=r?2*r.gable:0;
   const net=gross-op+gab,sheets=Math.ceil((gross-op)*2/32*1.1),fr={plaster:6.5,brick:17,siding:7.5}[S.fin];
   const c={studs:studs*4.5,plates:plates*4.5,dry:sheets*15.5,fin:net*fr,dr:dr*350,wn:wn*480};
   let rafters=0,osb=0,bundles=0;
-  if(r){rafters=2*(Math.ceil(r.L*.75)+1);osb=Math.ceil(ra/32*1.1);bundles=Math.ceil(ra/100*3*1.1);
-    c.rafters=rafters*r.slope*1.6;c.osb=osb*24;c.shingles=bundles*38}
+  if(r){osb=Math.ceil(ra/32*1.1);bundles=Math.ceil(ra/100*3*1.1);c.osb=osb*24;c.shingles=bundles*38;
+    if(r.hip){rafters=Math.ceil(r.perim*.75);c.rafters=ra*.75*1.6+4*r.hipLen*2.4}
+    else{rafters=2*(Math.ceil(r.L*.75)+1);c.rafters=rafters*r.slope*1.6}}
   const rows=[['Wall length',fmt(L)],['Net wall area',Math.round(net)+' sq ft'],['Doors',dr],['Windows',wn],
    ['Studs ('+studs+')',usd(c.studs)],['Plates ('+plates+')',usd(c.plates)],['Drywall ('+sheets+' sheets)',usd(c.dry)],
    ['Exterior finish ('+S.fin+')',usd(c.fin)],['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
-  if(r)rows.push(['Roof area',Math.round(ra)+' sq ft ('+S.pitch+'/12)'],['Rafters ('+rafters+')',usd(c.rafters)],['Roof sheathing ('+osb+' sheets)',usd(c.osb)],['Shingles ('+bundles+' bundles)',usd(c.shingles)]);
+  if(r)rows.push([(r.hip?'Hip':'Gable')+' roof area',Math.round(ra)+' sq ft ('+S.pitch+'/12)'],[(r.hip?'Rafters ('+rafters+') + 4 hips':'Rafters ('+rafters+')'),usd(c.rafters)],['Roof sheathing ('+osb+' sheets)',usd(c.osb)],['Shingles ('+bundles+' bundles)',usd(c.shingles)]);
   $('to').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')+`<tr class="t"><td>Rough materials</td><td>${usd(Object.values(c).reduce((a,b)=>a+b,0))}</td></tr>`;
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall to remove it.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall to remove it.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
 function setTool(t){S.tool=t;S.start=null;line.visible=false;
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
@@ -240,12 +265,14 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push({a:S.start,b:p,o:[]});S.start=p;rebuild()}}
-  else if(S.tool==='roof'){if(S.walls.length<3){msg('Draw at least three walls before adding a roof.');return}
+  else if(S.tool==='roof'||S.tool==='hip'){if(S.walls.length<3){msg('Draw at least three walls before adding a roof.');return}
     setRay(e);if(!ray.intersectObjects(root.children,true).length)return;
-    if(!S.roof){S.roof={ridge:$('rr').value};rebuild();msg('Gable roof added. Click it again to turn the ridge.')}
+    const type=S.tool==='hip'?'hip':'gable',name=type==='hip'?'Hip':'Gable';
+    if(!S.roof||S.roof.type!==type){const had=!!S.roof;setRoof(type);msg(name+' roof '+(had?'swapped in':'added')+(type==='hip'?'.':'. Click it again to turn the ridge.'))}
+    else if(type==='hip')msg('A hip roof\'s ridge always runs along the long side.');
     else{const r=roofDims();S.roof.ridge=r&&r.alongX?'z':'x';$('rr').value=S.roof.ridge;rebuild();msg('Ridge turned.')}}
   else if(S.tool!=='orbit'){setRay(e);const hits=ray.intersectObjects(root.children,true);
-    if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof);if(hr&&hr.object.userData.roof){S.roof=null;rebuild();msg('Roof removed.');return}}
+    if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof);if(hr&&hr.object.userData.roof){setRoof(null);msg('Roof removed.');return}}
     const h=hits.find(x=>x.object.userData.wi!==undefined);if(!h)return;
     const i=h.object.userData.wi,w=S.walls[i];
     if(S.tool==='erase'){S.walls.splice(i,1);rebuild();return}
@@ -267,7 +294,9 @@ $('fin').onchange=e=>{S.fin=e.target.value;rebuild()};
 $('rp').onchange=e=>{S.pitch=+e.target.value;rebuild()};
 $('ro').oninput=e=>{S.over=Math.min(3,Math.max(0,+e.target.value||0));rebuild()};
 $('rr').onchange=e=>{if(S.roof){S.roof.ridge=e.target.value;rebuild()}};
-$('rdel').onclick=()=>{S.roof=null;rebuild()};
+function setRoof(type){S.roof=type?{type,ridge:$('rr').value}:null;if(type)$('rs').value=type;$('rr').disabled=type==='hip';rebuild()}
+$('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
+$('rdel').onclick=()=>setRoof(null);
 $('mModel').onclick=()=>setMode(false);$('mReal').onclick=()=>setMode(true);
 $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>{S.walls.pop();S.start=null;line.visible=false;rebuild()};
@@ -279,7 +308,7 @@ $('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
 $('png').onclick=()=>{renderer.render(scene,cam);cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
 $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
   S.walls=[{a:[0,0],b:[30,0],o:[O('door',8),O('window',21)]},{a:[30,0],b:[30,20],o:[O('window',10)]},{a:[30,20],b:[0,20],o:[O('window',7),O('window',22)]},
-   {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.roof={ridge:$('rr').value};S.start=null;rebuild();frame(false)};
+   {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.start=null;setRoof($('rs').value);frame(false)};
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
