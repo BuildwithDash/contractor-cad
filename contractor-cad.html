@@ -45,6 +45,8 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #pt{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
+#vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
+#vcb label{margin:0;color:var(--ink)}#vcb input{width:130px}
 #status{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-width:calc(100% - 20px)}
 table{width:100%;border-collapse:collapse}
 td{padding:5px 0;border-bottom:1px solid var(--line)}
@@ -66,9 +68,10 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   </div>
   <div id="selp" hidden>
     <h2 id="selh">Selected opening</h2>
-    <label for="ow">Width (ft)</label><input id="ow" type="number" min="1.5" max="16" step="0.5">
-    <label for="oh">Height (ft)</label><input id="oh" type="number" min="1" max="18" step="0.25">
-    <label for="os">Sill height (ft)</label><input id="os" type="number" min="0" max="15" step="0.25">
+    <label for="oo">Left edge from wall start</label><input id="oo" type="text" autocomplete="off" spellcheck="false">
+    <label for="ow">Width</label><input id="ow" type="text" autocomplete="off" spellcheck="false">
+    <label for="oh">Height</label><input id="oh" type="text" autocomplete="off" spellcheck="false">
+    <label for="os">Sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
   </div>
   <div id="roomp" hidden>
@@ -80,16 +83,21 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <div id="wallp" hidden>
     <h2 id="wallh">Selected wall</h2>
     <p class="note" id="wlen" style="margin:0"></p>
-    <label for="swh">Height (ft)</label><input id="swh" type="number" min="6" max="20" step="0.5">
+    <label for="swl">Length (moves the end corner)</label><input id="swl" type="text" autocomplete="off" spellcheck="false">
+    <label for="swh">Height</label><input id="swh" type="text" autocomplete="off" spellcheck="false">
     <label for="swf">Framing</label><select id="swf"></select>
     <label for="swi">Interior finish</label><select id="swi"></select>
     <label for="swe">Exterior finish</label><select id="swe"></select>
-    <label for="swt">Thickness override (in)</label><input id="swt" type="number" min="2" max="24" step="0.125" placeholder="From framing and finishes">
+    <label for="swt">Thickness override (inches)</label><input id="swt" type="text" autocomplete="off" spellcheck="false" placeholder="From framing and finishes">
     <p class="note" id="wasm" style="margin:4px 0 0"></p>
     <div class="row"><button id="swflip">Flip exterior side</button><button id="swdel">Delete wall</button><button id="swdone">Done</button></div>
   </div>
+  <h2>Drawing</h2>
+  <label for="snap">Snap to</label>
+  <select id="snap"><option value="1">1 ft</option><option value="0.5" selected>6 in</option><option value="0.08333333333333333">1 in</option><option value="0.041666666666666664">1/2 in</option><option value="0.020833333333333332">1/4 in</option><option value="0.005208333333333333">1/16 in</option></select>
+  <p class="note" style="margin:4px 0 0">Wall ends also snap to existing corners. Lengths accept 12'6-3/8", 6 3/8", 150.375" or 12.5'.</p>
   <h2>New walls</h2>
-  <label for="ht">Height (ft)</label><input id="ht" type="number" min="6" max="20" step="0.5" value="8">
+  <label for="ht">Height</label><input id="ht" type="text" autocomplete="off" spellcheck="false" value="8'-0&quot;">
   <label for="dfr">Framing</label><select id="dfr"></select>
   <label for="dint">Interior finish</label><select id="dint"></select>
   <label for="fin">Exterior finish</label><select id="fin"></select>
@@ -100,7 +108,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <select id="rs"><option value="gable">Gable</option><option value="hip">Hip</option></select>
   <label for="rp">Pitch</label>
   <select id="rp"><option value="4">4/12</option><option value="6" selected>6/12</option><option value="8">8/12</option><option value="10">10/12</option><option value="12">12/12</option></select>
-  <label for="ro">Overhang (ft)</label><input id="ro" type="number" min="0" max="3" step="0.5" value="1">
+  <label for="ro">Overhang</label><input id="ro" type="text" autocomplete="off" spellcheck="false" value="1'-0&quot;">
   <label for="rr">Ridge runs</label>
   <select id="rr"><option value="auto">Along the long side</option><option value="x">East–west</option><option value="z">North–south</option></select>
   <div class="row"><button id="rdel">Remove roof</button></div>
@@ -122,7 +130,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
-  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="status"></div></div>
+  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -136,7 +144,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rooms:[],rsel:null,rstart:null,walls:[],tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rooms:[],rsel:null,rstart:null,walls:[],tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 const view=$('view'),status=$('status');
 const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
@@ -293,14 +301,17 @@ function buildFloor(){
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
-  $('selh').textContent='Selected '+oname(o);$('ow').value=o.w;$('oh').value=o.h;$('os').value=o.sill;$('os').disabled=o.type==='door'}
+  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door'}
 function setSel(o){S.sel=o;showSel();rebuild()}
 function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
-  const n={type:o.type,w:+$('ow').value,h:+$('oh').value,sill:o.type==='door'?0:+$('os').value};
-  if(!(n.w>=1.5&&n.h>=1&&n.sill>=0)){msg('Enter a width of at least 1½ ft and a height of at least 1 ft.');return}
+  const n={type:o.type,w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
+  if([n.w,n.h,n.sill,edge].includes(null)){msg('Enter lengths like 3\'-0", 36", 35 1/2" or 2.5\'.');showSel();return}
+  if(!(n.w>=1.5&&n.h>=1)){msg('Enter a width of at least 1\'-6" and a height of at least 1\'-0".');showSel();return}
   if(n.sill+n.h>w.h-.5){msg('That '+oname(o)+' is too tall for this '+fmt(w.h)+' wall. Keep the top at least 6 in below the wall top.');showSel();return}
-  const f=fitX(w,n,o.x,o);if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
-  Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall.')}
+  const want=edge+n.w/2,f=fitX(w,n,want,o,1/PER_FT);
+  if(!f.err&&Math.abs(f.x-want)>1e-6){msg('That '+oname(o)+' has to stay at least 6" from each end of the wall: its left edge can go from '+fmt(.5)+' to '+fmt(wlen(w)-n.w-.5)+'.');showSel();return}
+  if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
+  Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall, left edge '+fmt(o.x-o.w/2)+' from the wall start.')}
 function rebuild(){
   root.children.slice().forEach(c=>{root.remove(c);disposeTree(c)});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
@@ -341,7 +352,24 @@ function setMode(r){S.real=r;$('mModel').setAttribute('aria-pressed',!r);$('mRea
   ground.material.map=r?grassMap:null;ground.material.color.set(r?0xffffff:0xe2e8ea);ground.material.needsUpdate=true;grid.visible=!r;applyLight();rebuild()}
 
 /* takeoff */
-const fmt=ft=>{const t=Math.round(ft*12);return Math.floor(t/12)+"'-"+(t%12)+'"'};
+/* imperial lengths, kept in feet and resolved to 1/16 in */
+const PER_FT=192,q16=ft=>Math.round(ft*PER_FT)/PER_FT;
+function frac16(n){if(!n)return'';let d=16;while(n%2===0){n/=2;d/=2}return n+'/'+d}
+const fmt=ft=>{const neg=ft<0,t=Math.round(Math.abs(ft)*PER_FT),f=Math.floor(t/PER_FT),r=t-f*PER_FT,i=Math.floor(r/16),fr=frac16(r%16);
+  return(neg?'-':'')+f+"'-"+i+(fr?' '+fr:'')+'"'};
+function parseIn(t){t=t.trim();if(t==='')return 0;let m;
+  if((m=t.match(/^(\d+(?:\.\d*)?|\.\d+)$/)))return+m[1];
+  if((m=t.match(/^(\d+)\/(\d+)$/)))return+m[2]?m[1]/m[2]:NaN;
+  if((m=t.match(/^(\d+)(?:\s+|\s*-\s*)(\d+)\/(\d+)$/)))return+m[3]?+m[1]+m[2]/m[3]:NaN;
+  return NaN}
+/* "12'6-3/8\"", "12' 6 3/8\"", "12ft 6in", "150.375\"", "6 3/8\"", "12.5'"; a bare number is in unit ('ft' or 'in'). Returns feet or null */
+function parseLen(str,unit){let s=String(str).toLowerCase().replace(/[\u2032\u2019]/g,"'").replace(/[\u2033\u201d]|''/g,'"').replace(/\s*(feet|foot|ft)\b\.?/g,"'").replace(/\s*(inches|inch|in)\b\.?/g,'"').trim();
+  let ft=NaN;const q=s.indexOf("'");
+  if(q>=0){const f=s.slice(0,q).trim(),rest=s.slice(q+1).replace(/^\s*-?\s*/,'').replace(/"\s*$/,'');
+    if(!/^\d+(\.\d*)?$|^\.\d+$/.test(f)||rest.includes("'")||rest.includes('"'))return null;ft=+f+parseIn(rest)/12}
+  else if(s.endsWith('"'))ft=parseIn(s.slice(0,-1))/12;
+  else ft=unit==='in'?parseIn(s)/12:parseIn(s);
+  return isFinite(ft)&&ft>=0?q16(ft):null}
 const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 function takeoff(){
@@ -376,8 +404,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click two opposite corners to draw a room. Click a room to rename it or change its floor.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click two opposite corners to draw a room. Click a room to rename it or change its floor.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
   ring.visible=false;msg(hints[t])}
@@ -385,15 +413,19 @@ const msg=t=>status.textContent=t;
 const ray=new THREE.Raycaster(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3(),m2=new THREE.Vector2();
 function setRay(e){const r=renderer.domElement.getBoundingClientRect();m2.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(m2,cam)}
 function groundPt(e){setRay(e);if(!ray.ray.intersectPlane(pl,pt))return null;
-  let x=Math.round(pt.x*2)/2,z=Math.round(pt.z*2)/2;
+  // existing wall corners win over the grid, within a distance that grows with zoom
+  const tol=Math.max(.35,cam.position.distanceTo(pt)*.012);let best=null,bd=tol;
+  S.walls.forEach(w=>[w.a,w.b].forEach(c=>{const d=Math.hypot(c[0]-pt.x,c[1]-pt.z);if(d<bd&&!(S.start&&c[0]===S.start[0]&&c[1]===S.start[1])){bd=d;best=c}}));
+  if(best)return[best[0],best[1]];
+  const sn=S.snap;let x=q16(Math.round(pt.x/sn)*sn),z=q16(Math.round(pt.z/sn)*sn);
   if(S.start){const dx=x-S.start[0],dz=z-S.start[1];if(Math.abs(dz)<Math.abs(dx)*.09)z=S.start[1];else if(Math.abs(dx)<Math.abs(dz)*.09)x=S.start[0]}
   return[x,z]}
 const cv=renderer.domElement;
 /* openings: shared fit check for placing and moving. skip is an opening to leave out of the overlap test */
 const oname=o=>o.type==='door'?'door':'window';
-function fitX(w,o,x,skip){const len=wlen(w);
+function fitX(w,o,x,skip,step){const len=wlen(w),sn=step||S.snap;
   if(len<o.w+1)return{err:'That wall is too short for a '+oname(o)+'.'};
-  x=Math.min(Math.max(Math.round(x*2)/2,o.w/2+.5),len-o.w/2-.5);
+  x=Math.min(Math.max(Math.round(x/sn)*sn,o.w/2+.5),len-o.w/2-.5);
   if(w.o.some(q=>q!==skip&&Math.abs(q.x-x)<(q.w+o.w)/2+.3))return{err:'That spot is taken. Try another position along the wall.'};
   return{x}}
 function wallHit(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.wi!==undefined);return h||null}
@@ -470,6 +502,17 @@ cv.addEventListener('pointerup',e=>{
     o.x=f.x;w.o.push(o);rebuild()}
 });
 cv.addEventListener('pointercancel',()=>endDrag(true));
+/* type a length while drawing a wall: it runs from the last corner toward the pointer */
+function vcbOpen(ch){$('vcb').hidden=false;const i=$('vcbi');i.value=ch||'';i.focus();msg('Type the wall length, then Enter.')}
+function vcbClose(){$('vcb').hidden=true;$('vcbi').value='';cv.focus&&cv.focus()}
+$('vcbi').onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){vcbClose();msg(hints.wall);return}if(e.key!=='Enter')return;
+  const L=parseLen($('vcbi').value);if(L===null||L<.5){msg('Enter a length of at least 6", like 14\'-7 5/16".');return}
+  if(!S.start||!S.cur){msg('Click the first corner, then point where the wall should go.');return}
+  let dx=S.cur[0]-S.start[0],dz=S.cur[1]-S.start[1],l=Math.hypot(dx,dz);if(l<1e-9){msg('Point in the direction the wall should run, then type its length.');return}
+  dx/=l;dz/=l;const b=[S.start[0]+dx*L,S.start[1]+dz*L].map(v=>Math.abs(v-q16(v))<1e-9?q16(v):v);
+  S.walls.push(newWall(S.start,b));S.start=b;vcbClose();rebuild();msg('Placed a '+fmt(L)+' wall. Keep clicking, or type the next length.')};
+addEventListener('keydown',e=>{if(S.tool!=='wall'||!S.start||!$('vcb').hidden)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
+  if(/^[0-9.]$/.test(e.key)){e.preventDefault();vcbOpen(e.key)}});
 cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
 addEventListener('keydown',e=>{if(e.key==='Escape'){endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
 
@@ -481,8 +524,9 @@ const opts=(T)=>Object.entries(T).map(([k,v])=>`<option value="${k}">${v.name}</
 const inch=v=>{const t=Math.round(v*16),w=Math.floor(t/16),f=t%16;if(!f)return w+' in';let n=f,d=16;while(n%2===0){n/=2;d/=2}return(w?w+'-':'')+n+'/'+d+' in'};
 function asmText(w){const F=FRAMING[w.frame],I=INTERIOR[w.int],E=EXTERIOR[w.ext];
   return 'Assembly '+inch(assemblyIn(w))+': '+F.name+' studs ('+inch(F.depth)+')'+(I.th?', '+inch(I.th)+' drywall'+(isExt(w)?'':' each side'):'')+(isExt(w)?', '+inch(SHEATH)+' OSB, '+inch(E.th)+' '+E.name.toLowerCase():'')+'.'}
-function showDefaults(){$('ht').value=S.def.h;$('dfr').value=S.def.frame;$('dint').value=S.def.int;$('fin').value=S.def.ext;$('dasm').textContent=asmText(S.def)}
-$('ht').oninput=e=>{const v=+e.target.value;if(v>=6&&v<=20){S.def.h=v;autosave()}};
+function showDefaults(){$('ht').value=fmt(S.def.h);$('snap').value=String(S.snap);$('dfr').value=S.def.frame;$('dint').value=S.def.int;$('fin').value=S.def.ext;$('dasm').textContent=asmText(S.def)}
+$('ht').onchange=e=>{const v=parseLen(e.target.value);if(v===null||v<6||v>20){msg('Wall height must be 6\'-0" to 20\'-0".');showDefaults();return}S.def.h=v;showDefaults();autosave()};
+$('snap').onchange=e=>{S.snap=+e.target.value;autosave();msg('Snapping to '+e.target.selectedOptions[0].textContent+'.')};
 $('dfr').onchange=e=>{S.def.frame=e.target.value;showDefaults();autosave()};
 $('dint').onchange=e=>{S.def.int=e.target.value;showDefaults();autosave()};
 $('fin').onchange=e=>{S.def.ext=e.target.value;showDefaults();autosave()};
@@ -492,19 +536,28 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
   $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
-  $('swh').value=w.h;$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swt').value=w.t!=null?+(w.t*12).toFixed(4):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w)}
+  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w)}
 const wset=(k,v)=>{if(!S.wsel)return;S.wsel[k]=v;rebuild();showWall()};
-$('swh').onchange=e=>{const v=+e.target.value,w=S.wsel;if(!w)return;
+$('swh').onchange=e=>{const v=parseLen(e.target.value),w=S.wsel;if(!w)return;if(v===null){msg('Enter a height like 8\'-1 1/8" or 97 1/8".');showWall();return}
   const hi=w.o.reduce((a,o)=>Math.max(a,o.sill+o.h),0);if(!(v>=6&&v<=20)){msg('Wall height must be 6 to 20 ft.');showWall();return}
   if(v<hi+.5){msg('This wall has an opening whose top is at '+fmt(hi)+'. Make the wall at least '+fmt(hi+.5)+' tall, or lower the opening first.');showWall();return}wset('h',v)};
 $('swf').onchange=e=>wset('frame',e.target.value);$('swi').onchange=e=>wset('int',e.target.value);$('swe').onchange=e=>wset('ext',e.target.value);
-$('swt').onchange=e=>{const v=e.target.value.trim();if(v===''){wset('t',null);return}const n=+v;if(!(n>=2&&n<=24)){msg('Enter a thickness from 2 to 24 inches, or leave it blank to use the assembly.');showWall();return}wset('t',n/12)};
+$('swt').onchange=e=>{const v=e.target.value.trim();if(v===''){wset('t',null);return}const p=parseLen(v,'in'),n=p===null?NaN:p*12;if(!(n>=2&&n<=24)){msg('Enter a thickness from 2 to 24 inches, or leave it blank to use the assembly.');showWall();return}wset('t',n/12)};
+/* new length: move the wall's end corner along the wall, and every other wall end that met it */
+$('swl').onchange=e=>{const w=S.wsel;if(!w)return;const L=parseLen(e.target.value),old=wlen(w);
+  if(L===null){msg('Enter a length like 14\'-7 5/16".');showWall();return}
+  const need=w.o.reduce((a,o)=>Math.max(a,o.x+o.w/2+.5),1);if(L<need){msg('This wall needs to be at least '+fmt(need)+' long for its openings.');showWall();return}
+  const d=[(w.b[0]-w.a[0])/old,(w.b[1]-w.a[1])/old],nb=[w.a[0]+d[0]*L,w.a[1]+d[1]*L].map(v=>Math.abs(v-q16(v))<1e-9?q16(v):v),ob=w.b.slice(),moved=[];
+  S.walls.forEach(q=>['a','b'].forEach(k=>{if(q!==w&&Math.hypot(q[k][0]-ob[0],q[k][1]-ob[1])<1e-6){q[k]=nb.slice();moved.push(q)}}));
+  const bad=moved.find(q=>q.o.some(o=>o.x+o.w/2+.5>wlen(q)));if(bad){moved.forEach(q=>['a','b'].forEach(k=>{if(Math.hypot(q[k][0]-nb[0],q[k][1]-nb[1])<1e-6)q[k]=ob.slice()}));
+    msg('That would make a connected wall too short for its openings.');showWall();return}
+  w.b=nb;rebuild();showWall();msg('Wall is now '+fmt(L)+(moved.length?'. '+moved.length+' connected wall'+(moved.length===1?'':'s')+' moved with it.':'.'))};
 $('swflip').onclick=()=>{if(S.wsel){wset('flip',!S.wsel.flip);msg('Exterior side flipped.')}};
 $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.indexOf(w),1);S.wsel=null;$('wallp').hidden=true;rebuild();msg('Wall deleted.')};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
 showDefaults();
 $('rp').onchange=e=>{S.pitch=+e.target.value;rebuild()};
-$('ro').oninput=e=>{S.over=Math.min(3,Math.max(0,+e.target.value||0));rebuild()};
+$('ro').onchange=e=>{const v=parseLen(e.target.value);if(v===null||v>3){msg('Overhang must be 0 to 3\'-0".');e.target.value=fmt(S.over);return}S.over=v;e.target.value=fmt(v);rebuild()};
 $('rr').onchange=e=>{if(S.roof){S.roof.ridge=e.target.value;rebuild()}};
 function setRoof(type){S.roof=type?{type,ridge:$('rr').value}:null;if(type)$('rs').value=type;$('rr').disabled=type==='hip';rebuild()}
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
@@ -521,7 +574,7 @@ $('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeof
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 $('rmdel').onclick=()=>{if(S.rsel){S.rooms.splice(S.rooms.indexOf(S.rsel),1);msg(S.rsel.name+' deleted.')}setRoom(null)};
 $('rmdone').onclick=()=>{setRoom(null);msg(hints.room)};
-['ow','oh','os'].forEach(id=>$(id).onchange=resizeSel);
+['oo','ow','oh','os'].forEach(id=>$(id).onchange=resizeSel);
 $('odel').onclick=()=>{const w=ownerOf(S.sel);if(w){w.o.splice(w.o.indexOf(S.sel),1);msg(oname(S.sel)[0].toUpperCase()+oname(S.sel).slice(1)+' deleted.')}setSel(null)};
 $('odone').onclick=()=>{setSel(null);msg(hints.move)};
 $('rdel').onclick=()=>setRoof(null);
@@ -566,7 +619,7 @@ new ResizeObserver(resize).observe(view);
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
-  settings:{showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
+  settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
   walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge},
   rates:{...S.rates},
@@ -587,8 +640,8 @@ function fromJSON(d){
     const q={name:String(m.name||'Room').slice(0,40),floor:m.floor,x0:num(m.x0,-1e4,1e4),z0:num(m.z0,-1e4,1e4),x1:num(m.x1,-1e4,1e4),z1:num(m.z1,-1e4,1e4)};if(q.x1<=q.x0||q.z1<=q.z0)throw new Error('a room has no area');return q});
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,1e6)});
   endDrag(true);S.sel=null;$('selp').hidden=true;S.rooms=rooms;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.walls=walls;S.def=def;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
-  $('rp').value=String(S.pitch);$('ro').value=S.over;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.walls=walls;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge}$('rr').disabled=!!roof&&roof.type==='hip';rebuild()}
 function autosave(){try{localStorage.setItem(AUTOSAVE,JSON.stringify(toJSON()))}catch(e){}}
 function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return false;fromJSON(JSON.parse(t));return true}catch(e){return false}}
@@ -801,7 +854,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer};/* hook for automated tests */
+window.__cad={parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>

@@ -6,7 +6,8 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 
 ## What it does today
 
-- Draw walls on a snapping grid, with live lengths and straight-line snapping
+- Draw walls on a snapping grid (1 ft down to 1/16 in), with live lengths, straight-line snapping and snapping to existing corners. While drawing, type a length such as 14'7-5/16" and press Enter for an exact wall
+- Every length is shown and entered to 1/16 in: wall length (the end corner moves, and connected walls follow), wall height, thickness override, opening position, width, height and sill, roof overhang
 - Add doors and windows as real cut-outs in the wall
 - Move doors and windows by dragging them along a wall or onto another wall, and resize them (width, height, sill height) after placing them
 - Erase walls, doors and windows, undo, clear, and load a sample house
@@ -42,7 +43,7 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 
 - [x] Wall height, thickness, framing size, interior finish and exterior finish stored per wall
 - [x] Actual 2×4, 2×6 and 2×8 framing dimensions
-- [ ] Precise imperial measurements down to 1/16 inch
+- [x] Precise imperial measurements down to 1/16 inch
 - [ ] Floors generated from closed wall boundaries instead of bounding boxes
 - [ ] L-shaped buildings, additions and multiple intersecting roof sections
 - [ ] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
