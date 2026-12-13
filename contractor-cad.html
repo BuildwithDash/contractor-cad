@@ -195,8 +195,56 @@ function assemblyIn(w){const f=FRAMING[w.frame].depth,i=INTERIOR[w.int].th;retur
 const wallT=w=>w.t!=null?w.t:assemblyIn(w)/12;
 const newWall=(a,b)=>({a,b,o:[],h:S.def.h,frame:S.def.frame,int:S.def.int,ext:S.def.ext,t:null,flip:false});
 /* which local side (+1 = the wall's left normal) faces outdoors: away from the middle of the building, unless flipped */
-function extSide(w){if(!isExt(w))return 0;const [x0,x1,z0,z1]=bbox(),len=wlen(w)||1,n=[-(w.b[1]-w.a[1])/len,(w.b[0]-w.a[0])/len];
-  const v=n[0]*((w.a[0]+w.b[0])/2-(x0+x1)/2)+n[1]*((w.a[1]+w.b[1])/2-(z0+z1)/2);return(v>=0?1:-1)*(w.flip?-1:1)}
+/* ---------- plan topology ----------
+   Wall centerlines form a planar graph: walls are split where they cross or meet in a T, dangling ends are pruned,
+   and faces are traced with interior on the left. Bounded faces (positive area) are enclosed spaces; the
+   outer faces are the building outlines. */
+const parea=P=>{let a=0;for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length];a+=p[0]*q[1]-q[0]*p[1]}return a/2};
+function inPoly(x,z,P){let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],b=P[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+const perim=P=>P.reduce((s,p,i)=>s+Math.hypot(P[(i+1)%P.length][0]-p[0],P[(i+1)%P.length][1]-p[1]),0);
+function planGraph(){
+  const segs=S.walls.map(w=>[w.a,w.b]).filter(g=>Math.hypot(g[1][0]-g[0][0],g[1][1]-g[0][1])>1e-4),cuts=segs.map(()=>[0,1]);
+  const cr=(a,b)=>a[0]*b[1]-a[1]*b[0];
+  for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++){const p=segs[i][0],r=[segs[i][1][0]-p[0],segs[i][1][1]-p[1]],q=segs[j][0],t=[segs[j][1][0]-q[0],segs[j][1][1]-q[1]];
+    const qp=[q[0]-p[0],q[1]-p[1]],den=cr(r,t),rr=r[0]*r[0]+r[1]*r[1],tt=t[0]*t[0]+t[1]*t[1];
+    if(Math.abs(den)<1e-9*Math.sqrt(rr*tt)){if(Math.abs(cr(qp,r))/Math.sqrt(rr)>1e-4)continue; // parallel, apart
+      [[q,i,p,r,rr],[[q[0]+t[0],q[1]+t[1]],i,p,r,rr],[p,j,q,t,tt],[[p[0]+r[0],p[1]+r[1]],j,q,t,tt]].forEach(([x,k,o,d,dd])=>{const u=((x[0]-o[0])*d[0]+(x[1]-o[1])*d[1])/dd;if(u>1e-6&&u<1-1e-6)cuts[k].push(u)});continue}
+    const u=cr(qp,t)/den,v=cr(qp,r)/den,e=1e-6;if(u<-e||u>1+e||v<-e||v>1+e)continue;cuts[i].push(Math.min(1,Math.max(0,u)));cuts[j].push(Math.min(1,Math.max(0,v)))}
+  const pts=[],ids=new Map(),vid=(x,z)=>{const k=Math.round(x*1e4)+','+Math.round(z*1e4);if(!ids.has(k)){ids.set(k,pts.length);pts.push([Math.round(x*1e6)/1e6,Math.round(z*1e6)/1e6])}return ids.get(k)};
+  const adj=new Map(),link=(a,b)=>{if(a===b)return;(adj.get(a)||adj.set(a,new Set()).get(a)).add(b);(adj.get(b)||adj.set(b,new Set()).get(b)).add(a)};
+  segs.forEach((g,k)=>{const c=[...new Set(cuts[k].map(u=>Math.round(u*1e9)/1e9))].sort((a,b)=>a-b);let prev=null;
+    c.forEach(u=>{const id=vid(g[0][0]+(g[1][0]-g[0][0])*u,g[0][1]+(g[1][1]-g[0][1])*u);if(prev!==null)link(prev,id);prev=id})});
+  let pr=true;while(pr){pr=false;adj.forEach((n,v)=>{if(n.size<2){n.forEach(u=>adj.get(u).delete(v));adj.delete(v);pr=true}})}
+  const out=new Map();adj.forEach((n,v)=>out.set(v,[...n].sort((a,b)=>Math.atan2(pts[a][1]-pts[v][1],pts[a][0]-pts[v][0])-Math.atan2(pts[b][1]-pts[v][1],pts[b][0]-pts[v][0]))));
+  const seen=new Set(),faces=[];
+  out.forEach((ns,u)=>ns.forEach(v0=>{if(seen.has(u+'>'+v0))return;const f=[];let a=u,b=v0,guard=0;
+    while(!seen.has(a+'>'+b)&&guard++<1e5){seen.add(a+'>'+b);f.push(a);const L=out.get(b),k=L.indexOf(a);const c=L[(k-1+L.length)%L.length];a=b;b=c}
+    const P=f.map(i=>pts[i]);faces.push({P,area:parea(P)})}));
+  return{rooms:faces.filter(f=>f.area>1e-6).map(f=>f.P),outlines:faces.filter(f=>f.area<-1e-6).map(f=>f.P.slice().reverse())}}
+let PLAN={rooms:[],outlines:[]};
+/* half the thickness of the wall that edge p-q lies on, or 0 */
+function edgeHalfT(p,q,extOnly){let best=0;S.walls.forEach(w=>{if(extOnly&&!isExt(w))return;const L=wlen(w);if(L<1e-9)return;const d=[(w.b[0]-w.a[0])/L,(w.b[1]-w.a[1])/L];
+  const off=x=>Math.abs((x[0]-w.a[0])*d[1]-(x[1]-w.a[1])*d[0]),along=x=>(x[0]-w.a[0])*d[0]+(x[1]-w.a[1])*d[1];
+  if(off(p)<1e-3&&off(q)<1e-3){const s0=along(p),s1=along(q);if(Math.min(s0,s1)>-1e-3&&Math.max(s0,s1)<L+1e-3)best=Math.max(best,wallT(w)/2)}});return best}
+/* move each edge of a counter-clockwise polygon inward by its own distance (negative = outward), mitering the corners */
+function offsetPoly(P,dist){const n=P.length,L=[];for(let i=0;i<n;i++){const p=P[i],q=P[(i+1)%n],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1,nx=-(q[1]-p[1])/l,nz=(q[0]-p[0])/l,d=dist[i];
+    L.push({p:[p[0]+nx*d,p[1]+nz*d],v:[(q[0]-p[0])/l,(q[1]-p[1])/l],n:[nx,nz],d})}
+  return P.flatMap((p,i)=>{const A=L[(i-1+n)%n],B=L[i],den=A.v[0]*B.v[1]-A.v[1]*B.v[0];
+    // straight run: same offset keeps one point; a change in wall thickness makes a square step
+    if(Math.abs(den)<1e-9)return Math.abs(A.d-B.d)<1e-9?[[B.p[0],B.p[1]]]:[[p[0]+A.n[0]*A.d,p[1]+A.n[1]*A.d],[B.p[0],B.p[1]]];
+    const t=((B.p[0]-A.p[0])*B.v[1]-(B.p[1]-A.p[1])*B.v[0])/den;return[[A.p[0]+A.v[0]*t,A.p[1]+A.v[1]*t]]})}
+const netPoly=P=>offsetPoly(P,P.map((p,i)=>edgeHalfT(p,P[(i+1)%P.length])));
+/* a point well inside a polygon for labels: the centroid, or the middle of the widest span through it */
+function labelPt(P){let a=0,cx=0,cz=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length],k=p[0]*q[1]-q[0]*p[1];a+=k;cx+=(p[0]+q[0])*k;cz+=(p[1]+q[1])*k});
+  if(Math.abs(a)<1e-9)return P[0];cx/=3*a;cz/=3*a;if(inPoly(cx,cz,P))return[cx,cz];
+  const xs=[];P.forEach((p,i)=>{const q=P[(i+1)%P.length];if((p[1]>cz)!==(q[1]>cz))xs.push(p[0]+(cz-p[1])*(q[0]-p[0])/(q[1]-p[1]))});xs.sort((a,b)=>a-b);
+  let best=null,w=-1;for(let i=0;i+1<xs.length;i+=2)if(xs[i+1]-xs[i]>w){w=xs[i+1]-xs[i];best=[(xs[i]+xs[i+1])/2,cz]}return best||[cx,cz]}
+const inFootprint=(x,z)=>PLAN.outlines.some(P=>inPoly(x,z,P));
+/* which local side (+1 = the wall's left normal) faces outdoors: the side outside the building outline, unless flipped */
+function extSide(w){if(!isExt(w))return 0;const len=wlen(w)||1,n=[-(w.b[1]-w.a[1])/len,(w.b[0]-w.a[0])/len],m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],k=wallT(w)/2+.25;
+  const plus=inFootprint(m[0]+n[0]*k,m[1]+n[1]*k),minus=inFootprint(m[0]-n[0]*k,m[1]-n[1]*k);let s;
+  if(plus!==minus)s=plus?-1:1;else{const [x0,x1,z0,z1]=bbox();s=n[0]*(m[0]-(x0+x1)/2)+n[1]*(m[1]-(z0+z1)/2)>=0?1:-1}
+  return s*(w.flip?-1:1)}
 function extMat(key,hl){const m=S.real?new THREE.MeshStandardMaterial({map:T(EXTERIOR[key].tex,.25),roughness:.92}):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1});return hl?glow(m):m}
 function intMat(hl){const m=new THREE.MeshStandardMaterial({color:S.real?0xece7dd:0xdde3e6,roughness:.95});return hl?glow(m):m}
 const glow=m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.2;return m};
@@ -286,18 +334,26 @@ const RATES=[
 const DEFAULT_RATES=Object.fromEntries(RATES.map(q=>[q[1],q[4]]));
 S.rates={...DEFAULT_RATES};
 const R=k=>S.rates[k];
-const rw=m=>m.x1-m.x0,rd=m=>m.z1-m.z0,rarea=m=>rw(m)*rd(m);
-function buildRoom(m,i){const F=FLOORS[m.floor],W=rw(m),D=rd(m);
-  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(W/F.tile,D/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
+/* rooms are counter-clockwise polygons on wall centerlines; floor area is measured to the inside faces of the walls */
+const rnet=m=>netPoly(m.pts),rarea=m=>Math.abs(parea(rnet(m)));
+const rectPts=(x0,z0,x1,z1)=>{const P=[[x0,z0],[x0,z1],[x1,z1],[x1,z0]];return parea(P)>0?P:P.reverse()};
+/* drop corners that sit on a straight run */
+const simplify=P=>P.filter((p,i)=>{const a=P[(i-1+P.length)%P.length],c=P[(i+1)%P.length];return Math.abs((p[0]-a[0])*(c[1]-p[1])-(p[1]-a[1])*(c[0]-p[0]))>1e-6});
+function rdims(m){const P=simplify(rnet(m));if(P.length!==4||!P.every((p,i)=>{const q=P[(i+1)%4];return Math.abs(p[0]-q[0])<1e-6||Math.abs(p[1]-q[1])<1e-6}))return null;
+  const xs=P.map(p=>p[0]),zs=P.map(p=>p[1]);return[Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs)]}
+/* flat slab from a counter-clockwise plan polygon, top at y=top */
+function slabGeo(P,depth,top){const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,top-depth,0);return g}
+function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<.25)return null;
+  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(1/F.tile,1/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
-  const f=new THREE.Mesh(new THREE.BoxGeometry(W,.04,D),mat);f.position.set((m.x0+m.x1)/2,.02+i*.001,(m.z0+m.z1)/2);f.receiveShadow=true;f.userData.ri=i;return f}
+  const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001),mat);f.receiveShadow=true;f.userData.ri=i;return f}
+/* the slab follows each closed building outline, out to the outside face of its exterior walls */
+const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)));
 function buildFloor(){
-  if(S.walls.length<3)return null;
-  const [x0,x1,z0,z1]=bbox();
-  const W=x1-x0,D=z1-z0;if(W<3||D<3)return null;
-  const m=new THREE.MeshStandardMaterial(S.rooms.length?{color:S.real?0x9d9c97:0xc4ced3,roughness:1}:S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(W/4,D/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
-  const f=new THREE.Mesh(new THREE.BoxGeometry(W,.3,D),m);f.position.set((x0+x1)/2,-.15,(z0+z1)/2);f.receiveShadow=true;return f;
-}
+  if(!PLAN.outlines.length)return null;const g=new THREE.Group();
+  PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;
+    const m=new THREE.MeshStandardMaterial(S.rooms.length?{color:S.real?0x9d9c97:0xc4ced3,roughness:1}:S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(1/4,1/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
+    const f=new THREE.Mesh(slabGeo(Q,.3,0),m);f.receiveShadow=true;g.add(f)});return g}
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
@@ -312,13 +368,13 @@ function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
   if(!f.err&&Math.abs(f.x-want)>1e-6){msg('That '+oname(o)+' has to stay at least 6" from each end of the wall: its left edge can go from '+fmt(.5)+' to '+fmt(wlen(w)-n.w-.5)+'.');showSel();return}
   if(f.err){msg(f.err==='That spot is taken. Try another position along the wall.'?'That size would overlap another opening. Move it first, or make it smaller.':f.err);showSel();return}
   Object.assign(o,n,{x:f.x});rebuild();showSel();msg(oname(o)[0].toUpperCase()+oname(o).slice(1)+' is now '+fmt(o.w)+' wide × '+fmt(o.h)+' tall, left edge '+fmt(o.x-o.w/2)+' from the wall start.')}
-function rebuild(){
+function rebuild(){PLAN=planGraph();
   root.children.slice().forEach(c=>{root.remove(c);disposeTree(c)});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   if(S.wsel&&!S.walls.includes(S.wsel)){S.wsel=null;$('wallp').hidden=true}
   S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
   buildLabels();
-  const f=buildFloor();f&&root.add(f);S.rooms.forEach((m,i)=>root.add(buildRoom(m,i)));if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}const rf=buildRoof();rf&&root.add(rf);takeoff();autosave();
+  const f=buildFloor();f&&root.add(f);S.rooms.forEach((m,i)=>{const o=buildRoom(m,i);o&&root.add(o)});if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}const rf=buildRoof();rf&&root.add(rf);takeoff();autosave();
 }
 
 /* preview objects */
@@ -394,17 +450,17 @@ function takeoff(){
     if(r.hip){rafters=Math.ceil(r.perim*.75);c.rafters=ra*.75*R('rafter')+4*r.hipLen*R('hip')}
     else{rafters=2*(Math.ceil(r.L*.75)+1);c.rafters=rafters*r.slope*R('rafter')}}
   const avgH=S.walls.length?S.walls.reduce((a,w)=>a+w.h*wlen(w),0)/Math.max(L,1e-6):S.def.h;
-  let paint=0;S.rooms.forEach((m,i)=>{c['room'+i]=rarea(m)*R(m.floor)*1.1;paint+=2*(rw(m)+rd(m))*avgH});
+  let paint=0;S.rooms.forEach((m,i)=>{c['room'+i]=rarea(m)*R(m.floor)*1.1;paint+=perim(rnet(m))*avgH});
   if(S.rooms.length)c.paint=paint*R('paint');
   const rows=[['Wall length',fmt(L)],['Exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn],...wrows,['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
   if(r)rows.push([(r.hip?'Hip':'Gable')+' roof area',Math.round(ra)+' sq ft ('+S.pitch+'/12)'],[(r.hip?'Rafters ('+rafters+') + 4 hips':'Rafters ('+rafters+')'),usd(c.rafters)],['Roof sheathing ('+osb+' sheets)',usd(c.osb)],['Shingles ('+bundles+' bundles)',usd(c.shingles)]);
-  S.rooms.forEach((m,i)=>rows.push([esc(m.name)+': '+Math.round(rarea(m))+' sq ft '+FLOORS[m.floor].name.toLowerCase(),usd(c['room'+i])]));
+  S.rooms.forEach((m,i)=>rows.push([esc(m.name)+': '+Math.round(rarea(m))+' sq ft net '+FLOORS[m.floor].name.toLowerCase(),usd(c['room'+i])]));
   if(S.rooms.length)rows.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)]);
   $('to').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')+`<tr class="t"><td>Rough materials</td><td>${usd(Object.values(c).reduce((a,b)=>a+b,0))}</td></tr>`;
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click two opposite corners to draw a room. Click a room to rename it or change its floor.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+const hints={wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
 function setTool(t){endDrag(true);if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
@@ -476,10 +532,14 @@ cv.addEventListener('pointerup',e=>{
   else if(S.tool==='room'){
     if(!S.rstart){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.ri!==undefined||x.object.userData.wi!==undefined);
       if(h&&h.object.userData.ri!==undefined){setRoom(S.rooms[h.object.userData.ri]);msg('Room selected. Rename it or change its floor on the left.');return}
+      // inside an enclosed space with no room yet: the room takes that space's shape
+      if(ray.ray.intersectPlane(pl,pt)){const F=PLAN.rooms.filter(P=>inPoly(pt.x,pt.z,P)).sort((a,b)=>Math.abs(parea(a))-Math.abs(parea(b)))[0];
+        if(F&&!S.rooms.some(m=>inPoly(pt.x,pt.z,m.pts))){const m={name:'Room '+(S.rooms.length+1),floor:'hardwood',pts:F.map(p=>p.slice())};
+          S.rooms.push(m);setRoom(m);msg(m.name+' added from the walls around it, '+Math.round(rarea(m))+' sq ft net. Name it and pick a floor on the left.');return}}
       const p=groundPt(e);if(!p)return;if(S.rsel)setRoom(null);S.rstart=p;msg('Click the opposite corner.');return}
     const p=groundPt(e),q=S.rstart;if(!p)return;S.rstart=null;rect.visible=false;
-    const m={name:'Room '+(S.rooms.length+1),floor:'hardwood',x0:Math.min(p[0],q[0]),x1:Math.max(p[0],q[0]),z0:Math.min(p[1],q[1]),z1:Math.max(p[1],q[1])};
-    if(rw(m)<2||rd(m)<2){msg('Rooms need to be at least 2 ft on each side. Click a first corner to try again.');return}
+    if(Math.abs(p[0]-q[0])<2||Math.abs(p[1]-q[1])<2){msg('Rooms need to be at least 2 ft on each side. Click a first corner to try again.');return}
+    const m={name:'Room '+(S.rooms.length+1),floor:'hardwood',pts:rectPts(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1]))};
     S.rooms.push(m);setRoom(m);msg(m.name+' added, '+Math.round(rarea(m))+' sq ft. Name it and pick a floor on the left.')}
   else if(S.tool==='roof'||S.tool==='hip'){if(S.walls.length<3){msg('Draw at least three walls before adding a roof.');return}
     setRay(e);if(!ray.intersectObjects(root.children,true).length)return;
@@ -591,7 +651,7 @@ let labels=[];
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y,z),el,cls,text})};
   S.walls.forEach(w=>{const l=fmt(wlen(w));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
-  S.rooms.forEach(m=>{const d=fmt(rw(m))+' × '+fmt(rd(m))+' · '+Math.round(rarea(m))+' sq ft';add((m.x0+m.x1)/2,.1,(m.z0+m.z1)/2,'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
+  S.rooms.forEach(m=>{const k=rdims(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft',c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
 const v3=new THREE.Vector3();
 function placeLabels(){const r=view.getBoundingClientRect();labels.forEach(L=>{v3.copy(L.p).project(cam);const vis=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;
   L.el.style.display=vis?'':'none';if(vis){L.x=(v3.x+1)/2*r.width;L.y=(1-v3.y)/2*r.height;L.el.style.left=L.x+'px';L.el.style.top=L.y+'px'}L.vis=vis})}
@@ -610,7 +670,7 @@ $('png').onclick=()=>{renderer.render(scene,cam);
 $('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
   const X=(a,b,o)=>({...newWall(a,b),o,h:8,frame:'2x6',int:'drywall',ext:'plaster'});
   S.walls=[X([0,0],[30,0],[O('door',8),O('window',21)]),X([30,0],[30,20],[O('window',10)]),X([30,20],[0,20],[O('window',7),O('window',22)]),
-   X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',x0:0,z0:0,x1:18,z1:20},{name:'Bedroom',floor:'carpet',x0:18,z0:0,x1:30,z1:20}];S.rsel=null;$('roomp').hidden=true;
+   X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',pts:rectPts(0,0,18,20)},{name:'Bedroom',floor:'carpet',pts:rectPts(18,0,30,20)}];S.rsel=null;$('roomp').hidden=true;
   S.start=null;setRoof($('rs').value);frame(false)};
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
@@ -623,7 +683,7 @@ function toJSON(){return{app:'contractor-cad',version:1,
   walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge},
   rates:{...S.rates},
-  rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,x0:m.x0,z0:m.z0,x1:m.x1,z1:m.z1}))}}
+  rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())}))}}
 function fromJSON(d){
   const num=(v,lo,hi)=>{v=+v;if(!isFinite(v)||v<lo||v>hi)throw new Error('a value is missing or out of range');return v},pt=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a wall corner is not a pair of numbers');return[num(q[0],-1e4,1e4),num(q[1],-1e4,1e4)]};
   if(!d||d.app!=='contractor-cad'||!Array.isArray(d.walls))throw new Error('it is not a Contractor CAD project');
@@ -637,7 +697,9 @@ function fromJSON(d){
     return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100)}})}));
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto'};
   const rooms=(d.rooms||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
-    const q={name:String(m.name||'Room').slice(0,40),floor:m.floor,x0:num(m.x0,-1e4,1e4),z0:num(m.z0,-1e4,1e4),x1:num(m.x1,-1e4,1e4),z1:num(m.z1,-1e4,1e4)};if(q.x1<=q.x0||q.z1<=q.z0)throw new Error('a room has no area');return q});
+    let P;if(Array.isArray(m.points)){P=m.points.map(pt);if(P.length<3)throw new Error('a room has fewer than 3 corners');if(parea(P)<0)P.reverse()}
+    else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
+    if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P}});
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,1e6)});
   endDrag(true);S.sel=null;$('selp').hidden=true;S.rooms=rooms;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.walls=walls;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
@@ -812,8 +874,8 @@ function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3)
       x=x1});
     [-t,t].forEach(off=>line('A-WALL',P(x,off),P(len+t,off)));
     text('A-ANNO-DIMS',P(len/2,t+1),.5,fmt(len))});
-  S.rooms.forEach(m=>{const c=[[m.x0,m.z0],[m.x1,m.z0],[m.x1,m.z1],[m.x0,m.z1]];c.forEach((p,i)=>line('A-AREA',p,c[(i+1)%4]));
-    const cx=(m.x0+m.x1)/2,cz=(m.z0+m.z1)/2;text('A-AREA-IDEN',[cx,cz-.5],.75,m.name);text('A-AREA-IDEN',[cx,cz+.6],.5,Math.round(rarea(m))+' SF '+FLOORS[m.floor].name.toUpperCase())});
+  S.rooms.forEach(m=>{const c=rnet(m);c.forEach((p,i)=>line('A-AREA',p,c[(i+1)%c.length]));
+    const [cx,cz]=labelPt(c);text('A-AREA-IDEN',[cx,cz-.5],.75,m.name);text('A-AREA-IDEN',[cx,cz+.6],.5,Math.round(rarea(m))+' SF '+FLOORS[m.floor].name.toUpperCase())});
   const layers=[['A-WALL',7],['A-WALL-CNTR',8],['A-DOOR',3],['A-GLAZ',5],['A-AREA',4],['A-AREA-IDEN',4],['A-ANNO-DIMS',2]];
   const L=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1009','9','$INSUNITS','70','1','0','ENDSEC',
     '0','SECTION','2','TABLES','0','TABLE','2','LAYER','70',String(layers.length),...layers.flatMap(([n,c])=>['0','LAYER','2',n,'70','0','62',String(c),'6','CONTINUOUS']),'0','ENDTAB','0','ENDSEC',
@@ -854,7 +916,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>

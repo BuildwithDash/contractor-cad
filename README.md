@@ -11,7 +11,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Add doors and windows as real cut-outs in the wall
 - Move doors and windows by dragging them along a wall or onto another wall, and resize them (width, height, sill height) after placing them
 - Erase walls, doors and windows, undo, clear, and load a sample house
-- Draw rectangular rooms with a name and floor finish (hardwood, ceramic tile, carpet, vinyl plank, sealed concrete), shown on the floor in both views
+- Click inside any space the walls close off to make a room of that exact shape (or click two corners for a rectangle), with a name and floor finish (hardwood, ceramic tile, carpet, vinyl plank, sealed concrete), shown on the floor in both views. Room areas are net, measured to the inside faces of the walls
 - Gable or hip roof over the building footprint, with pitch and overhang. Gable roofs let you pick the ridge direction (click the roof to turn it). Hip roofs keep the ridge on the long side. Erase removes the roof.
 - Each wall has its own height, framing (2×4, 2×6 or 2×8 at actual 3½, 5½ or 7¼ in depth), interior finish (½ or ⅝ in drywall, or none) and exterior finish (stucco, lap siding, brick veneer, or none for interior walls). Thickness comes from the assembly (studs, drywall, 7/16 in OSB sheathing, cladding) unless you override it. Edit wall changes one wall; the New walls settings apply to walls you draw next
 - Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
@@ -44,7 +44,7 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 - [x] Wall height, thickness, framing size, interior finish and exterior finish stored per wall
 - [x] Actual 2×4, 2×6 and 2×8 framing dimensions
 - [x] Precise imperial measurements down to 1/16 inch
-- [ ] Floors generated from closed wall boundaries instead of bounding boxes
+- [x] Floors generated from closed wall boundaries instead of bounding boxes
 - [ ] L-shaped buildings, additions and multiple intersecting roof sections
 - [ ] Roof pitch, overhangs, fascia, rake boards, soffits and roofing materials
 - [ ] Accurate roof surface areas and material quantities
@@ -107,10 +107,11 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 ## Known bugs and limitations
 
 - Browser testing is automated in Chromium only, including an iPad-sized touch emulation. Safari and real iPads have not been tested yet.
-- Roofs and the floor slab follow the rectangle around all the walls, so L-shaped buildings get one oversized roof.
-- Rooms are rectangles.
+- Roofs follow the rectangle around all the walls, so L-shaped buildings get one oversized roof.
+- The slab and rooms need walls that meet exactly (use corner snapping). Walls that stop short of each other do not close a space.
+- Rooms keep their shape when walls move; redraw a room after reshaping its walls.
 - Wall corners are butted, not mitered or framed as real corners.
-- The exterior face of each wall is guessed as the side facing away from the middle of the building. Use Flip exterior side when it guesses wrong.
+- The exterior face of each wall is the side outside the building outline. Walls that are not part of a closed outline fall back to facing away from the middle of the building; use Flip exterior side when that is wrong.
 - The roof sits on the tallest wall and uses the thickest exterior wall, so walls of mixed heights leave gaps under the roof.
 - The material takeoff is a rough estimate. Rates are placeholder averages.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
