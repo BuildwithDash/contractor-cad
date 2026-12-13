@@ -108,7 +108,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 ## Known bugs and limitations
 
 - New doors (unit 37 1/2 × 81 1/2 in, rough opening 38 × 82 in) and windows (unit 41 1/2 × 47 1/2 in, rough opening 42 × 48 in) are generic placeholders, not manufacturer products. Enter the unit and rough opening from the manufacturer's instructions. Projects saved before this change get a unit 1/2 in smaller than the opening each way.
-- Browser testing is automated in Chromium only, including an iPad-sized touch emulation. Safari and real iPads have not been tested yet.
+- Browser testing is automated in Chromium only, including touch emulation of iPad Pro 11 (portrait and landscape) and iPad Mini: tapping to draw walls and add a roof works, and screens 900 px wide or narrower stack the panels above and below the view. Safari (WebKit) and real iPads have not been tested yet.
 - Roof sections come from outlines made of walls that meet at right angles. An outline with angled walls gets one roof over the rectangle around it. Walls that do not close a loop get one roof over the rectangle around all walls.
 - A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.
 - Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
