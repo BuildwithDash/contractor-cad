@@ -1,1 +1,87 @@
 # contractor-cad
+
+A browser-based 3D modeler built for contractors. Think SketchUp, but with realistic renders and an automatic material takeoff built in.
+
+Everything runs in one file, `contractor-cad.html`. Open it in any modern browser. There is nothing to install.
+
+## What it does today
+
+- Draw walls on a snapping grid, with live lengths and straight-line snapping
+- Add doors and windows as real cut-outs in the wall
+- Erase walls, undo, clear, and load a sample house
+- Change wall height, wall thickness, and exterior finish (plaster, brick, lap siding)
+- Switch between Model view and Realistic view (textures, soft shadows, sky, time-of-day sun)
+- Save the current view as a PNG
+- Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, and a rough cost
+
+## Roadmap
+
+Built one feature at a time, each as its own commit.
+
+- [ ] Roof tool (gable and hip)
+- [ ] Move and resize doors and windows after placing them
+- [ ] Save and load projects (JSON)
+- [ ] Floors and rooms with per-room finishes
+- [ ] Dimension labels on the drawing
+- [ ] Editable cost rates
+- [ ] Path-traced renders for photorealistic output
+- [ ] Import and export glTF and DXF
+
+## Tech
+
+- Three.js (r128) for 3D, loaded from a CDN
+- Procedural textures drawn on canvas, no image files needed
+- Single HTML file, no build step
+
+## Run it
+
+Open `contractor-cad.html` in a browser. To serve it locally instead:
+
+```
+python3 -m http.server 8000
+```
+
+Then go to http://localhost:8000/contractor-cad.html
+
+## Working on it with Claude Code
+
+Claude Code works inside your local copy of this repo. It edits the files, commits, and pushes, so you never upload anything by hand.
+
+### One-time setup
+
+1. Install Git: https://git-scm.com/downloads
+2. Install Claude Code: https://claude.ai/download
+3. Open a terminal and clone the repo:
+   ```
+   git clone https://github.com/BuildwithDash/contractor-cad
+   cd contractor-cad
+   ```
+4. Put `contractor-cad.html` and this `README.md` in that folder, then publish them once:
+   ```
+   git add .
+   git commit -m "Add Contractor CAD app and README"
+   git push
+   ```
+   If Git asks you to sign in, use your GitHub account. The first push may open a browser window to log in.
+5. Open the folder in Claude Code and sign in with your Claude account.
+
+### Every time after that
+
+Open the folder in Claude Code and ask for what you want, for example:
+
+- "Add the roof tool from the roadmap, then commit and push."
+- "Let me drag doors and windows along the wall after placing them."
+- "Add save and load for projects."
+
+Claude Code edits `contractor-cad.html`, tests it, and pushes the commit to GitHub.
+
+### Sharing the code with ChatGPT or anyone else
+
+The repo is public, so you can send people these links:
+
+- Repo: https://github.com/BuildwithDash/contractor-cad
+- Raw file: https://raw.githubusercontent.com/BuildwithDash/contractor-cad/main/contractor-cad.html
+
+## License
+
+Not set yet. Add a LICENSE file when you decide how others may use the code.

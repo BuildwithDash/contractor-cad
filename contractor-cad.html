@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Contractor CAD</title>
+<meta name="claude:search" content="A browser-based 3D building modeler for contractors, like a lightweight SketchUp. Draw walls on a grid, add doors and windows, orbit the model, switch to a realistic sunlit render with brick, siding or plaster textures, and see an automatic material takeoff with rough costs.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e4e9ec;--panel:#f6f7f7;--ink:#1c2a31;--mute:#5b6c75;--line:#c7d1d6;--accent:#f0b400;--accent-ink:#241c00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}}
+:root[data-theme="dark"]{--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Barlow,system-ui,sans-serif}
+#app{display:grid;grid-template-columns:230px 1fr 270px;height:100%}
+aside{background:var(--panel);padding:14px;overflow:auto;border-right:1px solid var(--line)}
+aside.r{border-right:0;border-left:1px solid var(--line)}
+h1{font:700 22px 'Barlow Semi Condensed',sans-serif;margin:0 0 12px}
+h2{font:600 15px 'Barlow Semi Condensed',sans-serif;margin:16px 0 6px;color:var(--mute)}
+.tools,.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button,select,input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 8px}
+button{cursor:pointer;text-align:left}
+button:hover{border-color:var(--mute)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+label{display:block;margin:8px 0 3px;color:var(--mute)}
+select,input[type=number]{width:100%}
+input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#stage{position:relative;min-width:0;min-height:0}
+#view{position:absolute;inset:0}
+#view canvas{display:block;width:100%;height:100%}
+#status{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-width:calc(100% - 20px)}
+table{width:100%;border-collapse:collapse}
+td{padding:5px 0;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
+.note{color:var(--mute);font-size:12px;margin-top:10px}
+@media (max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:auto 62vh auto;height:auto}html,body{height:auto}aside{border:0}}
+</style></head>
+<body>
+<div id="app">
+<aside>
+  <h1>Contractor CAD</h1>
+  <h2>Tool</h2>
+  <div class="tools" id="tools">
+    <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
+    <button data-t="window">Add window</button><button data-t="erase">Erase wall</button>
+    <button data-t="orbit">Look around</button>
+  </div>
+  <h2>Walls</h2>
+  <label for="ht">Height (ft)</label><input id="ht" type="number" min="6" max="20" step="0.5" value="8">
+  <label for="th">Thickness</label>
+  <select id="th"><option value="4.5">4½ in</option><option value="6" selected>6 in</option><option value="8">8 in</option><option value="12">12 in</option></select>
+  <label for="fin">Exterior finish</label>
+  <select id="fin"><option value="plaster">Plaster</option><option value="brick">Brick</option><option value="siding">Lap siding</option></select>
+  <h2>View</h2>
+  <div class="seg"><button id="mModel" aria-pressed="true">Model</button><button id="mReal" aria-pressed="false">Realistic</button></div>
+  <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
+  <div class="row"><button id="top">Top view</button><button id="p3d">3D view</button></div>
+  <h2>Project</h2>
+  <div class="row"><button id="undo">Undo wall</button><button id="sample">Sample house</button><button id="clear">Clear</button><button id="png">Save image</button></div>
+</aside>
+<div id="stage"><div id="view"></div><div id="status"></div></div>
+<aside class="r">
+  <h1>Material takeoff</h1>
+  <table id="to"></table>
+  <p class="note">Rates are placeholder averages for quick estimates. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste.</p>
+</aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const S={walls:[],tool:'wall',start:null,H:8,T:.5,fin:'plaster',real:false,hour:15,cur:null};
+const view=$('view'),status=$('status');
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
+view.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(45,1,.5,1500);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.maxPolarAngle=Math.PI/2.02;ctl.enableDamping=true;
+const hemi=new THREE.HemisphereLight(0xffffff,0x8a8f7a,.9);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+const sc=sun.shadow.camera;sc.left=sc.bottom=-60;sc.right=sc.top=60;sc.near=1;sc.far=300;sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
+scene.add(sun,sun.target);
+const root=new THREE.Group();scene.add(root);
+
+/* procedural textures */
+function noise(g,s,a){const d=g.getImageData(0,0,s,s);for(let i=0;i<d.data.length;i+=4){const n=(Math.random()-.5)*a;d.data[i]+=n;d.data[i+1]+=n;d.data[i+2]+=n}g.putImageData(d,0,0)}
+function tex(draw,rep){const s=256,c=document.createElement('canvas');c.width=c.height=s;const g=c.getContext('2d');draw(g,s);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const draws={
+ plaster:(g,s)=>{g.fillStyle='#e9e3d7';g.fillRect(0,0,s,s);noise(g,s,26)},
+ brick:(g,s)=>{g.fillStyle='#a9a196';g.fillRect(0,0,s,s);const R=16,C=6,rh=s/R,cw=s/C;
+  for(let r=0;r<R;r++)for(let c=-1;c<=C;c++){g.fillStyle=`hsl(${rnd(6,16)},${rnd(40,54)}%,${rnd(32,44)}%)`;g.fillRect(c*cw+(r%2)*cw/2+2,r*rh+2,cw-4,rh-4)}noise(g,s,18)},
+ siding:(g,s)=>{const R=8,rh=s/R;for(let r=0;r<R;r++){g.fillStyle=`hsl(195,12%,${rnd(50,57)}%)`;g.fillRect(0,r*rh,s,rh);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(0,r*rh+rh-4,s,4);g.fillStyle='rgba(255,255,255,.18)';g.fillRect(0,r*rh,s,2)}noise(g,s,10)},
+ planks:(g,s)=>{const C=6,cw=s/C;for(let c=0;c<C;c++){g.fillStyle=`hsl(30,45%,${rnd(36,50)}%)`;g.fillRect(c*cw,0,cw,s);g.fillStyle='rgba(0,0,0,.35)';g.fillRect(c*cw,0,2,s);g.fillRect(c*cw,rnd(10,s-10),cw,2)}noise(g,s,14)},
+ grass:(g,s)=>{g.fillStyle='#5d7d42';g.fillRect(0,0,s,s);noise(g,s,46)}
+};
+const cache={};const T=(k,rep)=>cache[k+rep]||(cache[k+rep]=tex(draws[k],rep));
+
+/* materials */
+function wallMat(){return S.real?new THREE.MeshStandardMaterial({map:T(S.fin,.25),roughness:.92}):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1})}
+const doorMat=()=>new THREE.MeshStandardMaterial({color:S.real?0x5e3f28:0xb39b80,roughness:.6});
+const glassMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xa9d3e8:0x9cc4d6,transparent:true,opacity:S.real?.32:.5,roughness:.05,metalness:S.real?.4:0});
+
+/* ground + grid */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(800,800),new THREE.MeshStandardMaterial({color:0xe2e8ea,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-.3;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(200,40,0x93a3ab,0xbac6cc);grid.position.y=-.29;scene.add(grid);
+const grassMap=T('grass',100);
+
+/* geometry helpers */
+const wlen=w=>Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
+function buildWall(w,i){
+  const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=S.H,t=S.T;
+  const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H);sh.closePath();
+  w.o.forEach(o=>{const p=new THREE.Path(),x0=o.x-o.w/2,x1=o.x+o.w/2,y0=o.sill,y1=o.sill+o.h;p.moveTo(x0,y0);p.lineTo(x0,y1);p.lineTo(x1,y1);p.lineTo(x1,y0);p.closePath();sh.holes.push(p)});
+  const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);
+  const m=new THREE.Mesh(g,wallMat());m.castShadow=m.receiveShadow=true;m.userData.wi=i;
+  const grp=new THREE.Group();grp.add(m);
+  w.o.forEach(o=>{const d=o.type==='door',b=new THREE.Mesh(new THREE.BoxGeometry(o.w-.2,o.h-.1,d?.15:.05),d?doorMat():glassMat());
+    b.position.set(o.x,o.sill+o.h/2,0);b.castShadow=d;b.userData.wi=i;grp.add(b)});
+  grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
+}
+function buildFloor(){
+  if(S.walls.length<3)return null;
+  let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}));
+  const W=x1-x0,D=z1-z0;if(W<3||D<3)return null;
+  const m=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(W/4,D/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
+  const f=new THREE.Mesh(new THREE.BoxGeometry(W,.3,D),m);f.position.set((x0+x1)/2,-.15,(z0+z1)/2);f.receiveShadow=true;return f;
+}
+function rebuild(){
+  root.children.slice().forEach(c=>{root.remove(c);c.traverse(o=>o.geometry&&o.geometry.dispose())});
+  S.walls.forEach((w,i)=>root.add(buildWall(w,i)));
+  const f=buildFloor();f&&root.add(f);takeoff();
+}
+
+/* preview objects */
+const ring=new THREE.Mesh(new THREE.RingGeometry(.35,.5,24).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xf0b400,depthTest:false}));ring.renderOrder=9;ring.visible=false;scene.add(ring);
+const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
+
+/* mode, sun, sky */
+function sky(){
+  const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
+  const top=new THREE.Color(0xe8955a).lerp(new THREE.Color(0x4f8fcb),k),hor=new THREE.Color(0xf6c08a).lerp(new THREE.Color(0xcfe3f2),k);
+  if(!S.real){scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
+  const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
+  gr.addColorStop(0,'#'+top.getHexString());gr.addColorStop(.62,'#'+hor.getHexString());gr.addColorStop(1,'#'+hor.getHexString());g.fillStyle=gr;g.fillRect(0,0,2,256);
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;scene.background=t;scene.fog=new THREE.Fog(hor,150,700);
+}
+function applyLight(){
+  const a=Math.PI*(S.hour-6)/12,e=THREE.MathUtils.degToRad(6+62*Math.sin(a)),d=120;
+  sun.position.set(Math.cos(a)*Math.cos(e)*d,Math.sin(e)*d,.6*Math.sin(a)*Math.cos(e)*d).add(sun.target.position);
+  const warm=new THREE.Color(0xffb27a).lerp(new THREE.Color(0xfff2dc),Math.pow(Math.sin(e),.5));
+  if(S.real){sun.color.copy(warm);sun.intensity=2.4*Math.max(.15,Math.sin(e)+.25);hemi.intensity=.55;hemi.color.set(0xbcd6ee);}
+  else{sun.color.set(0xffffff);sun.intensity=.7;hemi.intensity=1;hemi.color.set(0xffffff)}
+  renderer.toneMapping=S.real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1.05;
+  $('hrv').textContent=(S.hour%12||12)+(S.hour%1?':30':'')+(S.hour>=12?' pm':' am');sky();
+}
+function setMode(r){S.real=r;$('mModel').setAttribute('aria-pressed',!r);$('mReal').setAttribute('aria-pressed',r);
+  ground.material.map=r?grassMap:null;ground.material.color.set(r?0xffffff:0xe2e8ea);ground.material.needsUpdate=true;grid.visible=!r;applyLight();rebuild()}
+
+/* takeoff */
+const fmt=ft=>{const t=Math.round(ft*12);return Math.floor(t/12)+"'-"+(t%12)+'"'};
+const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+function takeoff(){
+  let L=0,gross=0,op=0,dr=0,wn=0,studs=0,plates=0;
+  S.walls.forEach(w=>{const l=wlen(w);L+=l;gross+=l*S.H;studs+=Math.ceil(l*.75)+1+4*w.o.length;plates+=Math.ceil(3*l/8);
+    w.o.forEach(o=>{op+=o.w*o.h;o.type==='door'?dr++:wn++})});
+  const net=gross-op,sheets=Math.ceil(net*2/32*1.1),fr={plaster:6.5,brick:17,siding:7.5}[S.fin];
+  const c={studs:studs*4.5,plates:plates*4.5,dry:sheets*15.5,fin:net*fr,dr:dr*350,wn:wn*480};
+  const rows=[['Wall length',fmt(L)],['Net wall area',Math.round(net)+' sq ft'],['Doors',dr],['Windows',wn],
+   ['Studs ('+studs+')',usd(c.studs)],['Plates ('+plates+')',usd(c.plates)],['Drywall ('+sheets+' sheets)',usd(c.dry)],
+   ['Exterior finish ('+S.fin+')',usd(c.fin)],['Doors',usd(c.dr)],['Windows',usd(c.wn)]];
+  $('to').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')+`<tr class="t"><td>Rough materials</td><td>${usd(Object.values(c).reduce((a,b)=>a+b,0))}</td></tr>`;
+}
+
+/* interaction */
+const hints={wall:'Click to start a wall, then click each corner. Press Esc or double-click to finish.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall to remove it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){S.tool=t;S.start=null;line.visible=false;
+  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
+  const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
+  ring.visible=false;msg(hints[t])}
+const msg=t=>status.textContent=t;
+const ray=new THREE.Raycaster(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3(),m2=new THREE.Vector2();
+function setRay(e){const r=renderer.domElement.getBoundingClientRect();m2.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(m2,cam)}
+function groundPt(e){setRay(e);if(!ray.ray.intersectPlane(pl,pt))return null;
+  let x=Math.round(pt.x*2)/2,z=Math.round(pt.z*2)/2;
+  if(S.start){const dx=x-S.start[0],dz=z-S.start[1];if(Math.abs(dz)<Math.abs(dx)*.09)z=S.start[1];else if(Math.abs(dx)<Math.abs(dz)*.09)x=S.start[0]}
+  return[x,z]}
+const cv=renderer.domElement;
+cv.addEventListener('pointermove',e=>{
+  if(S.tool==='wall'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+    if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
+      msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
+});
+let down=null;
+cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY,e.button]);
+cv.addEventListener('pointerup',e=>{
+  if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+  if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
+    if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
+    else{S.walls.push({a:S.start,b:p,o:[]});S.start=p;rebuild()}}
+  else if(S.tool!=='orbit'){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.wi!==undefined);if(!h)return;
+    const i=h.object.userData.wi,w=S.walls[i];
+    if(S.tool==='erase'){S.walls.splice(i,1);rebuild();return}
+    const d=S.tool==='door',o={type:S.tool,w:d?3:3.5,h:d?6.8:4,sill:d?0:3,x:h.object.parent.worldToLocal(h.point.clone()).x},len=wlen(w);
+    if(S.H<o.sill+o.h+.5){msg('Walls are too short for that opening.');return}
+    if(len<o.w+1){msg('That wall is too short for a '+S.tool+'.');return}
+    o.x=Math.min(Math.max(Math.round(o.x*2)/2,o.w/2+.5),len-o.w/2-.5);
+    if(w.o.some(q=>Math.abs(q.x-o.x)<(q.w+o.w)/2+.3)){msg('That spot is taken. Try another position along the wall.');return}
+    w.o.push(o);rebuild()}
+});
+cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
+
+/* controls */
+document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
+$('ht').oninput=e=>{S.H=Math.min(20,Math.max(6,+e.target.value||8));rebuild()};
+$('th').onchange=e=>{S.T=+e.target.value/12;rebuild()};
+$('fin').onchange=e=>{S.fin=e.target.value;rebuild()};
+$('mModel').onclick=()=>setMode(false);$('mReal').onclick=()=>setMode(true);
+$('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
+$('undo').onclick=()=>{S.walls.pop();S.start=null;line.visible=false;rebuild()};
+$('clear').onclick=()=>{S.walls=[];S.start=null;line.visible=false;rebuild()};
+function frame(top){let x0=0,x1=30,z0=0,z1=20;if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
+  const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
+  top?cam.position.set(cx,s*1.5+10,cz+.01):cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
+$('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
+$('png').onclick=()=>{renderer.render(scene,cam);cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
+$('sample').onclick=()=>{const O=(t,x)=>t==='door'?{type:'door',w:3,h:6.8,sill:0,x}:{type:'window',w:3.5,h:4,sill:3,x};
+  S.walls=[{a:[0,0],b:[30,0],o:[O('door',8),O('window',21)]},{a:[30,0],b:[30,20],o:[O('window',10)]},{a:[30,20],b:[0,20],o:[O('window',7),O('window',22)]},
+   {a:[0,20],b:[0,0],o:[O('window',10)]},{a:[18,0],b:[18,20],o:[O('door',6)]}];S.start=null;rebuild();frame(false)};
+
+function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view);
+(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam)})();
+resize();setTool('wall');$('sample').click();setMode(false);
+})();
+</script>
+</body></html>
