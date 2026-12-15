@@ -136,7 +136,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <h2>View</h2>
   <div class="seg"><button id="mModel" aria-pressed="true">Model</button><button id="mReal" aria-pressed="false">Realistic</button></div>
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
-  <div class="row"><button id="top">Top view</button><button id="p3d">3D view</button></div>
+  <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
   <div class="row"><button id="ptgo">Path-traced render</button></div>
   <h2>Project</h2>
@@ -172,7 +172,8 @@ const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:tru
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;
 view.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(45,1,.5,1500);
+/* two cameras: a perspective one for 3D and an orthographic one for the flat plan view */
+const pcam=new THREE.PerspectiveCamera(45,1,.5,1500),ocam=new THREE.OrthographicCamera(-20,20,20,-20,.5,3000);let cam=pcam,PH=20;
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);ctl.maxPolarAngle=Math.PI/2.02;ctl.enableDamping=true;
 const hemi=new THREE.HemisphereLight(0xffffff,0x8a8f7a,.9);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
@@ -323,6 +324,8 @@ function buildWall(w,i){
   const side=extSide(w),hl=w===S.wsel,face=s=>side===s?extMat(w.ext,hl):intMat(hl);
   const m=new THREE.Mesh(g,[face(-1),intMat(hl),face(1)]);m.castShadow=m.receiveShadow=true;m.userData.wi=i;
   const grp=new THREE.Group();grp.add(m);
+  // plan view outlines the wall, as on a drawing; they are not pickable
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};grp.add(e);
   w.o.forEach((o,k)=>{unitFill(o);const d=o.type==='door',sel=o===S.sel,fw=1.5/12,dep=Math.min(t,4.5/12),fm=trimOpMat();
     // the unit sits in the rough opening: a door on the floor, a window shimmed evenly
     const y0=o.sill+(d?0:(o.h-o.uh)/2),cy=y0+o.uh/2,add=(m,gw,gh,gd,x,y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(gw,gh,gd),m);b.position.set(x,y,0);
@@ -620,14 +623,14 @@ function takeoff(){
 const hints={cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
 function setTool(t){endDrag(true);if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
-  const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
+  setButtons();
   ring.visible=false;msg(hints[t])}
 const msg=t=>status.textContent=t;
 const ray=new THREE.Raycaster(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3(),m2=new THREE.Vector2();
 function setRay(e){const r=renderer.domElement.getBoundingClientRect();m2.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(m2,cam)}
 function groundPt(e){setRay(e);if(!ray.ray.intersectPlane(pl,pt))return null;
   // existing wall corners win over the grid, within a distance that grows with zoom
-  const tol=Math.max(.35,cam.position.distanceTo(pt)*.012);let best=null,bd=tol;
+  const tol=Math.max(.35,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*12:cam.position.distanceTo(pt)*.012);let best=null,bd=tol;
   S.walls.forEach(w=>[w.a,w.b].forEach(c=>{const d=Math.hypot(c[0]-pt.x,c[1]-pt.z);if(d<bd&&!(S.start&&c[0]===S.start[0]&&c[1]===S.start[1])){bd=d;best=c}}));
   if(best)return[best[0],best[1]];
   const sn=S.snap;let x=q16(Math.round(pt.x/sn)*sn),z=q16(Math.round(pt.z/sn)*sn);
@@ -824,7 +827,10 @@ $('undo').onclick=()=>{S.walls.pop();S.start=null;line.visible=false;rebuild()};
 $('clear').onclick=()=>{S.wsel=null;$('wallp').hidden=true;S.walls=[];S.rooms=[];S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
 function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
-  top?cam.position.set(cx,s*1.5+10,cz+.01):cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
+  setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
+function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize()}
+function setButtons(){const B=THREE.MOUSE,t=S.tool,o=cam===ocam;ctl.mouseButtons=t==='orbit'?{LEFT:o?B.PAN:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:o?B.PAN:B.ROTATE};
+  ctl.touches.ONE=o?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE}
 $('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
 /* dimension labels: HTML tags placed over the view each frame, and drawn into saved images */
 let labels=[];
@@ -853,7 +859,7 @@ $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):n
    X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',pts:rectPts(0,0,18,20)},{name:'Bedroom',floor:'carpet',pts:rectPts(18,0,30,20)}];S.rsel=null;$('roomp').hidden=true;
   S.start=null;setRoof($('rs').value);frame(false)};
 
-function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);cam.aspect=r.width/Math.max(r.height,1);cam.updateProjectionMatrix()}
+function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);const as=r.width/Math.max(r.height,1);ocam.left=-PH*as;ocam.right=PH*as;ocam.top=PH;ocam.bottom=-PH;ocam.updateProjectionMatrix();pcam.aspect=as;pcam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
 (function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
@@ -990,7 +996,7 @@ function ptScene(){
     for(let i=0;i<cnt;i++){const j=id?id.getX(i):i;v.fromBufferAttribute(P,j).applyMatrix4(o.matrixWorld);tri.push(v.x,v.y,v.z);uv.push(U?U.getX(j):0,U?U.getY(j):0);if(i%3===2)tm.push(mAt(i))}};
   refs.updateMatrixWorld(true);root.traverse(add);refs.traverse(add);add(ground);
   return{tri:new Float32Array(tri),uv:new Float32Array(uv),tm:new Int32Array(tm),mats,texs}}
-function ptStart(){ptStop(true);if(!S.real)setMode(true);
+function ptStart(){ptStop(true);if(!S.real)setMode(true);if(cam===ocam)frame(false);
   const c=$('pt'),r=view.getBoundingClientRect(),k=Math.min(1,1280/r.width),W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
   c.width=W;c.height=H;c.hidden=false;$('ptbar').hidden=false;$('ptstop').disabled=false;
   const sc=ptScene(),[top,hor]=skyColors(),sd=sun.position.clone().sub(sun.target.position).normalize();
@@ -1163,7 +1169,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>

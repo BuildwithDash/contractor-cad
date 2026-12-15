@@ -51,7 +51,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Calibrate each page's scale from two clicked points and a labeled dimension; each page keeps its own scale (sheets marked not to scale are never given another sheet's scale)
    - [x] Move the drawing by clicking a point on it and where it should go (wall corners snap)
    - [x] Calibration and placement saved in the project per file and page; the drawing itself is not saved
-   - [ ] Flat (orthographic) plan view for tracing, so tall walls do not hide the drawing
+   - [x] Flat (orthographic) plan view for tracing, with drafting-style wall outlines and no shadows, so walls do not hide the drawing
    - [ ] Rotate or deskew a page
    - [ ] Tag each page as floor plan, elevation, section, photos or other
 2. Assisted recognition
@@ -130,7 +130,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 
 ## Known bugs and limitations
 
-- PDF import: the drawing is not saved in the project (only its calibration and position); open the PDF again to see it. Pages cannot be rotated yet. The 3D top view is a perspective view, so wall tops lean outward over the drawing away from the center of the screen; trace at wall bases or zoom in. Very large pages are rendered at up to 3000 px on the long side.
+- PDF import: the drawing is not saved in the project (only its calibration and position); open the PDF again to see it. Pages cannot be rotated yet. Very large pages are rendered at up to 3000 px on the long side.
 
 - New doors (unit 37 1/2 × 81 1/2 in, rough opening 38 × 82 in) and windows (unit 41 1/2 × 47 1/2 in, rough opening 42 × 48 in) are generic placeholders, not manufacturer products. Enter the unit and rough opening from the manufacturer's instructions. Projects saved before this change get a unit 1/2 in smaller than the opening each way.
 - Browser testing is automated in Chromium only, including touch emulation of iPad Pro 11 (portrait and landscape) and iPad Mini: tapping to draw walls and add a roof works, and screens 900 px wide or narrower stack the panels above and below the view. Safari (WebKit) and real iPads have not been tested yet.
