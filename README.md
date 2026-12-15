@@ -6,6 +6,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 
 ## What it does today
 
+- Import a PDF plan set, pick a page and show it under the plan, calibrate its scale from a labeled dimension, and trace walls over it
 - Draw walls on a snapping grid (1 ft down to 1/16 in), with live lengths, straight-line snapping and snapping to existing corners. While drawing, type a length such as 14'7-5/16" and press Enter for an exact wall
 - Doors and windows keep two sizes: the unit (outside of the manufacturer's frame) and the rough opening (the framed hole). The wall is cut at the rough opening and the unit frame sits inside it, doors on the floor and windows shimmed evenly. Changing the unit keeps the clearance; the rough opening can be set directly, 0 to 6 in larger each way. The takeoff lists each size with its rough opening
 - Every length is shown and entered to 1/16 in: wall length (the end corner moves, and connected walls follow), wall height, thickness override, opening position, unit and rough opening sizes and sill, roof overhang
@@ -39,6 +40,28 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 - [x] Editable cost rates
 - [x] Path-traced renders (built-in, runs in Web Workers)
 - [x] Import and export glTF and DXF
+
+### PDF import and 3D reconstruction (current priority)
+
+Tested against a real seven-page plan set (kept out of this repository) whose pages are all scanned or rasterized images, with no text or vector layer.
+
+1. PDF import, page selection, scale calibration and tracing
+   - [x] Import a multi-page PDF (PDF.js, loaded on demand); thumbnails of every page
+   - [x] Show any page under the plan as a tracing underlay, with opacity and hide/show
+   - [x] Calibrate each page's scale from two clicked points and a labeled dimension; each page keeps its own scale (sheets marked not to scale are never given another sheet's scale)
+   - [x] Move the drawing by clicking a point on it and where it should go (wall corners snap)
+   - [x] Calibration and placement saved in the project per file and page; the drawing itself is not saved
+   - [ ] Flat (orthographic) plan view for tracing, so tall walls do not hide the drawing
+   - [ ] Rotate or deskew a page
+   - [ ] Tag each page as floor plan, elevation, section, photos or other
+2. Assisted recognition
+   - [ ] Detect wall lines in raster pages and propose walls for confirmation
+   - [ ] Detect doors, windows, stairs and room boundaries
+   - [ ] Read dimension text (OCR) and flag conflicts or missing measurements
+3. Multi-level buildings: floors with their own elevations, lofts, stairs and stairwell openings, vaulted ceilings, open-to-below, attic spaces
+4. Advanced roofs: asymmetrical and saltbox roofs, a pitch per side, adjustable ridge location, skylights, chimneys
+5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
+6. Takeoffs that separate existing, demolition, new construction and out-of-scope items, with insulation, siding and trim
 
 ### 1. Construction accuracy and modeling
 
@@ -106,6 +129,8 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - [ ] Tested in Safari, Chrome and iPad browsers (see limitations)
 
 ## Known bugs and limitations
+
+- PDF import: the drawing is not saved in the project (only its calibration and position); open the PDF again to see it. Pages cannot be rotated yet. The 3D top view is a perspective view, so wall tops lean outward over the drawing away from the center of the screen; trace at wall bases or zoom in. Very large pages are rendered at up to 3000 px on the long side.
 
 - New doors (unit 37 1/2 × 81 1/2 in, rough opening 38 × 82 in) and windows (unit 41 1/2 × 47 1/2 in, rough opening 42 × 48 in) are generic placeholders, not manufacturer products. Enter the unit and rough opening from the manufacturer's instructions. Projects saved before this change get a unit 1/2 in smaller than the opening each way.
 - Browser testing is automated in Chromium only, including touch emulation of iPad Pro 11 (portrait and landscape) and iPad Mini: tapping to draw walls and add a roof works, and screens 900 px wide or narrower stack the panels above and below the view. Safari (WebKit) and real iPads have not been tested yet.

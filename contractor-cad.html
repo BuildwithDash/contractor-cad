@@ -10,6 +10,7 @@
 :root[data-theme="dark"]{--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.thumbs button{padding:3px;font-size:11px;line-height:1.2}.thumbs canvas{display:block;width:100%;height:auto;background:#fff;margin-bottom:2px}.thumbs button[aria-pressed=true]{outline:2px solid #f0b400}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Barlow,system-ui,sans-serif}
 #app{display:grid;grid-template-columns:230px 1fr 270px;height:100%}
 aside{background:var(--panel);padding:14px;overflow:auto;border-right:1px solid var(--line)}
@@ -65,6 +66,16 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <button data-t="window">Add window</button><button data-t="erase">Erase</button>
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
     <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="orbit">Look around</button>
+  </div>
+  <div id="pdfp" hidden>
+    <h2>Drawing</h2>
+    <p class="note" id="pdfn" style="margin:0 0 6px"></p>
+    <div id="pdfpages" class="thumbs"></div>
+    <p class="note" id="pdfs" style="margin:6px 0"></p>
+    <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
+    <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
+    <label for="pdfo">Drawing opacity</label><input id="pdfo" type="range" min="0.1" max="1" step="0.05" value="0.6">
+    <div class="row"><button id="pdfvis">Hide drawing</button><button id="pdfdel">Remove drawing</button></div>
   </div>
   <div id="selp" hidden>
     <h2 id="selh">Selected opening</h2>
@@ -134,6 +145,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <p class="note">Your work is also kept in this browser between visits.</p>
   <h2>Import and export</h2>
   <div class="row"><button id="xglb">Export glTF</button><button id="xdxf">Export DXF</button></div>
+  <div class="row"><button id="ipdf">Import PDF</button><input id="fpdf" type="file" accept=".pdf,application/pdf" hidden></div>
   <div class="row"><button id="iglb">Import glTF</button><button id="idxf">Import DXF</button>
     <input id="fglb" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden><input id="fdxf" type="file" accept=".dxf" hidden></div>
   <ul id="refs" class="note" style="padding-left:16px"></ul>
@@ -511,6 +523,10 @@ const rg=new THREE.BufferGeometry().setFromPoints([0,1,2,3].map(()=>new THREE.Ve
 const rect=new THREE.LineLoop(rg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));rect.renderOrder=9;rect.visible=false;rect.frustumCulled=false;scene.add(rect);
 const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
+/* PDF underlay state and the calibration line */
+const UL={doc:null,name:'',page:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
+const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
+calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
 
 /* mode, sun, sky */
 function skyColors(){const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
@@ -601,8 +617,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   const B=THREE.MOUSE;ctl.mouseButtons=t==='orbit'?{LEFT:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:B.ROTATE};
   ring.visible=false;msg(hints[t])}
@@ -665,6 +681,7 @@ cv.addEventListener('pointerup',e=>{
   if(drag){endDrag(false);return}
   if(S.tool==='move'){if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<=4&&S.sel){const h=wallHit(e);if(!h||h.object.userData.oi===undefined){setSel(null);msg(hints.move)}}return}
   if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+  if(S.tool==='cal'||S.tool==='ulmove'){ulClick(e);return}
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push(newWall(S.start,p));S.start=p;rebuild()}}
@@ -805,7 +822,7 @@ $('mModel').onclick=()=>setMode(false);$('mReal').onclick=()=>setMode(true);
 $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>{S.walls.pop();S.start=null;line.visible=false;rebuild()};
 $('clear').onclick=()=>{S.wsel=null;$('wallp').hidden=true;S.walls=[];S.rooms=[];S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
-function frame(top){let x0=0,x1=30,z0=0,z1=20;if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
+function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   top?cam.position.set(cx,s*1.5+10,cz+.01):cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
 $('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
@@ -846,7 +863,8 @@ function toJSON(){return{app:'contractor-cad',version:1,
   walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
-  rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())}))}}
+  rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())})),
+  drawing:UL.saved||undefined}}
 function fromJSON(d){
   const num=(v,lo,hi)=>{v=+v;if(!isFinite(v)||v<lo||v>hi)throw new Error('a value is missing or out of range');return v},pt=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a wall corner is not a pair of numbers');return[num(q[0],-1e4,1e4),num(q[1],-1e4,1e4)]};
   if(!d||d.app!=='contractor-cad'||!Array.isArray(d.walls))throw new Error('it is not a Contractor CAD project');
@@ -867,6 +885,9 @@ function fromJSON(d){
     else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
     if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P}});
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,1e6)});
+  UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
+    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
+    UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.rooms=rooms;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.walls=walls;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
@@ -1004,6 +1025,66 @@ $('ptsave').onclick=()=>{const c=$('pt'),out=document.createElement('canvas');ou
   drawLabels(g,c.width/view.getBoundingClientRect().width);
   out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-pathtraced.png';a.click()})};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&PT){ptStop(true);msg('Back to the model.')}});
+/* ---------- PDF drawings: any page can sit under the plan as a tracing underlay, at a scale you calibrate ---------- */
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';
+let pdfLib=null;
+function needPdf(){return pdfLib||(pdfLib=new Promise((ok,no)=>{if(window.pdfjsLib)return ok(window.pdfjsLib);const el=document.createElement('script');el.src=PDFJS+'pdf.min.js';
+  el.onload=()=>{const L=window.pdfjsLib;if(!L)return no(new Error('PDF reader did not load'));L.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(L)};
+  el.onerror=()=>{pdfLib=null;no(new Error('could not download the PDF reader. Check your connection'))};document.head.appendChild(el)}))}
+/* UL: the drawing under the plan. ftPerPt maps PDF points (1/72 in on the sheet) to feet; x,z place the sheet's top-left corner */
+const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textContent=UL.name+' · page '+UL.page+' of '+UL.pages;
+  const inPerFt=1/(UL.ftPerPt*72);
+  $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
+    :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
+  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
+  document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page))};
+function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,.06,UL.z+h/2);
+  m.material.opacity=UL.opacity;m.visible=UL.visible}
+function ulDrop(){if(UL.mesh){scene.remove(UL.mesh);UL.mesh.geometry.dispose();UL.mesh.material.map.dispose();UL.mesh.material.dispose();UL.mesh=null}}
+async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport({scale:1}),k=Math.min(4,3000/Math.max(v1.width,v1.height)),v=page.getViewport({scale:k});
+  const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  await page.render({canvasContext:g,viewport:v}).promise;
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
+  const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n];
+  // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
+  if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}));
+  m.renderOrder=5;m.userData.underlay=true;UL.mesh=m;scene.add(m);ulPlace();ulPanel();ulRemember();ulFrame()}
+/* top view fitted to the drawing */
+const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
+/* calibration and placement are remembered per file and page, in the project, without the drawing itself */
+function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,pages:{}});
+  s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal};autosave()}
+$('ipdf').onclick=()=>$('fpdf').click();
+$('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;msg('Reading '+f.name+'…');
+  try{const L=await needPdf(),doc=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+    if(UL.doc)UL.doc.destroy();UL.doc=doc;UL.name=f.name;UL.pages=doc.numPages;UL.page=0;
+    const box=$('pdfpages');box.innerHTML='';
+    for(let i=1;i<=doc.numPages;i++){const b=document.createElement('button');b.dataset.p=i;b.title='Show page '+i+' under the plan';
+      const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),v=pg.getViewport({scale:180/Math.max(v1.width,v1.height)}),c=document.createElement('canvas');
+      c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;
+      b.append(c,'Page '+i);b.onclick=()=>{msg('Showing page '+i+'…');ulShow(i).then(()=>msg('Page '+i+' is under the plan.'+(UL.cal?'':' Calibrate the scale before tracing.')))};box.appendChild(b)}
+    const start=UL.saved&&UL.saved.file===f.name&&UL.saved.page||1;UL.opacity=UL.saved&&UL.saved.file===f.name&&UL.saved.opacity||.6;
+    await ulShow(Math.min(start,doc.numPages));
+    msg('Opened '+f.name+', '+doc.numPages+' page'+(doc.numPages===1?'':'s')+'. Pick the page to trace, then calibrate its scale from a labeled dimension.')}
+  catch(err){msg('Could not open that PDF: '+err.message+'.')}};
+$('pdfo').oninput=e=>{UL.opacity=+e.target.value;ulPlace()};$('pdfo').onchange=()=>ulRemember();
+$('pdfvis').onclick=()=>{UL.visible=!UL.visible;ulPlace();ulPanel()};
+$('pdfdel').onclick=()=>{ulDrop();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
+$('pdfcal').onclick=()=>{if(!UL.mesh)return;setTool('cal');UL.visible=true;ulPlace();ulPanel()};
+$('pdfmove').onclick=()=>{if(!UL.mesh)return;setTool('ulmove');UL.visible=true;ulPlace();ulPanel()};
+function rawPt(e){setRay(e);return ray.ray.intersectPlane(pl,pt)?[pt.x,pt.z]:null}
+function calLineTo(a,b){const p=calLine.geometry.attributes.position;p.setXYZ(0,a[0],.2,a[1]);p.setXYZ(1,b[0],.2,b[1]);p.needsUpdate=true;calLine.visible=true}
+function ulClick(e){const p=S.tool==='ulmove'&&UL.a?groundPt(e):rawPt(e);if(!p)return;
+  if(!UL.a){UL.a=p;calLineTo(p,p);msg(S.tool==='cal'?'Now click the other end of the same dimension.':'Now click where that point should go. Wall corners snap.');return}
+  const a=UL.a;UL.a=null;
+  if(S.tool==='ulmove'){UL.x+=p[0]-a[0];UL.z+=p[1]-a[1];calLine.visible=false;ulPlace();ulRemember();setTool('wall');msg('Drawing moved. Draw walls over it.');return}
+  const d=Math.hypot(p[0]-a[0],p[1]-a[1]);if(d<1e-3){calLine.visible=false;msg('Those points are the same. Click the two ends of a labeled dimension.');return}
+  calLineTo(a,p);UL.calA=a;UL.calD=d;$('pdfclw').hidden=false;const i=$('pdfcl');i.value='';i.focus();msg('Type the length written on the drawing for that dimension, then Enter.')}
+$('pdfcl').onchange=()=>{const L=parseLen($('pdfcl').value);if(L===null||L<=0){msg('Enter a length like 31\'8 7/8", 380.875" or 31.74\'.');return}
+  const k=L/UL.calD,a=UL.calA;UL.ftPerPt*=k;UL.x=a[0]+(UL.x-a[0])*k;UL.z=a[1]+(UL.z-a[1])*k;UL.cal=true;$('pdfclw').hidden=true;calLine.visible=false;
+  ulPlace();ulPanel();ulRemember();setTool('wall');msg('Scale set from '+fmt(L)+'. Check it against another labeled dimension, then trace the walls.')};
 /* ---------- import and export ---------- */
 const EX='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
 const loaded={};
@@ -1082,7 +1163,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,cam,root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>
