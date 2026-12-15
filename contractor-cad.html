@@ -89,6 +89,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <label for="oh">Rough opening height</label><input id="oh" type="text" autocomplete="off" spellcheck="false">
     <p class="note" style="margin:4px 0 0">Unit is the outside of the frame; the rough opening is the framed hole. This is a generic unit: enter the size and rough opening from the manufacturer's installation instructions. Changing the unit keeps the same clearance.</p>
     <label for="os">Rough sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
+    <div id="ochk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing. Its width was measured on the drawing; its height and sill are defaults. Check them against the plans.</p><div class="row"><button id="sook">Mark as checked</button></div></div>
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
   </div>
   <div id="roomp" hidden>
@@ -503,7 +504,7 @@ function buildFloor(){
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
-  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door'}
+  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door';$('ochk').hidden=!o.chk}
 function setSel(o){S.sel=o;showSel();rebuild()}
 function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
   const n={type:o.type,uw:parseLen($('uw').value),uh:parseLen($('uh').value),w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
@@ -789,6 +790,7 @@ $('swl').onchange=e=>{const w=S.wsel;if(!w)return;const L=parseLen(e.target.valu
   w.b=nb;rebuild();showWall();msg('Wall is now '+fmt(L)+(moved.length?'. '+moved.length+' connected wall'+(moved.length===1?'':'s')+' moved with it.':'.'))};
 $('swflip').onclick=()=>{if(S.wsel){wset('flip',!S.wsel.flip);msg('Exterior side flipped.')}};
 $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.indexOf(w),1);S.wsel=null;$('wallp').hidden=true;rebuild();msg('Wall deleted.')};
+$('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
 $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
 showDefaults();
@@ -873,7 +875,7 @@ new ResizeObserver(resize).observe(view);
 const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
   settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
-  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill}))})),
+  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())})),
@@ -888,7 +890,7 @@ function fromJSON(d){
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const walls=d.walls.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
     ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
-    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0}})}));
+    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck}})}));
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null};
   if(roof)(Array.isArray(d.roof.sections)?d.roof.sections:[]).forEach(o=>{const k=num(o.index,0,1e4)|0,q={};if(o.type==='gable'||o.type==='hip')q.type=o.type;
@@ -1125,7 +1127,7 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   for(const [t,l] of long){tot-=l;if(tot<=0){med=t;break}}
   const toW=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx];
   const list=keep.map(p=>{const m=(p.r0+p.r1+1)/2,t=(p.r1-p.r0+1)*ftPerPx,a=p.horiz?toW(p.a,m):toW(m,p.a),b=p.horiz?toW(p.b,m):toW(m,p.b);
-    const likely=med!==null&&Math.abs(p.r1-p.r0+1-med)<=pxin*1.5&&p.len>=pxin*36;return{a,b,t,len:p.len*ftPerPx,likely,on:likely}});
+    const likely=med!==null&&Math.abs(p.r1-p.r0+1-med)<=pxin*1.5&&p.len>=pxin*36;return{a,b,t,len:p.len*ftPerPx,likely,on:likely,px:p}});
   // run each centerline end on to a perpendicular proposal it stops short of, so corners and T-junctions meet
   list.forEach(p=>{const hz=Math.abs(p.a[1]-p.b[1])<1e-9;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
     list.forEach(q=>{if(q===p)return;const qh=Math.abs(q.a[1]-q.b[1])<1e-9;if(qh===hz)return;
@@ -1133,7 +1135,44 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
       if(cross<lo-q.t||cross>hi+q.t)return;const d=Math.abs((hz?e[0]:e[1])-along);if(d<=q.t/2+p.t+.5&&d<bd){bd=d;best=along}});
     if(best!==null){if(hz)e[0]=best;else e[1]=best}})});
   list.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
-  return{list:list.filter(p=>p.len>=1),med:med&&med/pxin}}
+  const walls=list.filter(p=>p.len>=1);
+  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls,bin,W,pxin,ftPerPx,toW)}}
+/* openings in proposed walls. A window is a stretch of a hollow wall with lines between its faces (glass and sash),
+   likely when jamb lines close both ends. A door is a gap between two lined-up walls of the same thickness,
+   likely when door panel lines run across the gap. Only the width comes from the drawing */
+function detectOpenings(walls,bin,W,pxin,ftPerPx,toW){const ops=[],dk=(horiz,r,c)=>bin[horiz?r*W+c:c*W+r];
+  const at=(p,c)=>{const m=(p.px.r0+p.px.r1+1)/2;return p.px.horiz?toW(c,m):toW(m,c)};
+  walls.forEach(w=>{const P=w.px,th=P.r1-P.r0+1,e=Math.max(2,Math.ceil(th*.2)),occ=[],cross=[];
+    for(let c=P.a;c<P.b;c++){let n=0,f=0;for(let r=P.r0;r<=P.r1;r++){const v=dk(P.horiz,r,c);f+=v;if(r>=P.r0+e&&r<=P.r1-e)n+=v}occ.push(n>0);cross.push(f>=.8*th)}
+    if(occ.filter(Boolean).length>.85*occ.length)return; // a filled (poché) wall: no window pattern to read
+    const gap=Math.round(pxin),runs=[];let s=-1,last=-1;
+    occ.forEach((v,i)=>{if(!v)return;if(s<0||i-last>gap){if(s>=0)runs.push([s,last+1]);s=i}last=i});if(s>=0)runs.push([s,last+1]);
+    runs.forEach(([a,b])=>{const len=b-a;if(len<pxin*18||len>pxin*144)return;const near=i=>cross.slice(Math.max(0,i-2*pxin|0),Math.min(cross.length,i+2*pxin|0)).some(Boolean);
+      const likely=w.likely&&near(a)&&near(b-1);ops.push({kind:'window',c:at(w,P.a+(a+b)/2).map(q16),w:q16(len*ftPerPx),t:w.t,horiz:P.horiz,likely,on:likely})})});
+  // walls with no lined-up wall before them can still have a door and stub there
+  walls.forEach(p=>{const P=p.px;if(!walls.some(q=>q!==p&&q.px.horiz===P.horiz&&q.px.b<=P.a&&P.a-q.px.b<=pxin*96&&Math.abs((q.px.r0+q.px.r1)-(P.r0+P.r1))/2<=pxin*1.5))stubDoor(p,-1)});
+  walls.forEach(p=>{const P=p.px;let best=null;
+    walls.forEach(q=>{const Q=q.px;if(q===p||Q.horiz!==P.horiz||Q.a<=P.b)return;
+      if(Math.abs((Q.r0+Q.r1)-(P.r0+P.r1))/2>pxin*1.5||Math.abs((Q.r1-Q.r0)-(P.r1-P.r0))>pxin*1.5)return;
+      const g=Q.a-P.b;if(g<pxin*20||g>pxin*96||(best&&g>=best.g))return;best={q,g}});
+    if(!best){stubDoor(p,1);return}const Q=best.q.px,a=P.b,b=Q.a;
+    // a wall that runs through the gap means this is not an opening
+    if(walls.some(o=>o!==p&&o!==best.q&&o.px.horiz===P.horiz&&o.px.a<b&&o.px.b>a&&Math.min(o.px.r1,P.r1)>=Math.max(o.px.r0,P.r0)))return;
+    const th=P.r1-P.r0+1;let hit=0;for(let c=a;c<b;c++){let n=0;for(let r=P.r0-(th>>1);r<=P.r1+(th>>1);r++)n+=dk(P.horiz,r,c)||0;if(n)hit++}
+    const likely=hit>.6*(b-a);ops.push({kind:'door',c:at(p,(a+b)/2).map(q16),w:q16((b-a)*ftPerPx),t:p.t,horiz:P.horiz,p,q:best.q,likely,on:likely})});
+  /* a door beside a short wall stub (under 18 in, so never proposed): past the wall end, both face lines start again
+     20 in to 8 ft on and run on for at least 3 in. The stub becomes part of the wall when the door is added */
+  function stubDoor(p,dir){const P=p.px,th=P.r1-P.r0+1,lim=P.horiz?W:bin.length/W,f=Math.max(2,Math.round(th*.15)),end=dir>0?P.b-1:P.a,in_=c=>c>=0&&c<lim;
+    const face=c=>{if(!in_(c))return 0;let t=0,u=0;for(let r=P.r0;r<P.r0+f;r++)t|=dk(P.horiz,r,c);for(let r=P.r1-f+1;r<=P.r1;r++)u|=dk(P.horiz,r,c);return t&&u};
+    const s0=Math.round(pxin*3);let run=0,start=-1;
+    for(let i=1;i<pxin*96+s0;i++){const c=end+dir*i;if(!in_(c))return;if(face(c)){if(!run)start=c;run++;if(run>=s0)break}else run=0}
+    if(run<s0||Math.abs(start-end)<pxin*20)return;let e=start;while(in_(e+dir)&&Math.abs(e-start)<pxin*18&&(face(e+dir)||face(e+2*dir)))e+=dir;
+    if(Math.abs(e-start)<pxin*6)return;const a=Math.min(end,start),b=Math.max(end,start);let hit=0;
+    for(let c=a+1;c<b;c++){let n=0;for(let r=P.r0-(th>>1);r<=P.r1+(th>>1);r++)n+=dk(P.horiz,r,c)||0;if(n)hit++}
+    const k=P.horiz?0:1,lo=Math.min(start,e),hi=Math.max(start,e)+1,A=p.a.slice(),B=p.a.slice();A[k]=q16(at(p,lo)[k]);B[k]=q16(at(p,hi)[k]);
+    const stub={a:A,b:B,t:p.t,len:B[k]-A[k],likely:p.likely,px:{horiz:P.horiz,r0:P.r0,r1:P.r1,a:lo,b:hi}};
+    const likely=p.likely&&hit>.6*(b-a-1);ops.push({kind:'door',c:at(p,(a+b+1)/2).map(q16),w:q16((b-a-1)*ftPerPx),t:p.t,horiz:P.horiz,p,q:stub,stub:true,likely,on:likely})}
+  return ops}
 
 function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geometry.dispose();c.material.dispose()});if(!PROP)return;
   [true,false].forEach(on=>{const v=[];PROP.list.filter(p=>p.on===on).forEach(p=>{const dx=p.b[0]-p.a[0],dz=p.b[1]-p.a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*p.t/2,nz=dx/L*p.t/2;
@@ -1142,8 +1181,15 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0xea580c,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.5,gapSize:.35,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=11;m.frustumCulled=false;propObj.add(m)});
+  [true,false].forEach(on=>{const v=[];PROP.ops.filter(o=>o.on===on).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,
+      q=o.horiz?[[c[0]-hw,c[1]-ht],[c[0]+hw,c[1]-ht],[c[0]+hw,c[1]+ht],[c[0]-hw,c[1]+ht]]:[[c[0]-ht,c[1]-hw],[c[0]+ht,c[1]-hw],[c[0]+ht,c[1]+hw],[c[0]-ht,c[1]+hw]];
+      for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];v.push(a[0],.32,a[1],b[0],.32,b[1])}if(o.kind==='door'){v.push(q[0][0],.32,q[0][1],q[2][0],.32,q[2][1],q[1][0],.32,q[1][1],q[3][0],.32,q[3][1])}});
+    if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
+    if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
-  $('propn').textContent=PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. Click a proposal to include or leave it out.';
+  $('propn').textContent=PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
+    return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+'Click a proposal to include or leave it out.';
   $('propw').hidden=false}
 function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
@@ -1156,12 +1202,25 @@ $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the sca
 function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
   PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
     d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
-  if(!best){msg('Click on a proposed wall to include or leave it out.');return}best.on=!best.on;propDraw();
+  const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5;return o.horiz?Math.abs(p[0]-o.c[0])<=hw&&Math.abs(p[1]-o.c[1])<=ht:Math.abs(p[1]-o.c[1])<=hw&&Math.abs(p[0]-o.c[0])<=ht});
+  if(op){op.on=!op.on;propDraw();msg((op.on?'Included':'Left out')+': '+op.kind+' '+ins(op.w)+' wide'+(op.likely?'.':' (uncertain).')+(op.on&&op.kind==='door'&&!(op.p.on&&(op.stub||op.q.on))?' Include the walls on both sides too, or it cannot be added.':''));return}
+  if(!best){msg('Click on a proposed wall or opening to include or leave it out.');return}best.on=!best.on;propDraw();
   msg((best.on?'Included':'Left out')+': '+fmt(best.len)+' long, '+inch(best.t*12)+' thick'+(best.likely?'.':' (uncertain).'))}
-$('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on);
-  add.forEach(p=>{const w=newWall(p.a.slice(),p.b.slice());w.t=p.t;w.chk=!p.likely;S.walls.push(w)});
-  const n=add.length,u=add.filter(p=>!p.likely).length;propEnd();rebuild();
-  msg(n+' wall'+(n===1?'':'s')+' added from the drawing'+(u?', '+u+' marked to check (orange outline). Edit wall shows each one.':'.')+' Set heights and finishes with Edit wall.')};
+$('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops=PROP.ops.filter(o=>o.on);
+  // walls joined by an accepted door become one wall, so the door has wall on both sides
+  const grp=new Map(add.map(p=>[p,[p]]));let skipped=0;ops.forEach(o=>{if(o.stub&&o.on&&grp.has(o.p))grp.set(o.q,[o.q])});
+  ops.filter(o=>o.kind==='door').forEach(o=>{if(!grp.has(o.p)||!grp.has(o.q)){skipped++;o.on=false;return}const A=grp.get(o.p),B=grp.get(o.q);if(A===B)return;A.push(...B);B.forEach(p=>grp.set(p,A))});
+  const made=[];new Set(grp.values()).forEach(G=>{const hz=G[0].px.horiz,k=hz?0:1,lo=G.reduce((m,p)=>p.a[k]<m.a[k]?p:m),hi=G.reduce((m,p)=>p.b[k]>m.b[k]?p:m),main=G.reduce((m,p)=>p.len>m.len?p:m);
+    const a=lo.a.slice(),b=hi.b.slice();a[1-k]=b[1-k]=main.a[1-k];const w=newWall(a,b);w.t=main.t;w.chk=G.some(p=>!p.likely);made.push(w);S.walls.push(w)});
+  let placed=0;ops.filter(o=>o.on).forEach(o=>{let best=null,bd=Infinity;
+    S.walls.forEach(w=>{const len=wlen(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len,x=(o.c[0]-w.a[0])*dx+(o.c[1]-w.a[1])*dz,d=Math.abs((o.c[0]-w.a[0])*dz-(o.c[1]-w.a[1])*dx);
+      if(x>0&&x<len&&d<=wallT(w)/2+.25&&d<bd){bd=d;best={w,x}}});
+    if(!best){skipped++;return}const wi=Math.round(o.w*48)/4,op=o.kind==='door'?newOp('door',wi,82,0):newOp('window',wi,48,3);op.chk=true;
+    if(op.sill+op.h>best.w.h-.5){skipped++;return}
+    const f=fitX(best.w,op,best.x,null,1/PER_FT);if(f.err||Math.abs(f.x-best.x)>1/12){skipped++;return}op.x=f.x;best.w.o.push(op);placed++});
+  const n=made.length,u=made.filter(w=>w.chk).length;propEnd();rebuild();
+  msg(n+' wall'+(n===1?'':'s')+(placed?' and '+placed+' opening'+(placed===1?'':'s'):'')+' added from the drawing'+(u?', '+u+' wall'+(u===1?'':'s')+' marked to check (orange outline)':'')+'.'+
+    (placed?' Opening widths come from the drawing; heights and sills are defaults, so each opening is marked to check.':'')+(skipped?' '+skipped+' opening'+(skipped===1?' was':'s were')+' left out because no added wall could hold '+(skipped===1?'it':'them')+'.':'')+' Set heights and finishes with Edit wall.')};
 $('propno').onclick=()=>{propEnd();msg('Proposals discarded.')};
 /* ---------- import and export ---------- */
 const EX='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';

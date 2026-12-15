@@ -56,7 +56,9 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [ ] Tag each page as floor plan, elevation, section, photos or other
 2. Assisted recognition
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)
-   - [ ] Detect doors, windows, stairs and room boundaries
+   - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"
+   - [ ] Detect stairs and room boundaries
+   - [ ] Read dimension text (OCR) and flag conflicts with the calibrated scale
    - [ ] Read dimension text (OCR) and flag conflicts or missing measurements
 3. Multi-level buildings: floors with their own elevations, lofts, stairs and stairwell openings, vaulted ceilings, open-to-below, attic spaces
 4. Advanced roofs: asymmetrical and saltbox roofs, a pitch per side, adjustable ridge location, skylights, chimneys
@@ -131,7 +133,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 ## Known bugs and limitations
 
 - PDF import: the drawing is not saved in the project (only its calibration and position); open the PDF again to see it. Pages cannot be rotated yet. Very large pages are rendered at up to 3000 px on the long side.
-- Wall detection works on horizontal and vertical lines only (no angled walls yet) and needs a calibrated page. It reads the drawn wall thickness, which may not match the real framing, so check each wall. Stair treads, cabinets and fixtures can show up as uncertain proposals; leave them unselected. Doors, windows and dimension text are not recognized yet.
+- Wall detection works on horizontal and vertical lines only (no angled walls yet) and needs a calibrated page. It reads the drawn wall thickness, which may not match the real framing, so check each wall. Stair treads, cabinets and fixtures can show up as uncertain proposals; leave them unselected. Window detection needs hollow (unfilled) walls and reads lines between the faces, so a stair stringer or other double line can be read as a window; doors are found only where the wall line breaks, not from swing arcs, and every detected opening is a generic door or window. Dimension text is not read yet.
 
 - New doors (unit 37 1/2 × 81 1/2 in, rough opening 38 × 82 in) and windows (unit 41 1/2 × 47 1/2 in, rough opening 42 × 48 in) are generic placeholders, not manufacturer products. Enter the unit and rough opening from the manufacturer's instructions. Projects saved before this change get a unit 1/2 in smaller than the opening each way.
 - Browser testing is automated in Chromium only, including touch emulation of iPad Pro 11 (portrait and landscape) and iPad Mini: tapping to draw walls and add a roof works, and screens 900 px wide or narrower stack the panels above and below the view. Safari (WebKit) and real iPads have not been tested yet.
