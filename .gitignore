@@ -1,0 +1,8 @@
+# customer drawings, photographs and project files stay out of the repository
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.json
+!package.json

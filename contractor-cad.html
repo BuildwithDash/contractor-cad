@@ -197,6 +197,21 @@ const draws={
  grass:(g,s)=>{g.fillStyle='#5d7d42';g.fillRect(0,0,s,s);noise(g,s,46)}
 };
 const cache={},shared=new Set();const T=(k,rep)=>cache[k+rep]||(cache[k+rep]=tex(draws[k],rep),shared.add(cache[k+rep]),cache[k+rep]);
+/* physically based maps derived from each color texture: dark joints and grooves read as low, so a normal map follows the
+   relief and a roughness map makes joints rougher than faces. n: normal strength, r: roughness of faces and of joints */
+const PB={plaster:{n:.7,r:[.88,.97]},brick:{n:1.6,r:[.78,.97]},siding:{n:1.2,r:[.55,.8]},planks:{n:.9,r:[.38,.62]},shingle:{n:1.8,r:[.82,.97]},
+  shakes:{n:1.8,r:[.72,.95]},metal:{n:1.4,r:[.28,.45]},cedar:{n:.5,r:[.55,.75]},tile:{n:1.4,r:[.12,.7]},carpet:{n:.6,r:[.95,1]},
+  vinyl:{n:.5,r:[.35,.55]},concrete:{n:.5,r:[.7,.85]},grass:{n:.8,r:[.9,1]}};
+function derived(k,rep,kind){const id=kind+k+rep;if(cache[id])return cache[id];const src=T(k,rep).image,w=src.width,h=src.height,px=src.getContext('2d').getImageData(0,0,w,h).data;
+  const L=new Float32Array(w*h);for(let i=0;i<w*h;i++)L[i]=(.2126*px[4*i]+.7152*px[4*i+1]+.0722*px[4*i+2])/255;
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),d=g.createImageData(w,h),o=d.data,p=PB[k]||{n:1,r:[.8,.95]};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,at=(a,b)=>L[((y+b+h)%h)*w+(x+a+w)%w];
+    if(kind==='n'){const dx=(at(1,-1)+2*at(1,0)+at(1,1)-at(-1,-1)-2*at(-1,0)-at(-1,1))*p.n,dy=(at(-1,1)+2*at(0,1)+at(1,1)-at(-1,-1)-2*at(0,-1)-at(1,-1))*p.n,l=Math.hypot(dx,dy,1);
+      o[4*i]=(-dx/l*.5+.5)*255;o[4*i+1]=(dy/l*.5+.5)*255;o[4*i+2]=(1/l*.5+.5)*255}
+    else{const v=p.r[0]+(p.r[1]-p.r[0])*Math.min(1,Math.max(0,1-L[i]*1.6));o[4*i]=o[4*i+1]=o[4*i+2]=v*255}
+    o[4*i+3]=255}
+  g.putImageData(d,0,0);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=8;cache[id]=t;shared.add(t);return t}
+function pbr(k,rep,o){return new THREE.MeshStandardMaterial({map:T(k,rep),normalMap:derived(k,rep,'n'),roughnessMap:derived(k,rep,'r'),roughness:1,...o})}
 /* free GPU memory for an object tree: geometry, materials, and any texture that is not one of the shared cached ones */
 const MAPS=['map','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','emissiveMap','alphaMap','envMap','lightMap'];
 function disposeTree(obj){obj.traverse(o=>{o.geometry&&o.geometry.dispose();
@@ -263,7 +278,7 @@ function extSide(w){if(!isExt(w))return 0;const len=wlen(w)||1,n=[-(w.b[1]-w.a[1
   const plus=inFootprint(m[0]+n[0]*k,m[1]+n[1]*k),minus=inFootprint(m[0]-n[0]*k,m[1]-n[1]*k);let s;
   if(plus!==minus)s=plus?-1:1;else{const [x0,x1,z0,z1]=bbox();s=n[0]*(m[0]-(x0+x1)/2)+n[1]*(m[1]-(z0+z1)/2)>=0?1:-1}
   return s*(w.flip?-1:1)}
-function extMat(key,hl){const m=S.real?new THREE.MeshStandardMaterial({map:T(EXTERIOR[key].tex,.25),roughness:.92}):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1});return hl?glow(m):m}
+function extMat(key,hl){const m=S.real?pbr(EXTERIOR[key].tex,.25):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1});return hl?glow(m):m}
 function intMat(hl){const m=new THREE.MeshStandardMaterial({color:S.real?0xece7dd:0xdde3e6,roughness:.95});return hl?glow(m):m}
 const glow=m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.2;return m};
 function wallMat(){return extMat(roofBase().ext)}
@@ -393,8 +408,8 @@ function roofCalc(secs){
   return{area,plan,eave,rake,ridge,hip,valley,valleys,gable,gab,soffit:Math.max(0,plan-foot),hips:secs.some(s=>s.hip0||s.hip1),
     pitches:[...new Set(secs.map(s=>Math.round(s.p*12*100)/100))].sort((a,b)=>a-b)}}
 function roofSurfMat(hl){const R=ROOFING[S.roof.mat]||ROOFING.asphalt;
-  const m=S.real?new THREE.MeshStandardMaterial({map:T(R.tex,1),roughness:R.rough,metalness:R.metal||0}):new THREE.MeshStandardMaterial({color:0x8e9aa1,roughness:1});return hl?glow(m):m}
-function trimMat(hl){const m=S.real&&S.roof.trim==='cedar'?new THREE.MeshStandardMaterial({map:T('cedar',1),roughness:.7}):new THREE.MeshStandardMaterial({color:S.real?0xf1efe9:0xe9eef0,roughness:.7});return hl?glow(m):m}
+  const m=S.real?pbr(R.tex,1,{metalness:R.metal||0}):new THREE.MeshStandardMaterial({color:0x8e9aa1,roughness:1});return hl?glow(m):m}
+function trimMat(hl){const m=S.real&&S.roof.trim==='cedar'?pbr('cedar',1):new THREE.MeshStandardMaterial({color:S.real?0xf1efe9:0xe9eef0,roughness:.7});return hl?glow(m):m}
 /* one section as a closed slab: roofing on top, fascia and rake boards on the edges, rafter underside below, a boxed soffit
    under the eaves, and gable-end walls under each open gable end */
 function buildSection(s){
@@ -456,7 +471,7 @@ function rdims(m){const P=simplify(rnet(m));if(P.length!==4||!P.every((p,i)=>{co
 /* flat slab from a counter-clockwise plan polygon, top at y=top */
 function slabGeo(P,depth,top){const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,top-depth,0);return g}
 function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<.25)return null;
-  const mat=new THREE.MeshStandardMaterial(S.real?{map:(()=>{const t=T(F.tex,1).clone();t.repeat.set(1/F.tile,1/F.tile);t.needsUpdate=true;return t})(),roughness:m.floor==='tile'?.35:.7}:{color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
+  const mat=S.real?pbr(F.tex,1/F.tile):new THREE.MeshStandardMaterial({color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
   const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001),mat);f.receiveShadow=true;f.userData.ri=i;return f}
 /* the slab follows each closed building outline, out to the outside face of its exterior walls */
@@ -464,7 +479,7 @@ const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)
 function buildFloor(){
   if(!PLAN.outlines.length)return null;const g=new THREE.Group();
   PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;
-    const m=new THREE.MeshStandardMaterial(S.rooms.length?{color:S.real?0x9d9c97:0xc4ced3,roughness:1}:S.real?{map:(()=>{const t=T('planks',1).clone();t.repeat.set(1/4,1/4);t.needsUpdate=true;return t})(),roughness:.55}:{color:0xc4ced3,roughness:1});
+    const m=S.rooms.length?new THREE.MeshStandardMaterial({color:S.real?0x9d9c97:0xc4ced3,roughness:1}):S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xc4ced3,roughness:1});
     const f=new THREE.Mesh(slabGeo(Q,.3,0),m);f.receiveShadow=true;g.add(f)});return g}
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));

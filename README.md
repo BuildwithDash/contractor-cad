@@ -55,7 +55,7 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 ### 2. Photorealistic rendering
 
 - [ ] Upgrade the Three.js rendering pipeline where appropriate
-- [ ] Physically based materials with textures, normal maps and roughness maps
+- [x] Physically based materials with textures, normal maps and roughness maps (maps are derived from the procedural textures, not photographed materials)
 - [ ] Environment lighting, ambient occlusion, reflections and better shadows
 - [ ] Realistic transparent glass
 - [ ] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall
