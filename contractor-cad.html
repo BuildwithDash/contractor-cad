@@ -74,6 +74,9 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
+    <div class="row"><button id="pdfdet">Detect walls</button></div>
+    <div id="propw" hidden><p class="note" id="propn" style="margin:4px 0"></p>
+      <div class="row"><button id="propok">Add selected walls</button><button id="propno">Discard</button></div></div>
     <label for="pdfo">Drawing opacity</label><input id="pdfo" type="range" min="0.1" max="1" step="0.05" value="0.6">
     <div class="row"><button id="pdfvis">Hide drawing</button><button id="pdfdel">Remove drawing</button></div>
   </div>
@@ -97,6 +100,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   <div id="wallp" hidden>
     <h2 id="wallh">Selected wall</h2>
     <p class="note" id="wlen" style="margin:0"></p>
+    <div id="wchk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing with an uncertain thickness or position. Check it against the drawing's dimensions.</p><div class="row"><button id="swok">Mark as checked</button></div></div>
     <label for="swl">Length (moves the end corner)</label><input id="swl" type="text" autocomplete="off" spellcheck="false">
     <label for="swh">Height</label><input id="swh" type="text" autocomplete="off" spellcheck="false">
     <label for="swf">Framing</label><select id="swf"></select>
@@ -325,7 +329,7 @@ function buildWall(w,i){
   const m=new THREE.Mesh(g,[face(-1),intMat(hl),face(1)]);m.castShadow=m.receiveShadow=true;m.userData.wi=i;
   const grp=new THREE.Group();grp.add(m);
   // plan view outlines the wall, as on a drawing; they are not pickable
-  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};grp.add(e);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:hl?0xd97706:w.chk?0xea580c:0x1f2a30}));e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};grp.add(e);
   w.o.forEach((o,k)=>{unitFill(o);const d=o.type==='door',sel=o===S.sel,fw=1.5/12,dep=Math.min(t,4.5/12),fm=trimOpMat();
     // the unit sits in the rough opening: a door on the floor, a window shimmed evenly
     const y0=o.sill+(d?0:(o.h-o.uh)/2),cy=y0+o.uh/2,add=(m,gw,gh,gd,x,y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(gw,gh,gd),m);b.position.set(x,y,0);
@@ -526,7 +530,8 @@ const rg=new THREE.BufferGeometry().setFromPoints([0,1,2,3].map(()=>new THREE.Ve
 const rect=new THREE.LineLoop(rg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));rect.renderOrder=9;rect.visible=false;rect.frustumCulled=false;scene.add(rect);
 const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
-/* PDF underlay state and the calibration line */
+/* PDF underlay state, the calibration line and detected-wall proposals */
+let PROP=null;const propObj=new THREE.Group();scene.add(propObj);
 const UL={doc:null,name:'',page:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
 const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
 calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
@@ -620,8 +625,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();
   ring.visible=false;msg(hints[t])}
@@ -685,6 +690,7 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='move'){if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<=4&&S.sel){const h=wallHit(e);if(!h||h.object.userData.oi===undefined){setSel(null);msg(hints.move)}}return}
   if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
   if(S.tool==='cal'||S.tool==='ulmove'){ulClick(e);return}
+  if(S.tool==='prop'){propClick(e);return}
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push(newWall(S.start,p));S.start=p;rebuild()}}
@@ -765,7 +771,7 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
   $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
-  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w)}
+  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk}
 const wset=(k,v)=>{if(!S.wsel)return;S.wsel[k]=v;rebuild();showWall()};
 $('swh').onchange=e=>{const v=parseLen(e.target.value),w=S.wsel;if(!w)return;if(v===null){msg('Enter a height like 8\'-1 1/8" or 97 1/8".');showWall();return}
   const hi=w.o.reduce((a,o)=>Math.max(a,o.sill+o.h),0);if(!(v>=6&&v<=20)){msg('Wall height must be 6 to 20 ft.');showWall();return}
@@ -783,6 +789,7 @@ $('swl').onchange=e=>{const w=S.wsel;if(!w)return;const L=parseLen(e.target.valu
   w.b=nb;rebuild();showWall();msg('Wall is now '+fmt(L)+(moved.length?'. '+moved.length+' connected wall'+(moved.length===1?'':'s')+' moved with it.':'.'))};
 $('swflip').onclick=()=>{if(S.wsel){wset('flip',!S.wsel.flip);msg('Exterior side flipped.')}};
 $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.indexOf(w),1);S.wsel=null;$('wallp').hidden=true;rebuild();msg('Wall deleted.')};
+$('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
 showDefaults();
 $('rp').onchange=e=>{S.pitch=+e.target.value;rebuild()};
@@ -866,7 +873,7 @@ new ResizeObserver(resize).observe(view);
 const AUTOSAVE='contractor-cad:autosave';
 function toJSON(){return{app:'contractor-cad',version:1,
   settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
-  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill}))})),
+  walls:S.walls.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   rooms:S.rooms.map(m=>({name:m.name,floor:m.floor,points:m.pts.map(p=>p.slice())})),
@@ -880,7 +887,7 @@ function fromJSON(d){
     legacyT=st.wallThickness!=null?num(st.wallThickness,.2,2):null,legacyFrame=legacyT==null?'2x6':legacyT*12<=6?'2x4':legacyT*12<=8?'2x6':'2x8';
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const walls=d.walls.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
-    ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
+    ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
     return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0}})}));
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null};
@@ -1091,6 +1098,71 @@ function ulClick(e){const p=S.tool==='ulmove'&&UL.a?groundPt(e):rawPt(e);if(!p)r
 $('pdfcl').onchange=()=>{const L=parseLen($('pdfcl').value);if(L===null||L<=0){msg('Enter a length like 31\'8 7/8", 380.875" or 31.74\'.');return}
   const k=L/UL.calD,a=UL.calA;UL.ftPerPt*=k;UL.x=a[0]+(UL.x-a[0])*k;UL.z=a[1]+(UL.z-a[1])*k;UL.cal=true;$('pdfclw').hidden=true;calLine.visible=false;
   ulPlace();ulPanel();ulRemember();setTool('wall');msg('Scale set from '+fmt(L)+'. Check it against another labeled dimension, then trace the walls.')};
+/* ---------- assisted wall recognition on a calibrated page ----------
+   Works on the page image, so it handles scanned and rasterized drawings: long dark strokes are found row by row and
+   column by column, pairs of parallel strokes spaced like a wall become wall proposals, and nothing is added until you
+   accept it. Proposals whose thickness matches the drawing's usual wall thickness are marked likely; the rest uncertain. */
+function strokes(bin,W,H,horiz,minlen){const out=[],open=new Map(),N=horiz?H:W,M=horiz?W:H;
+  for(let r=0;r<N;r++){const runs=[];let s=-1;
+    for(let c=0;c<=M;c++){const v=c<M&&bin[horiz?r*W+c:c*W+r];if(v&&s<0)s=c;else if(!v&&s>=0){if(c-s>=minlen)runs.push([s,c]);s=-1}}
+    const next=new Map();
+    runs.forEach(([a,b])=>{let hit=null;for(const [k,t] of open){if(Math.min(b,t.b)-Math.max(a,t.a)>.8*Math.min(b-a,t.b-t.a)){hit=t;open.delete(k);break}}
+      if(hit){hit.r1=r;hit.a=Math.min(a,hit.a);hit.b=Math.max(b,hit.b)}else{hit={r0:r,r1:r,a,b};out.push(hit)}next.set(hit,hit)});
+    open.clear();next.forEach(v=>open.set(v,v))}
+  return out}
+function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++)bin[i]=(px[4*i]*.3+px[4*i+1]*.59+px[4*i+2]*.11)<140?1:0;
+  const ftPerPx=UL.ftPerPt*UL.ptW/W,pxin=1/(ftPerPx*12),minlen=Math.round(pxin*18),tmin=pxin*2.5,tmax=pxin*14,cand=[];
+  [true,false].forEach(horiz=>{const S=strokes(bin,W,H,horiz,minlen).sort((p,q)=>p.r0-q.r0);
+    for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const s=S[i],t=S[j],gap=t.r0-s.r1;if(gap>tmax)break;if(gap<1)continue;
+      const a=Math.max(s.a,t.a),b=Math.min(s.b,t.b);if(b-a<minlen)continue;const th=t.r1-s.r0+1;if(th<tmin||th>tmax)continue;
+      cand.push({horiz,r0:s.r0,r1:t.r1,a,b,len:b-a})}});
+  // keep the longest of overlapping proposals
+  cand.sort((p,q)=>q.len-p.len);const keep=[];
+  cand.forEach(p=>{if(keep.some(q=>q.horiz===p.horiz&&Math.min(p.r1,q.r1)-Math.max(p.r0,q.r0)>0&&Math.min(p.b,q.b)-Math.max(p.a,q.a)>.5*p.len))return;keep.push(p)});
+  // the usual wall thickness: the length-weighted median of proposals at least 8 ft long
+  const long=keep.filter(p=>p.len/pxin>=96).map(p=>[p.r1-p.r0+1,p.len]).sort((p,q)=>p[0]-q[0]);let tot=long.reduce((s,p)=>s+p[1],0)/2,med=null;
+  for(const [t,l] of long){tot-=l;if(tot<=0){med=t;break}}
+  const toW=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx];
+  const list=keep.map(p=>{const m=(p.r0+p.r1+1)/2,t=(p.r1-p.r0+1)*ftPerPx,a=p.horiz?toW(p.a,m):toW(m,p.a),b=p.horiz?toW(p.b,m):toW(m,p.b);
+    const likely=med!==null&&Math.abs(p.r1-p.r0+1-med)<=pxin*1.5&&p.len>=pxin*36;return{a,b,t,len:p.len*ftPerPx,likely,on:likely}});
+  // run each centerline end on to a perpendicular proposal it stops short of, so corners and T-junctions meet
+  list.forEach(p=>{const hz=Math.abs(p.a[1]-p.b[1])<1e-9;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
+    list.forEach(q=>{if(q===p)return;const qh=Math.abs(q.a[1]-q.b[1])<1e-9;if(qh===hz)return;
+      const along=hz?q.a[0]:q.a[1],lo=Math.min(hz?q.a[1]:q.a[0],hz?q.b[1]:q.b[0]),hi=Math.max(hz?q.a[1]:q.a[0],hz?q.b[1]:q.b[0]),cross=hz?e[1]:e[0];
+      if(cross<lo-q.t||cross>hi+q.t)return;const d=Math.abs((hz?e[0]:e[1])-along);if(d<=q.t/2+p.t+.5&&d<bd){bd=d;best=along}});
+    if(best!==null){if(hz)e[0]=best;else e[1]=best}})});
+  list.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
+  return{list:list.filter(p=>p.len>=1),med:med&&med/pxin}}
+
+function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geometry.dispose();c.material.dispose()});if(!PROP)return;
+  [true,false].forEach(on=>{const v=[];PROP.list.filter(p=>p.on===on).forEach(p=>{const dx=p.b[0]-p.a[0],dz=p.b[1]-p.a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*p.t/2,nz=dx/L*p.t/2;
+      const c=[[p.a[0]+nx,p.a[1]+nz],[p.b[0]+nx,p.b[1]+nz],[p.b[0]-nx,p.b[1]-nz],[p.a[0]-nx,p.a[1]-nz]];
+      for(let i=0;i<4;i++){const q=c[i],r=c[(i+1)%4];v.push(q[0],.3,q[1],r[0],.3,r[1])}v.push(p.a[0],.3,p.a[1],p.b[0],.3,p.b[1])});
+    if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0xea580c,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.5,gapSize:.35,depthTest:false}));
+    if(!on)m.computeLineDistances();m.renderOrder=11;m.frustumCulled=false;propObj.add(m)});
+  const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
+  $('propn').textContent=PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. Click a proposal to include or leave it out.';
+  $('propw').hidden=false}
+function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
+$('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
+  msg('Looking for walls…');setTimeout(()=>{const r=detectWalls();
+    // leave out proposals that repeat walls already drawn
+    r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
+      t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
+    PROP=r;frame(true,[UL.x,UL.x+UL.ptW*UL.ftPerPt,UL.z,UL.z+UL.ptH*UL.ftPerPt]);setTool('prop');propDraw();
+    msg(r.list.length?'Review the proposed walls, then Add selected walls. Nothing is added until you do.':'No walls found on this page. Trace them with Draw wall.')},30)};
+function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
+  PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
+    d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
+  if(!best){msg('Click on a proposed wall to include or leave it out.');return}best.on=!best.on;propDraw();
+  msg((best.on?'Included':'Left out')+': '+fmt(best.len)+' long, '+inch(best.t*12)+' thick'+(best.likely?'.':' (uncertain).'))}
+$('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on);
+  add.forEach(p=>{const w=newWall(p.a.slice(),p.b.slice());w.t=p.t;w.chk=!p.likely;S.walls.push(w)});
+  const n=add.length,u=add.filter(p=>!p.likely).length;propEnd();rebuild();
+  msg(n+' wall'+(n===1?'':'s')+' added from the drawing'+(u?', '+u+' marked to check (orange outline). Edit wall shows each one.':'.')+' Set heights and finishes with Edit wall.')};
+$('propno').onclick=()=>{propEnd();msg('Proposals discarded.')};
 /* ---------- import and export ---------- */
 const EX='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
 const loaded={};
@@ -1169,7 +1241,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>
