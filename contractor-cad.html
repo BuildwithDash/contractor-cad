@@ -79,6 +79,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
   </div>
   <label class="chk"><input id="lvall" type="checkbox"> Show levels above</label>
   <p class="note" id="lvn" style="margin-top:4px"></p>
+  <div class="row"><button id="roomsall">Add rooms in enclosed spaces</button></div>
   <div id="stp" hidden>
     <h2>Stair</h2>
     <label for="stx">Bottom riser, x</label><input id="stx" type="text" autocomplete="off" spellcheck="false">
@@ -87,6 +88,7 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <label for="stt">Tread depth</label><input id="stt" type="text" autocomplete="off" spellcheck="false">
     <label for="str">Maximum riser height</label><input id="str" type="text" autocomplete="off" spellcheck="false">
     <p class="note" id="sti" style="margin:4px 0"></p>
+    <div id="stchk" hidden><p class="note" id="stchkn" style="margin:4px 0;color:#b45309"></p><div class="row"><button id="stok">Mark as checked</button></div></div>
     <div class="row"><button id="strot">Turn</button><button id="stdel">Remove stair</button></div>
   </div>
   <div id="pdfp" hidden>
@@ -966,7 +968,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
-    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr}))})),
+    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   rooms:roomsJ(L0.rooms),
@@ -993,7 +995,7 @@ function fromJSON(d){
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
   const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),
       auto:i?q.followBelow!==false:true,walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
-      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14)}))}))
+      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,1e6)});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
@@ -1155,7 +1157,7 @@ function ulDrop(){if(UL.mesh){scene.remove(UL.mesh);UL.mesh.geometry.dispose();U
 async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport({scale:1}),k=Math.min(4,3000/Math.max(v1.width,v1.height)),v=page.getViewport({scale:k});
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:v}).promise;
-  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
   const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n];
   // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
@@ -1232,7 +1234,25 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
     if(best!==null){if(hz)e[0]=best;else e[1]=best}})});
   list.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
   const walls=list.filter(p=>p.len>=1);
-  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls,bin,W,pxin,ftPerPx,toW)}}
+  const stairs=detectStairs(bin,W,H,pxin,ftPerPx,toW);
+  // double lines inside a stair are its stringers or treads, not walls
+  walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2];if(stairs.some(t=>inPoly(m[0],m[1],t.foot))){w.on=false;w.likely=false}});
+  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls,bin,W,pxin,ftPerPx,toW),stairs}}
+/* stairs: five or more thin parallel lines of one length (2 to 5 ft, the stair width), evenly spaced 8 to 13 in apart (the treads).
+   The drawing does not say which end is the bottom, so each stair is proposed rising away from its first line and marked to check */
+function detectStairs(bin,W,H,pxin,ftPerPx,toW){const out=[];
+  [true,false].forEach(horiz=>{const L=strokes(bin,W,H,horiz,Math.round(pxin*24)).filter(q=>q.r1-q.r0+1<=pxin*1.5&&q.b-q.a<=pxin*60).map(q=>({...q,m:(q.r0+q.r1+1)/2})).sort((p,q)=>p.m-q.m);
+    const used=new Set();
+    L.forEach(q=>{if(used.has(q))return;const run=[q];let last=q,gap=null;
+      for(const c of L){if(c===q||used.has(c)||c.m<=last.m)continue;if(Math.abs(c.a-q.a)>pxin*3||Math.abs(c.b-q.b)>pxin*3)continue;const d=c.m-last.m;
+        if(d<pxin*8)continue;if(d>pxin*13)break;if(gap!==null&&Math.abs(d-gap)>pxin)break;if(gap===null)gap=d;run.push(c);last=c}
+      if(run.length<5)return;run.forEach(c=>used.add(c));
+      const ds=run.slice(1).map((c,i)=>c.m-run[i].m).sort((a,b)=>a-b),t=Math.round(ds[ds.length>>1]/pxin*4)/4,a=run.reduce((s,c)=>s+c.a,0)/run.length,b=run.reduce((s,c)=>s+c.b,0)/run.length;
+      const st=horiz?toW((a+b)/2,run[0].m):toW(run[0].m,(a+b)/2),w=q16((b-a)*ftPerPx),len=(run[run.length-1].m-run[0].m)*ftPerPx;
+      const dir=horiz?0:1,d=STAIR_DIRS[dir],ac=[-d[1],d[0]],P=(u,v)=>[st[0]+d[0]*u+ac[0]*v,st[1]+d[1]*u+ac[1]*v];
+      const foot=[P(0,-w/2),P(len,-w/2),P(len,w/2),P(0,w/2)];
+      out.push({x:q16(st[0]),z:q16(st[1]),dir,w,tread:t,lines:run.length,len,foot:parea(foot)>0?foot:foot.reverse(),on:true,likely:true})})});
+  return out}
 /* openings in proposed walls. A window is a stretch of a hollow wall with lines between its faces (glass and sash),
    likely when jamb lines close both ends. A door is a gap between two lined-up walls of the same thickness,
    likely when door panel lines run across the gap. Only the width comes from the drawing */
@@ -1283,9 +1303,14 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
+  [true,false].forEach(on=>{const v=[];PROP.stairs.filter(t=>t.on===on).forEach(t=>{const f=t.foot;for(let i=0;i<4;i++){const a=f[i],b=f[(i+1)%4];v.push(a[0],.34,a[1],b[0],.34,b[1])}
+      v.push(f[0][0],.34,f[0][1],f[2][0],.34,f[2][1])});
+    if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x9333ea,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
+    if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
   $('propn').textContent=PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
-    return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+'Click a proposal to include or leave it out.';
+    return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple): which end is the bottom is not known from the plan, so check its direction. ':'')+'Click a proposal to include or leave it out.';
   $('propw').hidden=false}
 function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
@@ -1299,6 +1324,7 @@ function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5
   PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
     d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
   const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5;return o.horiz?Math.abs(p[0]-o.c[0])<=hw&&Math.abs(p[1]-o.c[1])<=ht:Math.abs(p[1]-o.c[1])<=hw&&Math.abs(p[0]-o.c[0])<=ht});
+  const sp=!op&&PROP.stairs.find(t=>inPoly(p[0],p[1],t.foot));if(sp){sp.on=!sp.on;propDraw();msg((sp.on?'Included':'Left out')+': stair, '+sp.lines+' tread lines '+ins(sp.tread/12)+' apart, '+fmt(sp.w)+' wide.');return}
   if(op){op.on=!op.on;propDraw();msg((op.on?'Included':'Left out')+': '+op.kind+' '+ins(op.w)+' wide'+(op.likely?'.':' (uncertain).')+(op.on&&op.kind==='door'&&!(op.p.on&&(op.stub||op.q.on))?' Include the walls on both sides too, or it cannot be added.':''));return}
   if(!best){msg('Click on a proposed wall or opening to include or leave it out.');return}best.on=!best.on;propDraw();
   msg((best.on?'Included':'Left out')+': '+fmt(best.len)+' long, '+inch(best.t*12)+' thick'+(best.likely?'.':' (uncertain).'))}
@@ -1314,9 +1340,10 @@ $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops
     if(!best){skipped++;return}const wi=Math.round(o.w*48)/4,op=o.kind==='door'?newOp('door',wi,82,0):newOp('window',wi,48,3);op.chk=true;
     if(op.sill+op.h>best.w.h-.5){skipped++;return}
     const f=fitX(best.w,op,best.x,null,1/PER_FT);if(f.err||Math.abs(f.x-best.x)>1/12){skipped++;return}op.x=f.x;best.w.o.push(op);placed++});
+  const sts=PROP.stairs.filter(t=>t.on);sts.forEach(t=>LV().stairs.push({x:t.x,z:t.z,dir:t.dir,w:t.w,tread:t.tread,maxr:7.75,chk:true,drawn:t.lines}));
   const n=made.length,u=made.filter(w=>w.chk).length;propEnd();rebuild();
   msg(n+' wall'+(n===1?'':'s')+(placed?' and '+placed+' opening'+(placed===1?'':'s'):'')+' added from the drawing'+(u?', '+u+' wall'+(u===1?'':'s')+' marked to check (orange outline)':'')+'.'+
-    (placed?' Opening widths come from the drawing; heights and sills are defaults, so each opening is marked to check.':'')+(skipped?' '+skipped+' opening'+(skipped===1?' was':'s were')+' left out because no added wall could hold '+(skipped===1?'it':'them')+'.':'')+' Set heights and finishes with Edit wall.')};
+    (placed?' Opening widths come from the drawing; heights and sills are defaults, so each opening is marked to check.':'')+(skipped?' '+skipped+' opening'+(skipped===1?' was':'s were')+' left out because no added wall could hold '+(skipped===1?'it':'them')+'.':'')+(sts.length?' '+sts.length+' stair'+(sts.length===1?'':'s')+' added and marked to check: use the Stair tool to turn '+(sts.length===1?'it':'them')+' if '+(sts.length===1?'it rises':'they rise')+' the other way.':'')+' Set heights and finishes with Edit wall.')};
 $('propno').onclick=()=>{propEnd();msg('Proposals discarded.')};
 /* ---------- reading dimension text ----------
    Tesseract.js (free, loaded on demand from the CDN) reads the page image, the text is parsed as feet and inches, and the
@@ -1325,6 +1352,7 @@ $('propno').onclick=()=>{propEnd();msg('Proposals discarded.')};
    shows what was read, what the drawing measures, and which disagree, and every entry can be corrected by typing */
 const OCR_JS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/',OCR_CORE='https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',OCR_LANG='https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int';
 let ocrLib=null;
+const ROOM_WORDS=/\b(KITCHEN|BATH|BATHROOM|BEDROOM|BED|CLOSET|CLO|LIVING|DINING|PANTRY|LAUNDRY|OFFICE|DEN|FAMILY|FOYER|ENTRY|HALL|HALLWAY|MUDROOM|GARAGE|LOFT|STUDY|UTILITY|MECH|MECHANICAL|STORAGE|PORCH|NOOK|GREAT|PRIMARY|MASTER|POWDER|WIC|BASEMENT|ATTIC|SUNROOM|PLAYROOM|GUEST|SHOWER|WASH|BONUS|LIBRARY|GYM|MEDIA)\b/;
 function needOcr(){return ocrLib||(ocrLib=new Promise((ok,no)=>{if(window.Tesseract)return ok(window.Tesseract);const el=document.createElement('script');el.src=OCR_JS+'tesseract.min.js';
   el.onload=()=>window.Tesseract?ok(window.Tesseract):no(new Error('the text reader did not load'));el.onerror=()=>{ocrLib=null;no(new Error('could not download the text reader. Check your connection'))};document.head.appendChild(el)}))}
 /* text as written on a drawing to feet, or null. Needs a foot or inch mark, so room numbers and notes are left alone.
@@ -1357,7 +1385,7 @@ function dimMeasure(bin,W,H,b,alongX,th){
 $('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H=c.height;$('pdfdim').disabled=true;
   try{msg('Loading the text reader…');const T=await needOcr();msg('Reading the dimensions on page '+UL.page+'… This takes a few seconds.');
     const wk=await T.createWorker('eng',1,{workerPath:OCR_JS+'worker.min.js',corePath:OCR_CORE,langPath:OCR_LANG});
-    const found=[];
+    const found=[],labels=[];
     try{await wk.setParameters({tessedit_pageseg_mode:'11'});
       // text reading along the page, then text turned to read upward (rotated a quarter turn back)
       for(const rot of[0,1]){let cv=c;if(rot){cv=document.createElement('canvas');cv.width=H;cv.height=W;const g=cv.getContext('2d');g.translate(H,0);g.rotate(Math.PI/2);g.drawImage(c,0,0)}
@@ -1365,12 +1393,14 @@ $('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H
         ws.forEach(w=>{if(used.has(w))return;used.add(w);const g={...w};let grew=true;
           while(grew){grew=false;for(const q of ws){if(used.has(q))continue;const h=Math.max(g.y1-g.y0,q.y1-q.y0),ov=Math.min(g.y1,q.y1)-Math.max(g.y0,q.y0);
             if(ov>.5*Math.min(g.y1-g.y0,q.y1-q.y0)&&h<1.6*Math.min(g.y1-g.y0,q.y1-q.y0)&&q.x0>=g.x1-2&&q.x0-g.x1<1.2*h){used.add(q);g.t+=' '+q.t;g.x1=q.x1;g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1);g.c=Math.min(g.c,q.c);grew=true}}}
+          // room names: capital words with no digits, kept for naming rooms
+          if(!rot&&g.c>=60&&/^[A-Z][A-Z/&' -]{2,}$/.test(g.t)&&ROOM_WORDS.test(g.t)&&!/WINDOW|DOOR|SCOPE|EXIST|PROPOSED|NEW\b/.test(g.t))labels.push({t:g.t,cx:(g.x0+g.x1)/2,cy:(g.y0+g.y1)/2});
           if(!/\d/.test(g.t)||!/['"\u2019\u201d]|\d\/\d/.test(g.t)||g.c<30||/[a-z]{3}/i.test(g.t))return;
           const b=rot?{x0:g.y0,x1:g.y1,y0:H-g.x1,y1:H-g.x0}:{x0:g.x0,x1:g.x1,y0:g.y0,y1:g.y1};found.push({text:g.t,read:g.t,box:b,up:!!rot,conf:Math.round(g.c)})})}}
     finally{await wk.terminate()}
     const px=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);for(let i=0;i<W*H;i++)bin[i]=(px[4*i]*.3+px[4*i+1]*.59+px[4*i+2]*.11)<160?1:0;
     found.forEach(d=>{const b=d.box,th=d.up?b.x1-b.x0:b.y1-b.y0;d.m=d.up?dimMeasure(bin,W,H,b,false,th):dimMeasure(bin,W,H,b,true,th)||dimMeasure(bin,W,H,b,false,th)});
-    found.sort((p,q)=>p.box.y0-q.box.y0||p.box.x0-q.box.x0);DIMS={list:found};dimList();
+    found.sort((p,q)=>p.box.y0-q.box.y0||p.box.x0-q.box.x0);DIMS={list:found};UL.labels={page:UL.page,list:labels};dimList();
     msg(found.length?'Read '+found.length+' dimension'+(found.length===1?'':'s')+'. Check the list: the reader can misread text, so correct any entry by typing.':'No dimensions were read on this page. Calibrate from a labeled dimension by hand.')}
   catch(err){msg('Could not read the dimensions: '+err.message+'.')}
   finally{$('pdfdim').disabled=false}};
@@ -1445,7 +1475,9 @@ $('lvdel').onclick=()=>{const L=LV();if(S.lv===0)return;if(L.walls.length||L.roo
 /* ---------- stairs and floor openings ---------- */
 function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);
   const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+(G.n-1)+' treads at '+ins(G.t)+', total run '+fmt(G.run)+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'
-    :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.'}
+    :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.';
+  $('stchk').hidden=!s.chk;if(s.chk)$('stchkn').textContent='Detected from the drawing: '+(s.drawn||'its')+' tread lines, '+ins(s.tread/12)+' apart, '+fmt(s.w)+' wide. The plan does not show which end is the bottom: check the direction'+(G.n&&s.drawn&&Math.abs(G.n-1-s.drawn)>1?', and note the drawing shows '+s.drawn+' tread lines where this rise needs '+(G.n-1)+' treads':'')+'.'}
+$('stok').onclick=()=>{if(S.ssel){S.ssel.chk=false;showStair();msg('Stair marked as checked.')}};
 function stairClick(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.si!==undefined);
   if(h){S.ssel=LV().stairs[h.object.userData.si];rebuild();showStair();msg('Stair selected. Change it on the left.');return}
   const p=groundPt(e);if(!p)return;const s={x:p[0],z:p[1],dir:0,w:3,tread:10,maxr:7.75};LV().stairs.push(s);S.ssel=s;rebuild();showStair();
@@ -1461,6 +1493,16 @@ function holeClick(e){if(S.lv===0){msg('Open to below is for upper floors. Pick 
   const q=S.rstart;S.rstart=null;rect.visible=false;if(Math.abs(p[0]-q[0])<1||Math.abs(p[1]-q[1])<1){msg('Floor openings need to be at least 1 ft each way. Click a first corner to try again.');return}
   const P=rectPts(Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1]));L.holes.push({pts:P});rebuild();
   msg('Open to below, '+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. It is cut out of '+L.name+'\'s floor. Click inside it with this tool to remove it.')}
+
+/* a room in every enclosed space on this level that has none, named from a room label on the drawing when one sits inside */
+function ulLabels(){if(!UL.labels||UL.labels.page!==UL.page||!UL.canvas)return[];const f=UL.ftPerPt*UL.ptW/UL.canvas.width;
+  return UL.labels.list.map(q=>[q.t.toLowerCase().replace(/(^|[\s/&-])[a-z]/g,c=>c.toUpperCase()),UL.x+q.cx*f,UL.z+q.cy*f])}
+$('roomsall').onclick=()=>{const lab=ulLabels();let n=0,named=0;
+  PLAN.rooms.slice().sort((a,b)=>Math.abs(parea(a))-Math.abs(parea(b))).forEach(F=>{if(Math.abs(parea(F))<4)return;const c=labelPt(F);if(S.rooms.some(m=>inPoly(c[0],c[1],m.pts)))return;
+    const l=lab.filter(q=>inPoly(q[1],q[2],F)&&!S.rooms.some(m=>inPoly(q[1],q[2],m.pts)));const name=l.length?l.map(q=>q[0]).join(' / ').slice(0,40):'Room '+(S.rooms.length+1);if(l.length)named++;
+    S.rooms.push({name,floor:'hardwood',pts:F.map(p=>p.slice())});n++});
+  rebuild();msg(n?n+' room'+(n===1?'':'s')+' added from the walls around '+(n===1?'it':'them')+(named?', '+named+' named from labels on the drawing':'')+'. Floors are set to hardwood: change each with Draw room.'+(lab.length||!UL.canvas?'':' Read dimensions first to name rooms from the drawing\'s labels.')
+    :'No enclosed spaces without a room. Rooms need walls closing all the way around.')};
 /* ---------- import and export ---------- */
 const EX='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
 const loaded={};
