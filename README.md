@@ -136,6 +136,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 
 - [x] Dispose of unused Three.js geometry, materials and textures
 - [ ] Tested in Safari, Chrome and iPad browsers (see limitations)
+- [~] Automated review bridge (`tools/review-bridge/`): Claude Code develops, an OpenAI model reviews, the bridge commits after tests and review pass. Loop, limits and dashboard are tested offline and with the real Claude CLI; the first real OpenAI review is waiting on an API key and budget approval
 
 ## Known bugs and limitations
 
@@ -207,6 +208,10 @@ Open the folder in Claude Code and ask for what you want, for example:
 - "Add save and load for projects."
 
 Claude Code edits `contractor-cad.html`, tests it, and pushes the commit to GitHub.
+
+### Automated review with an OpenAI model (optional)
+
+`tools/review-bridge/` runs a local loop: Claude Code implements an approved task, the tests run, an OpenAI model reviews the change, and Claude fixes the findings until the review passes. The bridge commits only after that. It has a dashboard at http://127.0.0.1:4317/, spending limits, and makes no paid request until you supply a key and approve a budget. See [tools/review-bridge/README.md](tools/review-bridge/README.md). The app itself never needs it.
 
 ### Sharing the code with ChatGPT or anyone else
 

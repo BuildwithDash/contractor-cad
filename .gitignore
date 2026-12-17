@@ -6,3 +6,12 @@
 *.heic
 *.json
 !package.json
+
+# review bridge: dependencies, credentials and local working memory stay private
+node_modules/
+.env
+.env.*
+!.env.example
+*.jsonl
+*.log
+!package-lock.json
