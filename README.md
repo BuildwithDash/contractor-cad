@@ -59,8 +59,14 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"
    - [ ] Detect stairs and room boundaries
    - [x] Read dimension text (Tesseract.js OCR, free, loaded on demand) and measure each dimension's line on the page; flag dimensions that conflict with the calibrated scale, or, on an uncalibrated page, with the scale most dimensions agree on (and say when they agree on none, as on drawings that are not to scale); suggest likely misreadings; every entry is editable; calibrate from one dimension or from all that agree
-   - [ ] Read dimension text (OCR) and flag conflicts or missing measurements
-3. Multi-level buildings: floors with their own elevations, lofts, stairs and stairwell openings, vaulted ceilings, open-to-below, attic spaces
+   - [ ] Check dimension chains against their overall dimension, and flag walls with no dimension
+3. Multi-level buildings
+   - [x] Levels with their own name, floor elevation (following the walls below, or set by hand) and floor framing depth; each level's walls, rooms, stairs and openings are edited on that level, with levels above hidden unless shown
+   - [x] Upper floor framing under the outside walls and under rooms drawn outside them (lofts), with subfloor and framing in the takeoff
+   - [x] Straight stairs: equal risers worked out from the rise to the next level under an editable maximum riser, editable tread depth and width (IRC defaults; local code may differ), stairwell cut out of the floor above, stair in the takeoff
+   - [x] Open-to-below floor openings; copy outside walls up from the level below; the roof bears on the highest level with walls; JSON version 2 saves every level and still loads version 1 files
+   - [ ] L- and U-shaped stairs with landings, railings and guards
+   - [ ] Vaulted and sloped ceilings, knee walls and attic spaces
 4. Advanced roofs: asymmetrical and saltbox roofs, a pitch per side, adjustable ridge location, skylights, chimneys
 5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
 6. Takeoffs that separate existing, demolition, new construction and out-of-scope items, with insulation, siding and trim
@@ -132,6 +138,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 
 ## Known bugs and limitations
 
+- Levels: stairs are straight runs only, with no landings, railings or guards. Room finish floors are not cut around stairwells or open-to-below. Ceilings are not modeled yet, so vaulted ceilings and attic knee walls are still to come. The roof always bears on the highest level with walls.
 - PDF import: the drawing is not saved in the project (only its calibration and position); open the PDF again to see it. Pages cannot be rotated yet. Very large pages are rendered at up to 3000 px on the long side.
 - Wall detection works on horizontal and vertical lines only (no angled walls yet) and needs a calibrated page. It reads the drawn wall thickness, which may not match the real framing, so check each wall. Stair treads, cabinets and fixtures can show up as uncertain proposals; leave them unselected. Window detection needs hollow (unfilled) walls and reads lines between the faces, so a stair stringer or other double line can be read as a window; doors are found only where the wall line breaks, not from swing arcs, and every detected opening is a generic door or window. Dimension reading needs dimension text written inline with its dimension line and extension lines at the ends (the common architectural style); text written beside a line, arrows without extension lines, and handwriting may not be measured. OCR misreads are common (fused fractions are repaired, a missing foot mark is suggested from the line length), so each dimension stays visible for checking. Dimension text turned to read downward is not read, and the readings are not saved with the project yet.
 
