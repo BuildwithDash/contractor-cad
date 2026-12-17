@@ -10,6 +10,8 @@
 :root[data-theme="dark"]{--bg:#182126;--panel:#212c32;--ink:#e6edf0;--mute:#93a5ae;--line:#37454d}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+.dimlist{max-height:260px;overflow:auto;margin:4px 0}.dimrow{display:grid;grid-template-columns:92px 1fr;gap:4px 6px;align-items:start;padding:4px 0;border-bottom:1px solid #e2e8f0;font-size:12px}
+.dimrow input{width:100%;padding:3px 4px;font-size:12px}.dimrow .ok{color:#15803d}.dimrow .bad{color:#b45309}.dimrow .na{color:#64748b}.dimrow button{padding:1px 6px;font-size:11px;margin:2px 4px 0 0}
 .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.thumbs button{padding:3px;font-size:11px;line-height:1.2}.thumbs canvas{display:block;width:100%;height:auto;background:#fff;margin-bottom:2px}.thumbs button[aria-pressed=true]{outline:2px solid #f0b400}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.4 Barlow,system-ui,sans-serif}
 #app{display:grid;grid-template-columns:230px 1fr 270px;height:100%}
@@ -74,7 +76,9 @@ tr.t td{font-weight:600;border-bottom:0;padding-top:10px;font-size:16px}
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
-    <div class="row"><button id="pdfdet">Detect walls</button></div>
+    <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
+    <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimlist" class="dimlist"></div>
+      <div class="row"><button id="dimscale">Set scale from agreeing dimensions</button><button id="dimclose">Close</button></div></div>
     <div id="propw" hidden><p class="note" id="propn" style="margin:4px 0"></p>
       <div class="row"><button id="propok">Add selected walls</button><button id="propno">Discard</button></div></div>
     <label for="pdfo">Drawing opacity</label><input id="pdfo" type="range" min="0.1" max="1" step="0.05" value="0.6">
@@ -532,7 +536,7 @@ const rect=new THREE.LineLoop(rg,new THREE.LineBasicMaterial({color:0xf0b400,dep
 const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
 /* PDF underlay state, the calibration line and detected-wall proposals */
-let PROP=null;const propObj=new THREE.Group();scene.add(propObj);
+let PROP=null;const propObj=new THREE.Group();scene.add(propObj);let DIMS=null;const dimObj=new THREE.Group();scene.add(dimObj);
 const UL={doc:null,name:'',page:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
 const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
 calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
@@ -1054,12 +1058,12 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textCont
   $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
   document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page))};
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,.06,UL.z+h/2);
-  m.material.opacity=UL.opacity;m.visible=UL.visible}
+  m.material.opacity=UL.opacity;m.visible=UL.visible;if(DIMS)dimDraw()}
 function ulDrop(){if(UL.mesh){scene.remove(UL.mesh);UL.mesh.geometry.dispose();UL.mesh.material.map.dispose();UL.mesh.material.dispose();UL.mesh=null}}
 async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport({scale:1}),k=Math.min(4,3000/Math.max(v1.width,v1.height)),v=page.getViewport({scale:k});
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:v}).promise;
-  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
   const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n];
   // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
@@ -1086,7 +1090,7 @@ $('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
   catch(err){msg('Could not open that PDF: '+err.message+'.')}};
 $('pdfo').oninput=e=>{UL.opacity=+e.target.value;ulPlace()};$('pdfo').onchange=()=>ulRemember();
 $('pdfvis').onclick=()=>{UL.visible=!UL.visible;ulPlace();ulPanel()};
-$('pdfdel').onclick=()=>{ulDrop();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
+$('pdfdel').onclick=()=>{ulDrop();if(DIMS)dimEnd();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
 $('pdfcal').onclick=()=>{if(!UL.mesh)return;setTool('cal');UL.visible=true;ulPlace();ulPanel()};
 $('pdfmove').onclick=()=>{if(!UL.mesh)return;setTool('ulmove');UL.visible=true;ulPlace();ulPanel()};
 function rawPt(e){setRay(e);return ray.ray.intersectPlane(pl,pt)?[pt.x,pt.z]:null}
@@ -1099,7 +1103,7 @@ function ulClick(e){const p=S.tool==='ulmove'&&UL.a?groundPt(e):rawPt(e);if(!p)r
   calLineTo(a,p);UL.calA=a;UL.calD=d;$('pdfclw').hidden=false;const i=$('pdfcl');i.value='';i.focus();msg('Type the length written on the drawing for that dimension, then Enter.')}
 $('pdfcl').onchange=()=>{const L=parseLen($('pdfcl').value);if(L===null||L<=0){msg('Enter a length like 31\'8 7/8", 380.875" or 31.74\'.');return}
   const k=L/UL.calD,a=UL.calA;UL.ftPerPt*=k;UL.x=a[0]+(UL.x-a[0])*k;UL.z=a[1]+(UL.z-a[1])*k;UL.cal=true;$('pdfclw').hidden=true;calLine.visible=false;
-  ulPlace();ulPanel();ulRemember();setTool('wall');msg('Scale set from '+fmt(L)+'. Check it against another labeled dimension, then trace the walls.')};
+  ulPlace();ulPanel();ulRemember();setTool('wall');if(DIMS)dimList();msg('Scale set from '+fmt(L)+'. Check it against another labeled dimension, then trace the walls.')};
 /* ---------- assisted wall recognition on a calibrated page ----------
    Works on the page image, so it handles scanned and rasterized drawings: long dark strokes are found row by row and
    column by column, pairs of parallel strokes spaced like a wall become wall proposals, and nothing is added until you
@@ -1222,6 +1226,105 @@ $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops
   msg(n+' wall'+(n===1?'':'s')+(placed?' and '+placed+' opening'+(placed===1?'':'s'):'')+' added from the drawing'+(u?', '+u+' wall'+(u===1?'':'s')+' marked to check (orange outline)':'')+'.'+
     (placed?' Opening widths come from the drawing; heights and sills are defaults, so each opening is marked to check.':'')+(skipped?' '+skipped+' opening'+(skipped===1?' was':'s were')+' left out because no added wall could hold '+(skipped===1?'it':'them')+'.':'')+' Set heights and finishes with Edit wall.')};
 $('propno').onclick=()=>{propEnd();msg('Proposals discarded.')};
+/* ---------- reading dimension text ----------
+   Tesseract.js (free, loaded on demand from the CDN) reads the page image, the text is parsed as feet and inches, and the
+   dimension line it sits in is measured on the page. Each dimension is then checked against the calibrated scale, or when
+   the page is not calibrated, against the scale most of the dimensions agree on. Nothing is changed in the model: the list
+   shows what was read, what the drawing measures, and which disagree, and every entry can be corrected by typing */
+const OCR_JS='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/',OCR_CORE='https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',OCR_LANG='https://cdn.jsdelivr.net/npm/@tesseract.js-data/eng/4.0.0_best_int';
+let ocrLib=null;
+function needOcr(){return ocrLib||(ocrLib=new Promise((ok,no)=>{if(window.Tesseract)return ok(window.Tesseract);const el=document.createElement('script');el.src=OCR_JS+'tesseract.min.js';
+  el.onload=()=>window.Tesseract?ok(window.Tesseract):no(new Error('the text reader did not load'));el.onerror=()=>{ocrLib=null;no(new Error('could not download the text reader. Check your connection'))};document.head.appendChild(el)}))}
+/* text as written on a drawing to feet, or null. Needs a foot or inch mark, so room numbers and notes are left alone.
+   OCR often drops the space before a fraction (87/8" for 8 7/8"): a numerator must be odd and smaller than its denominator */
+function dimParse(t){let s=String(t).replace(/[\u2018\u2019\u2032`\u00b4]/g,"'").replace(/[\u201c\u201d\u2033]|''/g,'"').replace(/\s+/g,' ').trim();
+  if(!/['"]/.test(s)||!/\d/.test(s))return null;
+  s=s.replace(/(\d+)\s?\/\s?(16|8|4|2)(?!\d)/,(m,D,d)=>{d=+d;const ok=n=>n%2===1&&n<d;if(ok(+D))return D+'/'+d;
+    for(const k of d===16?[2,1]:[1])if(D.length>k&&ok(+D.slice(-k)))return D.slice(0,-k)+' '+D.slice(-k)+'/'+d;return m});
+  const m=s.match(/^(\d+)\s*'\s*-?\s*(\d+)?(?:\s*(\d+\/\d+))?\s*"?$|^(\d+)?(?:\s*(\d+\/\d+))?\s*"$/);if(!m)return null;
+  if(m[1]!==undefined&&m[2]!==undefined&&+m[2]>=12)return null;if(m[1]===undefined&&m[4]===undefined&&m[5]===undefined)return null;
+  const v=parseLen(s);return v>0?v:null}
+/* other readings of a misread dimension: a missed foot mark (51" for 5'1") */
+function dimAlts(t){const s=String(t).replace(/\s+/g,' ').trim(),m=s.match(/^(\d{2,4})((?:\s*\d+\/\d+)?)\s*"?$/);if(!m)return[];const D=m[1],out=[];
+  for(let k=1;k<D.length&&k<=2;k++){const ft=D.slice(0,k),inc=D.slice(k);if(+inc<12)out.push(ft+"'"+inc+(m[2]||'')+'"')}return out}
+function dimMeasure(bin,W,H,b,alongX,th){
+  const dk=(u,v)=>{const x=alongX?u:v,y=alongX?v:u;return x>=0&&y>=0&&x<W&&y<H&&bin[y*W+x]===1};
+  const lo=alongX?b.x0:b.y0,hi=alongX?b.x1:b.y1,c0=alongX?b.y0:b.x0,c1=alongX?b.y1:b.x1,mid=(c0+c1)/2,gap=Math.round(2*th+3),need=Math.round(2*th),e=Math.max(6,Math.round(.8*th));
+  const nearL=(u,v)=>dk(u,v)||dk(u,v-1)||dk(u,v+1);
+  // an extension line crosses here: a long stroke across the dimension line (a slash tick alone is too short)
+  const perp=(u,v)=>{for(const s of[-1,1]){let n=0;for(let k=3;k<3+e;k++)if(dk(u,v+s*k)||dk(u-1,v+s*k)||dk(u+1,v+s*k))n++;if(n>=e-1)return true}return false};
+  const mid2=(u,v,dir)=>{let w=u;while(perp(w+dir,v))w+=dir;return(u+w)/2};
+  // a line starts within gap of the text and runs on for need
+  const start=(v,dir)=>{for(let i=1;i<=gap;i++){const u=(dir>0?hi:lo)+dir*i;if(dk(u,v)){for(let j=0;j<=8;j++)if(perp(u+dir*j,v)&&nearL(u+dir*j,v))return{end:mid2(u+dir*j,v,dir)};let n=0,miss=0;for(let j=0;j<need+4&&miss<=2;j++){if(nearL(u+dir*j,v)){n++;miss=0}else miss++}if(n>=need)return{u}}}return null};
+  const walk=(u,v,dir)=>{let miss=0,last=u;for(let i=0;i<20000;i++,u+=dir){if(nearL(u,v)){if(!dk(u,v))v+=dk(u,v-1)?-1:1;last=u;miss=0;if(i>2&&perp(u,v))return{u:mid2(u,v,dir),tick:true}}else if(++miss>3)break}return{u:last,tick:false}};
+  const vs=[];for(let v=Math.round(c0)+1;v<c1;v++)vs.push(v);vs.sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid));
+  for(const v of vs){const a=start(v,-1);if(a===null)continue;const z=start(v,1);if(z===null)continue;
+    const A=a.end!==undefined?{u:a.end,tick:true}:walk(a.u,v,-1),B=z.end!==undefined?{u:z.end,tick:true}:walk(z.u,v,1);if(B.u-A.u<hi-lo+2*need)continue;
+    const P=u=>alongX?[u,v]:[v,u];return{a:P(A.u),b:P(B.u),len:B.u-A.u,ticks:A.tick&&B.tick}}
+  return null}
+$('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H=c.height;$('pdfdim').disabled=true;
+  try{msg('Loading the text reader…');const T=await needOcr();msg('Reading the dimensions on page '+UL.page+'… This takes a few seconds.');
+    const wk=await T.createWorker('eng',1,{workerPath:OCR_JS+'worker.min.js',corePath:OCR_CORE,langPath:OCR_LANG});
+    const found=[];
+    try{await wk.setParameters({tessedit_pageseg_mode:'11'});
+      // text reading along the page, then text turned to read upward (rotated a quarter turn back)
+      for(const rot of[0,1]){let cv=c;if(rot){cv=document.createElement('canvas');cv.width=H;cv.height=W;const g=cv.getContext('2d');g.translate(H,0);g.rotate(Math.PI/2);g.drawImage(c,0,0)}
+        const {data}=await wk.recognize(cv);const ws=data.words.filter(w=>w.text.trim()&&w.confidence>=30).map(w=>({t:w.text.trim(),c:w.confidence,...w.bbox})).sort((p,q)=>p.x0-q.x0),used=new Set();
+        ws.forEach(w=>{if(used.has(w))return;used.add(w);const g={...w};let grew=true;
+          while(grew){grew=false;for(const q of ws){if(used.has(q))continue;const h=Math.max(g.y1-g.y0,q.y1-q.y0),ov=Math.min(g.y1,q.y1)-Math.max(g.y0,q.y0);
+            if(ov>.5*Math.min(g.y1-g.y0,q.y1-q.y0)&&h<1.6*Math.min(g.y1-g.y0,q.y1-q.y0)&&q.x0>=g.x1-2&&q.x0-g.x1<1.2*h){used.add(q);g.t+=' '+q.t;g.x1=q.x1;g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1);g.c=Math.min(g.c,q.c);grew=true}}}
+          if(!/\d/.test(g.t)||!/['"\u2019\u201d]|\d\/\d/.test(g.t)||g.c<30||/[a-z]{3}/i.test(g.t))return;
+          const b=rot?{x0:g.y0,x1:g.y1,y0:H-g.x1,y1:H-g.x0}:{x0:g.x0,x1:g.x1,y0:g.y0,y1:g.y1};found.push({text:g.t,read:g.t,box:b,up:!!rot,conf:Math.round(g.c)})})}}
+    finally{await wk.terminate()}
+    const px=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);for(let i=0;i<W*H;i++)bin[i]=(px[4*i]*.3+px[4*i+1]*.59+px[4*i+2]*.11)<160?1:0;
+    found.forEach(d=>{const b=d.box,th=d.up?b.x1-b.x0:b.y1-b.y0;d.m=d.up?dimMeasure(bin,W,H,b,false,th):dimMeasure(bin,W,H,b,true,th)||dimMeasure(bin,W,H,b,false,th)});
+    found.sort((p,q)=>p.box.y0-q.box.y0||p.box.x0-q.box.x0);DIMS={list:found};dimList();
+    msg(found.length?'Read '+found.length+' dimension'+(found.length===1?'':'s')+'. Check the list: the reader can misread text, so correct any entry by typing.':'No dimensions were read on this page. Calibrate from a labeled dimension by hand.')}
+  catch(err){msg('Could not read the dimensions: '+err.message+'.')}
+  finally{$('pdfdim').disabled=false}};
+/* the scale every dimension is checked against: the calibration, or else what most measured dimensions agree on */
+function dimRef(){const L=DIMS.list,W=UL.canvas.width,fpp=UL.ftPerPt*UL.ptW/W;L.forEach(d=>{d.v=dimParse(d.text)});
+  if(UL.cal)return{fpp,from:'cal'};
+  const r=L.filter(d=>d.v&&d.m).map(d=>d.v/d.m.len).sort((a,b)=>a-b);if(r.length<2)return{fpp:null};
+  // the largest group of ratios within 1.5% of each other
+  let best=[0,0];for(let i=0;i<r.length;i++){let j=i;while(j+1<r.length&&r[j+1]<=r[i]*1.015)j++;if(j-i>best[1]-best[0])best=[i,j]}
+  const g=r.slice(best[0],best[1]+1);return g.length>=2?{fpp:g[g.length>>1],from:'agree',n:g.length}:{fpp:null}}
+const dimTol=v=>Math.max(.5/12,.015*v);
+function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHTML='';let ok=0,bad=0,na=0;
+  DIMS.list.forEach(d=>{d.st='na';d.drawn=d.m&&R.fpp?d.m.len*R.fpp:null;
+    if(d.v===null)d.st='unread';else if(d.drawn!==null)d.st=Math.abs(d.drawn-d.v)<=dimTol(d.v)?'ok':'bad';
+    d.alt=d.st==='bad'||d.st==='unread'?dimAlts(d.text).find(a=>{const v=dimParse(a);return v&&d.drawn!==null&&Math.abs(d.drawn-v)<=dimTol(v)})||null:null;
+    if(d.st==='ok')ok++;else if(d.st==='na')na++;else bad++;
+    const row=document.createElement('div');row.className='dimrow';const inp=document.createElement('input');inp.value=d.text;inp.setAttribute('aria-label','Dimension text as written');
+    inp.onchange=()=>{d.text=inp.value.trim();d.fixed=true;dimList();dimDraw()};const info=document.createElement('div');
+    const say=(cls,t)=>{const sp=document.createElement('span');sp.className=cls;sp.textContent=t;info.appendChild(sp)};
+    if(d.st==='unread')say('bad','Not read as a length. Type it as written on the drawing.');
+    else if(!d.m)say('na',fmt(d.v)+'. No dimension line found next to it, so it is not checked.');
+    else if(d.drawn===null)say('na',fmt(d.v)+'. Not checked yet: calibrate the scale, or read at least two dimensions that agree.');
+    else if(d.st==='ok')say('ok',fmt(d.v)+' matches the drawing ('+fmt(d.drawn)+' drawn).');
+    else say('bad',fmt(d.v)+' conflicts with the drawing: its line measures '+fmt(d.drawn)+(R.from==='cal'?' at the calibrated scale.':' at the scale the other dimensions agree on.'));
+    if(d.alt){const b=document.createElement('button');b.textContent='Use '+d.alt;b.title='The line measures this, so the text may have been misread';b.onclick=()=>{d.text=d.alt;d.fixed=true;dimList();dimDraw()};info.appendChild(document.createElement('br'));info.appendChild(b)}
+    if(d.m&&d.v){const b=document.createElement('button');b.textContent='Scale from this';b.title='Calibrate the page from this dimension';b.onclick=()=>dimScale([d]);if(!d.alt)info.appendChild(document.createElement('br'));info.appendChild(b)}
+    row.append(inp,info);box.appendChild(row)});
+  const n=DIMS.list.length;$('dimn').textContent=n?n+' dimension'+(n===1?'':'s')+' read: '+ok+' match, '+bad+' to check (orange), '+na+' not checked. '+
+    (R.from==='cal'?'Checked against the calibrated scale.':R.fpp?'Checked against the scale '+R.n+' of them agree on; the page is not calibrated.':'The page is not calibrated and its dimensions do not agree on one scale: it may not be drawn to scale, so rely on its written dimensions.')+
+    ' Text is read automatically: correct any entry by typing.':'No dimensions were read.';
+  $('dimscale').hidden=!(R.from==='agree');$('dimw').hidden=false;dimDraw()}
+function dimDraw(){dimObj.children.slice().forEach(o=>{dimObj.remove(o);o.geometry.dispose();o.material.dispose()});if(!DIMS||!UL.canvas)return;
+  const W=UL.canvas.width,f=UL.ftPerPt*UL.ptW/W,P=q=>[UL.x+q[0]*f,UL.z+q[1]*f],col={ok:0x16a34a,bad:0xea580c,unread:0xea580c,na:0x64748b},by={};
+  DIMS.list.forEach(d=>{const v=by[d.st]||(by[d.st]=[]),b=d.box,q=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]].map(P);
+    for(let i=0;i<4;i++){const a=q[i],z=q[(i+1)%4];v.push(a[0],.34,a[1],z[0],.34,z[1])}
+    if(d.m){const a=P(d.m.a),z=P(d.m.b);v.push(a[0],.34,a[1],z[0],.34,z[1])}});
+  Object.keys(by).forEach(k=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(by[k],3));
+    const m=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:col[k],depthTest:false}));m.renderOrder=13;m.frustumCulled=false;m.visible=UL.visible;dimObj.add(m)})}
+function dimEnd(){DIMS=null;dimDraw();$('dimw').hidden=true;$('dimlist').innerHTML=''}
+/* calibrate from read dimensions: the sum of their written lengths over the sum of their drawn lengths, about the first one */
+function dimScale(L){if(!L.length)return;const W=UL.canvas.width,fpp=L.reduce((s,d)=>s+d.v,0)/L.reduce((s,d)=>s+d.m.len,0),f0=UL.ftPerPt*UL.ptW/W,k=fpp/f0;
+  const a=[UL.x+L[0].m.a[0]*f0,UL.z+L[0].m.a[1]*f0];UL.ftPerPt*=k;UL.x=a[0]+(UL.x-a[0])*k;UL.z=a[1]+(UL.z-a[1])*k;UL.cal=true;
+  ulPlace();ulPanel();ulRemember();dimList();msg('Scale set from '+(L.length===1?fmt(L[0].v):L.length+' dimensions that agree')+'. Check the list for any that still conflict.')}
+$('dimscale').onclick=()=>{const R=dimRef();if(R.from!=='agree')return;dimScale(DIMS.list.filter(d=>d.st==='ok'))};
+$('dimclose').onclick=()=>{dimEnd();msg('Dimension check closed.')};
+
 /* ---------- import and export ---------- */
 const EX='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/';
 const loaded={};
@@ -1300,7 +1403,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>
