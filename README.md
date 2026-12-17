@@ -68,7 +68,12 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Open-to-below floor openings; copy outside walls up from the level below; the roof bears on the highest level with walls; JSON version 2 saves every level and still loads version 1 files
    - [ ] L- and U-shaped stairs with landings, railings and guards
    - [ ] Vaulted and sloped ceilings, knee walls and attic spaces
-4. Advanced roofs: asymmetrical and saltbox roofs, a pitch per side, adjustable ridge location, skylights, chimneys
+4. Advanced roofs
+   - [x] Gable sections with a pitch per side, or a ridge moved off center (the far side's pitch is worked out from it), for asymmetrical and saltbox roofs
+   - [x] Each side's eave sits on the walls under that side, so sides with different wall heights get different eave heights and the ridge lands where the two planes meet; gable ends follow the uneven profile
+   - [x] Areas, rakes, ridges and gable-end siding measured per side from the roof as modeled
+   - [ ] Pitch per side on hip roofs (hips stay equal-pitched)
+   - [ ] Skylights and chimneys, with roof cut-outs and flashing in the takeoff
 5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
 6. Takeoffs that separate existing, demolition, new construction and out-of-scope items, with insulation, siding and trim
 
@@ -154,7 +159,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Rooms keep their shape when walls move; redraw a room after reshaping its walls.
 - Wall corners are butted, not mitered or framed as real corners.
 - The exterior face of each wall is the side outside the building outline. Walls that are not part of a closed outline fall back to facing away from the middle of the building; use Flip exterior side when that is wrong.
-- Each roof section sits on the tallest wall along its edges and uses the thickest exterior wall there. Walls of mixed heights under one section leave gaps under the roof.
+- On a gable section each side sits on the tallest wall along its own eave, and the section uses the thickest exterior wall there; hip sections sit on the tallest wall along all their edges. Walls of mixed heights along one eave leave gaps under the roof. A ridge offset or second pitch that cannot meet the other side (for example a ridge past the wall) is ignored with a note in the section panel.
 - The material takeoff is a rough estimate. Rates are placeholder averages.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
