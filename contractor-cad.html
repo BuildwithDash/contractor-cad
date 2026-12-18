@@ -157,6 +157,10 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="rmn">Name</label><input id="rmn" type="text" maxlength="40" style="width:100%">
     <label for="rmf">Floor finish</label><select id="rmf"></select>
     <label for="rmsc">Scope</label><select id="rmsc" class="scope"></select>
+    <h3 class="libh">Move or copy</h3>
+    <div class="pair"><div><label for="rmdx">Right (− for left)</label><input id="rmdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="rmdz">Down the plan (− for up)</label><input id="rmdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
+    <div class="row"><button id="rmmv">Move</button><button id="rmcp">Copy</button></div>
+    <label for="rmang">Rotate about its center (degrees, counterclockwise on the plan)</label><div class="row"><input id="rmang" type="text" inputmode="decimal" autocomplete="off" style="width:90px" value="90"><button id="rmrot">Rotate</button></div>
     <div class="row"><button id="rmdel">Delete room</button><button id="rmdone">Done</button></div>
   </div>
   <div id="wallp" hidden>
@@ -171,6 +175,10 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="swsc">Scope</label><select id="swsc" class="scope"></select>
     <label for="swt">Thickness override (inches)</label><input id="swt" type="text" autocomplete="off" spellcheck="false" placeholder="From framing and finishes">
     <p class="note" id="wasm" style="margin:4px 0 0"></p>
+    <h3 class="libh">Move or copy</h3>
+    <div class="pair"><div><label for="swdx">Right (− for left)</label><input id="swdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="swdz">Down the plan (− for up)</label><input id="swdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
+    <div class="row"><button id="swmv">Move</button><button id="swcp">Copy</button></div>
+    <p class="note" style="margin:2px 0 0">Moving a wall stretches the walls that meet its ends. A copy stands on its own, with copies of its doors and windows.</p>
     <div class="row"><button id="swflip">Flip exterior side</button><button id="swdel">Delete wall</button><button id="swdone">Done</button></div>
   </div>
   <h2>Drawing</h2>
@@ -1155,6 +1163,33 @@ $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.index
 $('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
 $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
+/* move and copy by a typed offset; a leading minus goes left or up the plan */
+const sLen=t=>{t=String(t).trim();if(t==='')return 0;const neg=/^[-−]/.test(t),v=parseLen(neg?t.slice(1):t);return v===null?null:neg?-v:v};
+const keep16=v=>Math.abs(v-q16(v))<1e-9?q16(v):v,clean=v=>keep16(Math.round(v*1e7)/1e7);
+function offsetIn(k){const dx=sLen($(k+'dx').value),dz=sLen($(k+'dz').value);
+  if(dx===null||dz===null){msg('Enter offsets like 2\'-6", -18" or 0. A minus sign moves left or up the plan.');return null}
+  if(!dx&&!dz){msg('Enter how far to move or copy it.');return null}if(Math.abs(dx)>1000||Math.abs(dz)>1000){msg('Offsets are limited to 1000 ft.');return null}return[dx,dz]}
+const offTxt=([dx,dz])=>[dx&&fmt(Math.abs(dx))+(dx>0?' right':' left'),dz&&fmt(Math.abs(dz))+(dz>0?' down':' up')].filter(Boolean).join(' and ');
+$('swmv').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;
+  const moved=[];S.walls.forEach(q=>{if(q===w)return;['a','b'].forEach(k=>{const e=['a','b'].find(j=>Math.hypot(q[k][0]-w[j][0],q[k][1]-w[j][1])<1e-6);if(e)moved.push([q,k,q[k].slice(),[clean(q[k][0]+d[0]),clean(q[k][1]+d[1])]])})});
+  moved.forEach(([q,k,,n])=>q[k]=n);
+  const bad=moved.find(([q,k,o])=>{const f=k==='a'?q.b:q.a,ov=[(k==='a'?f[0]-o[0]:o[0]-f[0]),(k==='a'?f[1]-o[1]:o[1]-f[1])],nv=[q.b[0]-q.a[0],q.b[1]-q.a[1]];
+    return wlen(q)<.5||ov[0]*nv[0]+ov[1]*nv[1]<=0||q.o.some(o=>o.x+o.w/2+.5>wlen(q))});
+  if(bad){moved.forEach(([q,k,o])=>q[k]=o);msg('That would make a connected wall too short'+(wlen(bad[0])<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.');return}
+  w.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];w.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];rebuild();showWall();
+  const n=new Set(moved.map(m=>m[0])).size;msg('Wall moved '+offTxt(d)+(n?'; '+n+' connected wall'+(n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.')};
+$('swcp').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const c=JSON.parse(JSON.stringify(w));
+  c.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];c.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];S.walls.push(c);setWall(c);
+  msg('Wall copied '+offTxt(d)+(w.o.length?' with its '+w.o.length+' opening'+(w.o.length===1?'':'s'):'')+'. The copy is selected.')};
+const rmShift=(m,d)=>m.pts=m.pts.map(p=>[clean(p[0]+d[0]),clean(p[1]+d[1])]);
+$('rmmv').onclick=()=>{const m=S.rsel,d=offsetIn('rm');if(!m||!d)return;rmShift(m,d);rebuild();msg(m.name+' moved '+offTxt(d)+'. Walls stay where they were.')};
+$('rmcp').onclick=()=>{const m=S.rsel,d=offsetIn('rm');if(!m||!d)return;const c=JSON.parse(JSON.stringify(m));rmShift(c,d);
+  const base=m.name.replace(/ \(copy( \d+)?\)$/,''),names=new Set(S.rooms.map(r=>r.name));let nm=base+' (copy)',i=2;while(names.has(nm))nm=base+' (copy '+i+++')';c.name=nm.slice(0,40);
+  S.rooms.push(c);setRoom(c);msg(m.name+' copied '+offTxt(d)+' as '+c.name+'.')};
+$('rmrot').onclick=()=>{const m=S.rsel;if(!m)return;const a=+$('rmang').value.replace(/[°\s]/g,'');if(!isFinite(a)||!a||Math.abs(a)>360){msg('Enter an angle from -360 to 360 degrees, like 90 or -45.');return}
+  const xs=m.pts.map(p=>p[0]),zs=m.pts.map(p=>p[1]),cx=(Math.min(...xs)+Math.max(...xs))/2,cz=(Math.min(...zs)+Math.max(...zs))/2,r=a*Math.PI/180,co=Math.cos(r),si=Math.sin(r);
+  // counterclockwise as seen on the plan, where z runs down the screen
+  m.pts=m.pts.map(([x,z])=>{const u=x-cx,v=z-cz;return[clean(cx+u*co+v*si),clean(cz-u*si+v*co)]});rebuild();msg(m.name+' rotated '+a+'° about its center. Walls stay where they were.')};
 showDefaults();
 $('rp').onchange=e=>{S.pitch=+e.target.value;rebuild()};
 $('ro').onchange=e=>{const v=parseLen(e.target.value);if(v===null||v>3){msg('Overhang must be 0 to 3\'-0".');e.target.value=fmt(S.over);return}S.over=v;e.target.value=fmt(v);rebuild()};
