@@ -12,7 +12,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Every length is shown and entered to 1/16 in: wall length (the end corner moves, and connected walls follow), wall height, thickness override, opening position, unit and rough opening sizes and sill, roof overhang
 - Add doors and windows as real cut-outs in the wall
 - Move doors and windows by dragging them along a wall or onto another wall, and resize them (width, height, sill height) after placing them
-- Erase walls, doors and windows, undo, clear, and load a sample house
+- Erase walls, doors and windows, undo and redo any edit (Ctrl+Z / ⌘Z, Ctrl+Shift+Z / ⌘⇧Z), clear, and load a sample house
 - Click inside any space the walls close off to make a room of that exact shape (or click two corners for a rectangle), with a name and floor finish (hardwood, ceramic tile, carpet, vinyl plank, sealed concrete), shown on the floor in both views. Room areas are net, measured to the inside faces of the walls
 - Gable or hip roofs over each closed building outline. L-, T- and U-shaped buildings and additions are split into rectangular roof sections, largest first; a smaller wing runs its ridge into the main roof and stops where the ridges meet, so the sections intersect in valleys. Click a section with the Gable or Hip tool to change just that section, turn its ridge, or set its own pitch (3/12 to 12/12). Overhang, roofing (architectural asphalt shingles, red cedar shakes, standing-seam metal) and trim (painted white or red cedar 1×8 fascia, rake boards and boxed soffits) apply to the whole roof. Gable-end walls carry the wall finish. Erase removes the roof.
 - Each wall has its own height, framing (2×4, 2×6 or 2×8 at actual 3½, 5½ or 7¼ in depth), interior finish (½ or ⅝ in drywall, or none) and exterior finish (stucco, lap siding, brick veneer, or none for interior walls). Thickness comes from the assembly (studs, drywall, 7/16 in OSB sheathing, cladding) unless you override it. Edit wall changes one wall; the New walls settings apply to walls you draw next
@@ -120,7 +120,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 
 - [ ] Complete JSON project saving and loading (covers every new property)
 - [x] Automatic local saving and recovery
-- [ ] Full undo and redo for all editing operations
+- [x] Full undo and redo for all editing operations: up to 200 steps of whole-project snapshots; rapid changes such as typing a name are one step; view settings and the camera are not undone. History is not kept after reloading the page
 - [ ] Select, move, rotate, duplicate and delete objects
 - [ ] Persistent dimension labels you place yourself
 - [ ] Editable material prices, waste factors and labor rates
