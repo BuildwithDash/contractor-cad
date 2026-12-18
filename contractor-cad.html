@@ -315,6 +315,16 @@ const draws={
   for(let r=0;r<R;r++){let x=-rnd(0,40)-(r%2)*20;while(x<s){const w=rnd(26,70);g.fillStyle=`hsl(${rnd(22,30)},${rnd(22,34)}%,${rnd(36,48)}%)`;g.fillRect(x+1,r*rh,w-3,rh-5);
     g.fillStyle='rgba(0,0,0,.16)';for(let k=0;k<4;k++)g.fillRect(x+rnd(3,w-4),r*rh,1,rh-6);x+=w}
     g.fillStyle='rgba(0,0,0,.45)';g.fillRect(0,r*rh+rh-5,s,5)}noise(g,s,16)},
+ /* sidewall cedar shingles: 10 courses in the 4 ft tile (about 5 in exposure), random widths, fresh natural color */
+ cshingle:(g,s)=>{const R=10,rh=s/R;g.fillStyle='#6e5238';g.fillRect(0,0,s,s);
+  for(let r=0;r<R;r++){const x0=rnd(0,30);let x=x0;while(x<x0+s){const w=Math.min(rnd(14,40),x0+s-x),c=`hsl(${rnd(28,36)},${rnd(26,36)}%,${rnd(54,64)}%)`,lines=[0,1,2,3].map(()=>rnd(2,Math.max(3,w-3)));
+    [x,x-s].forEach(X=>{g.fillStyle=c;g.fillRect(X+1,r*rh,w-1,rh-1);g.fillStyle='rgba(110,70,35,.12)';lines.forEach(l=>g.fillRect(X+l,r*rh,1,rh-3))});x+=w}
+    g.fillStyle='rgba(40,25,10,.38)';g.fillRect(0,r*rh+rh-2,s,2)}noise(g,s,10)},
+ /* adhered stone veneer: irregular coursed stones in gray and buff with recessed mortar */
+ stone:(g,s)=>{g.fillStyle='#8c877d';g.fillRect(0,0,s,s);const H=[];let t=0;while(t<s){const h=rnd(16,34);H.push(h);t+=h}const k=s/t;let y=0;
+  H.forEach(h0=>{const h=h0*k,x0=rnd(0,40);let x=x0;while(x<x0+s){const w=Math.min(rnd(26,70),x0+s-x),c=`hsl(${rnd(28,40)},${rnd(4,12)}%,${rnd(40,62)}%)`,j=[0,1,2,3,4,5,6,7].map(()=>rnd(2,5));
+    [x,x-s].forEach(X=>{g.fillStyle=c;g.beginPath();g.moveTo(X+j[0],y+j[1]);g.lineTo(X+w-j[2],y+j[3]);g.lineTo(X+w-j[4],y+h-j[5]);g.lineTo(X+j[6],y+h-j[7]);g.closePath();g.fill();
+      g.fillStyle='rgba(255,255,255,.07)';g.fillRect(X+4,y+4,w-10,3)});x+=w}y+=h});noise(g,s,20)},
  metal:(g,s)=>{g.fillStyle='#5f6b70';g.fillRect(0,0,s,s);const C=2,cw=s/C;
   for(let c=0;c<C;c++){g.fillStyle='rgba(255,255,255,.22)';g.fillRect(c*cw,0,3,s);g.fillStyle='rgba(0,0,0,.28)';g.fillRect(c*cw+3,0,4,s);
     g.fillStyle='rgba(0,0,0,.05)';g.fillRect(c*cw+cw/3,0,2,s);g.fillRect(c*cw+2*cw/3,0,2,s)}noise(g,s,6)},
@@ -352,7 +362,7 @@ function disposeTree(obj){obj.traverse(o=>{o.geometry&&o.geometry.dispose();
 const FRAMING={'2x4':{name:'2×4',depth:3.5},'2x6':{name:'2×6',depth:5.5},'2x8':{name:'2×8',depth:7.25}};
 const INTERIOR={drywall:{name:'½ in drywall, painted',th:.5,rate:'drywall'},drywall58:{name:'⅝ in drywall, painted',th:.625,rate:'drywall58'},none:{name:'None (unfinished)',th:0}};
 const SHEATH=7/16; // OSB wall sheathing under every exterior finish
-const EXTERIOR={plaster:{name:'Stucco, 3-coat',th:.875,tex:'plaster'},siding:{name:'Lap siding',th:.625,tex:'siding'},brick:{name:'Brick veneer (1 in air space)',th:4.625,tex:'brick'},none:{name:'None (interior wall, finished both sides)',th:0}};
+const EXTERIOR={plaster:{name:'Stucco, 3-coat',th:.875,tex:'plaster'},siding:{name:'Lap siding (clapboard)',th:.625,tex:'siding'},cshingle:{name:'Natural cedar shingles, 5 in exposure',th:.625,tex:'cshingle'},stone:{name:'Stone veneer, adhered',th:2.25,tex:'stone'},brick:{name:'Brick veneer (1 in air space)',th:4.625,tex:'brick'},none:{name:'None (interior wall, finished both sides)',th:0}};
 const isExt=w=>w.ext!=='none';
 function assemblyIn(w){const f=FRAMING[w.frame].depth,i=INTERIOR[w.int].th;return isExt(w)?f+i+SHEATH+EXTERIOR[w.ext].th:f+2*i}
 const wallT=w=>w.t!=null?w.t:assemblyIn(w)/12;
@@ -418,7 +428,10 @@ function wallMat(){return extMat(roofBase().ext)}
 function roofBase(){let H=0,T=0;const c={};S.walls.forEach(w=>{H=Math.max(H,w.h);if(isExt(w)){T=Math.max(T,wallT(w));c[w.ext]=(c[w.ext]||0)+wlen(w)}});
   const ext=Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||S.def.ext;return{H:H||S.def.h,T:T||assemblyIn(S.def)/12,ext:ext==='none'?'plaster':ext}}
 const doorMat=()=>new THREE.MeshStandardMaterial({color:S.real?0x5e3f28:0xb39b80,roughness:.6});
-const glassMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xa9d3e8:0x9cc4d6,transparent:true,opacity:S.real?.32:.5,roughness:.05,metalness:S.real?.4:0});
+/* realistic glass: clear when seen straight on, reflecting more of the sky toward grazing angles (opacity follows the
+   reflection, as in three.js transmission); drafting glass stays a flat translucent blue */
+const glassMat=()=>S.real?new THREE.MeshPhysicalMaterial({color:0x1e2b2f,metalness:0,roughness:.02,transmission:.78,transparent:true,reflectivity:.9,envMapIntensity:2.2,side:THREE.DoubleSide,depthWrite:false})
+  :new THREE.MeshStandardMaterial({color:0x9cc4d6,transparent:true,opacity:.5,roughness:.05,metalness:0});
 
 /* ground + grid */
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(800,800),new THREE.MeshStandardMaterial({color:0xe2e8ea,roughness:1}));
@@ -705,7 +718,7 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,color:0xc9a27a},tile
 /* every price in the takeoff, editable in the Edit rates panel */
 const RATES=[
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
- ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','paint','Interior paint','sq ft',.9],
+ ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
  ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],

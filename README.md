@@ -110,8 +110,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [x] Physically based materials with textures, normal maps and roughness maps (maps are derived from the procedural textures, not photographed materials)
 - [x] Environment lighting and reflections: in Realistic mode the sky (and a neutral ground) light and reflect in every physically based material, so glass, steel and quartz pick up the sky
 - [x] Ambient occlusion in the live 3D view (Realistic mode): screen-space occlusion shades corners, contact lines and the undersides of eaves, and is included in saved images. On by default with a mouse or trackpad, off by default on touch devices (iPad) for speed; switch it with the Ambient occlusion box
-- [ ] Realistic transparent glass
-- [ ] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall
+- [x] Realistic transparent glass: in Realistic mode glass is a physically based transmissive material whose opacity follows its reflection, so it is clear seen straight on and reflects more sky toward grazing angles, with a slight tint. It does not refract or blur what is behind it
+- [x] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall: red cedar roof shakes, natural cedar sidewall shingles (5 in exposure), red cedar fascia and rake boards, lap siding (clapboard), architectural asphalt shingles, adhered stone veneer, brick, stucco, hardwood, ceramic tile, quartz countertops and painted drywall. Textures are drawn by the app, not photographs of real products
 - [x] Interior lighting and eye-level walkthrough cameras: warm ceiling lights per room (up to 16), and a 5 ft 4 in eye-level walkthrough with drag to look, W A S D / arrow keys or on-screen buttons, and double-click to walk to a spot; ceilings appear while walking
 - [ ] Separate drafting, interactive 3D and presentation rendering modes
 - [x] Browser-based path tracing for still images (first version)
