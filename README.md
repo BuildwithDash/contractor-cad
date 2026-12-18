@@ -149,7 +149,7 @@ The app ships no product data: the manufacturer lines below need product entries
 - [ ] Product and manufacturer recognition
 - [ ] Automatic placement of recognized products
 - [x] Before-and-after renovation presentations: before and after views from the scope of each item, switched with one click in Present. Compare renders both from the same camera as stills with a divider to drag (or a slider), and Save side by side writes one PNG with Before and After tags at the chosen image size. The stills do not move with the camera: close Compare, orbit, and open it again
-- [~] Automatic construction material lists: the takeoff is calculated from the model as you draw, and Export takeoff (CSV) saves it as a spreadsheet. Prices are your rates, not supplier quotes; there is no cut list or order list by supplier SKU yet
+- [~] Automatic construction material lists: the takeoff is calculated from the model as you draw, and Export takeoff (CSV) saves it as a spreadsheet. Framing has an order list: studs by the stock length each wall height needs (precut 92 5/8, 104 5/8 or 116 5/8 in, or whole feet) and plates in 16 ft pieces, wall by wall. Prices are your rates, not supplier quotes; there is no cut list or order list by supplier SKU yet, and rafters, headers and blocking are not in the order list
 
 Estimated dimensions will always be marked as estimates, separate from verified measurements. Reconstruction from photos or video will not be called accurate without a scale reference and validation.
 

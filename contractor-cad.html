@@ -1007,6 +1007,10 @@ function parseLen(str,unit){let s=String(str).toLowerCase().replace(/[\u2032\u20
 const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
 const ins=ft=>{const t=Math.round(ft*PER_FT),i=Math.floor(t/16),fr=frac16(t%16);return i+(fr?' '+fr:'')+'"'};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+/* a stud runs the wall height less a bottom plate and a double top plate (3 × 1 1/2 in). Order the shortest stock that covers it:
+   precut studs (92 5/8, 104 5/8 and 116 5/8 in, sold for 8, 9 and 10 ft walls) or whole even feet up to 20 ft */
+const STUD_PRECUT=[92.625,104.625,116.625],STUD_STOCK=[...STUD_PRECUT,96,120,144,168,192,216,240].sort((a,b)=>a-b);
+const studStock=h=>{const need=h*12-4.5;return STUD_STOCK.find(L=>L>=need-1e-6)||241};
 function takeoff(){
   /* walls, per new wall: studs at 16 in on center plus a king and jack stud each side of an opening, studs as long as the wall is tall,
      bottom plate and double top plate; drywall on the interior face (both faces of an interior wall); sheathing, insulation and finish
@@ -1023,13 +1027,15 @@ function takeoff(){
       const per=o.type==='door'?2*o.uh+o.uw:2*(o.uh+o.uw);if(ext){cExt+=per;cInt+=per}else cInt+=2*per});
     if(ws!=='new')return;
     const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=l*w.h-ops.reduce((a,o)=>a+o.w*o.h,0),n=Math.ceil(l*.75)+1+4*ops.length;L+=l;
-    const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0});F.studs+=n;F.lf+=n*w.h;F.plates+=3*l;
+    const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0,byL:{},pc:0});F.studs+=n;F.lf+=n*w.h;F.plates+=3*l;const sl=studStock(w.h);F.byL[sl]=(F.byL[sl]||0)+n;F.pc+=3*Math.ceil(l/16-1e-9);
     if(w.int!=='none')dry[w.int]=(dry[w.int]||0)+net*(ext?1:2);
     if(ext){fin[w.ext]=(fin[w.ext]||0)+net;extA+=net;insu[w.frame]=(insu[w.frame]||0)+net}}));
   const RC=roofCalc(RS),rs=S.roof?scopeOf(S.roof):null;if(RC&&rs==='new')Object.keys(RC.gab).forEach(k=>{fin[k]=(fin[k]||0)+RC.gab[k];extA+=RC.gab[k]});
   const c={dr:(dr-pn.door)*R('door')+pp.door,wn:(wn-pn.window)*R('window')+pp.window};
   Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;c['st'+k]=(F.lf+F.plates)*R('lf'+k);
     G.frame.push([FRAMING[k].name+' studs ('+F.studs+') and plates ('+Math.round(F.plates)+' ft)',usd(c['st'+k])])});
+  Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;Object.keys(F.byL).map(Number).sort((a,b)=>a-b).forEach(L=>G.frame.push(['Order: '+FRAMING[k].name+' studs, '+(L>240?'over 20 ft (special order)':STUD_PRECUT.includes(L)?inn(L)+' precut':L/12+' ft'),F.byL[L]+' pcs']));
+    G.frame.push(['Order: '+FRAMING[k].name+' plates, 16 ft',F.pc+' pcs'])});
   Object.keys(dry).forEach(k=>{const n=Math.ceil(dry[k]/32*W('wSheet'));c['dry'+k]=n*R(INTERIOR[k].rate);G.int.push([INTERIOR[k].name.replace(', painted','')+' ('+n+' sheets)',usd(c['dry'+k])])});
   Object.keys(insu).forEach(k=>{c['ins'+k]=insu[k]*R('insul'+k);G.int.push(['Batt insulation in '+FRAMING[k].name+' exterior walls ('+Math.round(insu[k])+' sq ft)',usd(c['ins'+k])])});
   const wsh=Math.ceil(extA/32*W('wSheet'));if(wsh){c.wsheath=wsh*R('osb');G.ext.push(['Wall sheathing ('+wsh+' sheets)',usd(c.wsheath)])}
