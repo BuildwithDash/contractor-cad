@@ -78,7 +78,13 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Takeoff deducts skylight and chimney openings from the roof area and lists skylights, flashing kits, chimney height, flashing and crickets; saved in the project
    - [ ] Cut the roof open under skylights in the model, and model crickets
 5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
-6. Takeoffs that separate existing, demolition, new construction and out-of-scope items, with insulation, siding and trim
+6. Scope of work and takeoffs
+   - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract
+   - [x] Only new work is priced; existing and not-in-contract items are listed but not priced; demolition is its own section (walls, doors and windows with infill, flooring, roofing)
+   - [x] New openings cut into existing walls carry a header-and-patch allowance; skylights and chimneys can be added to an existing roof
+   - [x] Takeoff grouped into doors and windows, framing, exterior, roof, interior and demolition, with batt insulation in new exterior walls and door and window casing
+   - [x] Show everything (demolition in red), before (existing conditions) or after (finished project)
+   - [ ] Scope for stairs, floor framing and roof sections one by one
 
 ### 1. Construction accuracy and modeling
 
@@ -112,7 +118,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [ ] Select, move, rotate, duplicate and delete objects
 - [ ] Persistent dimension labels you place yourself
 - [ ] Editable material prices, waste factors and labor rates
-- [ ] Separate interior and exterior material takeoffs
+- [x] Separate interior and exterior material takeoffs (with framing, roof, openings and demolition)
 
 ### 4. Manufacturer product libraries
 
@@ -135,7 +141,7 @@ Only verified products with a source reference go in the library. Generic items 
 - [ ] Assisted room reconstruction from video
 - [ ] Product and manufacturer recognition
 - [ ] Automatic placement of recognized products
-- [ ] Before-and-after renovation presentations
+- [~] Before-and-after renovation presentations: before and after views from the scope of each item; no side-by-side or slider yet
 - [ ] Automatic construction material lists
 
 Estimated dimensions will always be marked as estimates, separate from verified measurements. Reconstruction from photos or video will not be called accurate without a scale reference and validation.
@@ -164,7 +170,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Wall corners are butted, not mitered or framed as real corners.
 - The exterior face of each wall is the side outside the building outline. Walls that are not part of a closed outline fall back to facing away from the middle of the building; use Flip exterior side when that is wrong.
 - On a gable section each side sits on the tallest wall along its own eave, and the section uses the thickest exterior wall there; hip sections sit on the tallest wall along all their edges. Walls of mixed heights along one eave leave gaps under the roof. A ridge offset or second pitch that cannot meet the other side (for example a ridge past the wall) is ignored with a note in the section panel.
-- The material takeoff is a rough estimate. Rates are placeholder averages.
+- The material takeoff is a rough estimate. Rates are placeholder averages. Insulation is counted by area only (no R-value is claimed). Scope applies to walls, openings, rooms and the whole roof; stairs and upper floor framing are always counted as new. A wall marked existing still shapes the roof and floors as before. Demolished walls are priced by their face area, with no separate allowance for what they carried.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
 - Imported glTF models are for reference only and are not saved in the project.
