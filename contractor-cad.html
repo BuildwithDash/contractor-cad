@@ -47,6 +47,8 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rates .rt input.chg{border-color:var(--accent)}
 .chk{display:flex;align-items:center;gap:6px;margin-top:10px;color:var(--ink)}
 #pt{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block}
+#walkbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px;max-width:calc(100% - 20px);flex-wrap:wrap}
+#walkbar button{padding:4px 10px;touch-action:none}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -208,7 +210,9 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
-  <div class="row"><button id="ptgo">Path-traced render</button></div>
+  <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
+  <div class="row"><button id="walk">Walk through</button><button id="ptgo">Path-traced render</button></div>
+  <label for="pngk">Saved image size</label><select id="pngk"><option value="1">Screen size</option><option value="2">2 × screen</option><option value="4">4 × screen</option></select>
   <h2>Project</h2>
   <div class="row"><button id="save">Save project</button><button id="open">Open project</button><input id="file" type="file" accept=".json,application/json" hidden></div>
   <div class="row"><button id="undo" title="Ctrl+Z or ⌘Z">Undo</button><button id="redo" title="Ctrl+Shift+Z or ⌘⇧Z">Redo</button><button id="sample">Sample house</button><button id="clear">Clear</button><button id="png">Save image</button></div>
@@ -222,7 +226,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
-  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="status"></div></div>
+  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -735,6 +739,7 @@ function rebuild(){lvElevs();
     const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
+    const il=buildInterior(i);il&&g.add(il);
     L.stairs.forEach((s,j)=>{const o=buildStair(i,s);o.traverse(q=>{if(q.isMesh)q.userData.si=j});g.add(o)});
     if(i===rl){const rf=buildRoof();rf&&(shown(S.roof)?g.add(rf):disposeTree(rf));const pg=buildPens(L.elev);pg&&(S.phase!=='before'&&shown(S.roof)?g.add(pg):disposeTree(pg))}
     // only the level being edited answers clicks
@@ -745,6 +750,17 @@ function rebuild(){lvElevs();
 }
 /* upper floors: framing under the walls' outside faces and under rooms drawn outside them (a loft), less stairwells and open-to-below */
 function deckHoles(i){const H=S.levels[i].holes.map(h=>h.pts),B=S.levels[i-1];if(B)B.stairs.forEach(s=>{const G=stairGeo(i-1,s);if(G.n)H.push(G.foot)});return H}
+/* ceilings (while walking through) and ceiling lights (Interior lights, in Realistic mode) for each room shown on level i: a
+   warm light under the ceiling at the room's middle, at the height of the lowest wall on the level. At most 16 lights in all */
+let NLIGHT=0;
+function buildInterior(i){if(i===0)NLIGHT=0;const wantL=S.lights&&S.real,rooms=S.rooms.filter(m=>shown(m));if(!rooms.length||!(wantL||S.walk))return null;
+  const g=new THREE.Group(),hs=S.walls.filter(w=>shown(w)).map(w=>w.h),ch=hs.length?Math.min(...hs):S.def.h;
+  rooms.forEach(m=>{const P=rnet(m);if(Math.abs(parea(P))<1)return;
+    if(S.walk){const c=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.01,ch),new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.95,side:THREE.DoubleSide,envMapIntensity:.4,emissive:0xf3f1ec,emissiveIntensity:.32}));c.raycast=()=>{};g.add(c)}
+    if(!wantL||NLIGHT>=16)return;NLIGHT++;const c=labelPt(P),x=P.map(p=>p[0]),z=P.map(p=>p[1]),span=Math.max(Math.max(...x)-Math.min(...x),Math.max(...z)-Math.min(...z));
+    const l=new THREE.PointLight(0xffd2a1,1.1,span*1.6+6,2);l.position.set(c[0],ch-.35,c[1]);g.add(l);
+    if(S.walk){const d=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.08,24),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffe7c4,emissiveIntensity:1}));d.position.set(c[0],ch-.04,c[1]);d.raycast=()=>{};g.add(d)}});
+  return g}
 function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.map(slabPoly).filter(Q=>Math.abs(parea(Q))>=1);
   S.rooms.forEach(m=>{const c=labelPt(m.pts);if(!polys.some(Q=>inPoly(c[0],c[1],Q)))polys.push(m.pts)});
   if(!polys.length||L.fd<=0)return null;const g=new THREE.Group(),H=deckHoles(i);
@@ -791,18 +807,24 @@ const prevG=new THREE.Group();scene.add(prevG);[ring,rect,line,calLine,propObj,d
 function skyColors(){const el=Math.sin(Math.PI*(S.hour-6)/12),k=Math.pow(Math.max(el,0),.5);
   return[new THREE.Color(0xe8955a).lerp(new THREE.Color(0x4f8fcb),k),new THREE.Color(0xf6c08a).lerp(new THREE.Color(0xcfe3f2),k)]}
 function dropBackground(){if(scene.background&&scene.background.isTexture)scene.background.dispose()}
+let PMREM=null,envRT=null;function dropEnv(){if(envRT){envRT.dispose();envRT=null}scene.environment=null}
 function sky(){
   const [top,hor]=skyColors();
-  if(!S.real){dropBackground();scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
+  if(!S.real){dropBackground();dropEnv();scene.background=new THREE.Color(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()||'#e4e9ec');scene.fog=null;return}
   const c=document.createElement('canvas');c.width=2;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);
   gr.addColorStop(0,'#'+top.getHexString());gr.addColorStop(.62,'#'+hor.getHexString());gr.addColorStop(1,'#'+hor.getHexString());g.fillStyle=gr;g.fillRect(0,0,2,256);
   const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;dropBackground();scene.background=t;scene.fog=new THREE.Fog(hor,150,700);
+  // the sky, with the ground's green below the horizon, lights and reflects in physically based materials
+  const e=document.createElement('canvas');e.width=4;e.height=256;const eg=e.getContext('2d'),er=eg.createLinearGradient(0,0,0,256);
+  er.addColorStop(0,'#'+top.getHexString());er.addColorStop(.49,'#'+hor.getHexString());er.addColorStop(.51,'#8e8a7e');er.addColorStop(1,'#6f6b62');eg.fillStyle=er;eg.fillRect(0,0,4,256);
+  const et=new THREE.CanvasTexture(e);et.mapping=THREE.EquirectangularReflectionMapping;et.encoding=THREE.sRGBEncoding;
+  PMREM=PMREM||new THREE.PMREMGenerator(renderer);const rt=PMREM.fromEquirectangular(et);et.dispose();dropEnv();envRT=rt;scene.environment=rt.texture;
 }
 function applyLight(){
   const a=Math.PI*(S.hour-6)/12,e=THREE.MathUtils.degToRad(6+62*Math.sin(a)),d=120;
   sun.position.set(Math.cos(a)*Math.cos(e)*d,Math.sin(e)*d,.6*Math.sin(a)*Math.cos(e)*d).add(sun.target.position);
   const warm=new THREE.Color(0xffb27a).lerp(new THREE.Color(0xfff2dc),Math.pow(Math.sin(e),.5));
-  if(S.real){sun.color.copy(warm);sun.intensity=2.4*Math.max(.15,Math.sin(e)+.25);hemi.intensity=.55;hemi.color.set(0xbcd6ee);}
+  if(S.real){sun.color.copy(warm);sun.intensity=2.4*Math.max(.15,Math.sin(e)+.25);hemi.intensity=.2;hemi.color.set(0xbcd6ee);}
   else{sun.color.set(0xffffff);sun.intensity=.7;hemi.intensity=1;hemi.color.set(0xffffff)}
   renderer.toneMapping=S.real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1.05;
   $('hrv').textContent=(S.hour%12||12)+(S.hour%1?':30':'')+(S.hour>=12?' pm':' am');sky();
@@ -1139,6 +1161,7 @@ document.querySelectorAll('select.scope').forEach(el=>el.innerHTML=Object.keys(S
 const setScope=(x,v)=>{if(!x)return;if(v==='new')delete x.scope;else x.scope=v;rebuild()};
 $('swsc').onchange=e=>{setScope(S.wsel,e.target.value);showWall()};$('osc').onchange=e=>{setScope(S.sel,e.target.value);showSel()};
 $('rmsc').onchange=e=>setScope(S.rsel,e.target.value);$('rfsc').onchange=e=>setScope(S.roof,e.target.value);
+S.lights=false;$('ilights').onchange=e=>{S.lights=e.target.checked;if(S.lights&&!S.real)setMode(true);else rebuild()};
 S.phase='all';$('phase').onchange=e=>{S.phase=e.target.value;rebuild();msg(S.phase==='before'?'Showing existing conditions: new work is hidden.':S.phase==='after'?'Showing the finished project: demolition is hidden.':'Showing everything; demolition is drawn in red.')};
 $('rmdel').onclick=()=>{if(S.rsel){S.rooms.splice(S.rooms.indexOf(S.rsel),1);msg(S.rsel.name+' deleted.')}setRoom(null)};
 $('rmdone').onclick=()=>{setRoom(null);msg(hints.room)};
@@ -1160,7 +1183,31 @@ function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else 
 function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize()}
 function setButtons(){const B=THREE.MOUSE,t=S.tool,o=cam===ocam;ctl.mouseButtons=t==='orbit'?{LEFT:o?B.PAN:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:o?B.PAN:B.ROTATE};
   ctl.touches.ONE=o?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE}
-$('top').onclick=()=>frame(true);$('p3d').onclick=()=>frame(false);
+$('top').onclick=()=>{walkEnd();frame(true)};$('p3d').onclick=()=>{walkEnd();frame(false)};
+/* walkthrough: an eye-level camera 5 ft 4 in above the floor of the level being edited. Drag to look around (the orbit target sits
+   just ahead of the eye), keys or the on-screen buttons to walk and turn, double-click the floor to go there */
+const EYE=5+4/12,WK=new Set();let walkTool=null;
+function walkStart(){if(!S.walls.length){msg('Draw some walls first.');return}walkTool=S.tool;S.walk=true;setTool('orbit');setCam(false);
+  const L=LV(),m=S.rooms.find(q=>shown(q)),c=m?labelPt(rnet(m)):(()=>{const[x0,x1,z0,z1]=bbox();return[(x0+x1)/2,(z0+z1)/2]})();
+  pcam.fov=60;pcam.near=.1;pcam.updateProjectionMatrix();cam.position.set(c[0],L.elev+EYE,c[1]);ctl.target.set(c[0],L.elev+EYE,c[1]-.1);
+  ctl.enableZoom=false;ctl.enablePan=false;ctl.rotateSpeed=-.35;ctl.maxPolarAngle=Math.PI*.9;ctl.minPolarAngle=Math.PI*.1;ctl.enableDamping=false;ctl.update();
+  $('walkbar').hidden=false;$('labels').hidden=true;$('walk').setAttribute('aria-pressed','true');rebuild();msg('Walking through '+L.name+(m?', starting in '+m.name:'')+'. Exit to go back.')}
+function walkEnd(){if(!S.walk)return;S.walk=false;WK.clear();pcam.fov=45;pcam.near=.5;pcam.updateProjectionMatrix();ctl.enableZoom=true;ctl.enablePan=true;ctl.rotateSpeed=1;
+  ctl.maxPolarAngle=Math.PI/2.02;ctl.minPolarAngle=0;ctl.enableDamping=true;$('walkbar').hidden=true;$('labels').hidden=false;$('walk').setAttribute('aria-pressed','false');if(walkTool)setTool(walkTool);rebuild()}
+// move the eye and its target together: forward/back along the view, turning about the eye
+function walkStep(dt){if(!S.walk||!WK.size)return;const d=new THREE.Vector3().subVectors(ctl.target,cam.position);d.y=0;if(d.lengthSq()<1e-9)return;d.normalize();
+  const v=4.5*dt,turn=1.6*dt;let f=0,t=0;if(WK.has('f'))f+=v;if(WK.has('b'))f-=v;if(WK.has('l'))t+=turn;if(WK.has('r'))t-=turn;
+  if(WK.has('sl')||WK.has('sr')){const sd=new THREE.Vector3(d.z,0,-d.x).multiplyScalar(WK.has('sl')?v:-v);cam.position.add(sd);ctl.target.add(sd)}
+  if(t){const o=new THREE.Vector3().subVectors(ctl.target,cam.position).applyAxisAngle(new THREE.Vector3(0,1,0),t);ctl.target.copy(cam.position).add(o)}
+  if(f){d.multiplyScalar(f);cam.position.add(d);ctl.target.add(d)}}
+$('walk').onclick=()=>S.walk?walkEnd():walkStart();$('walkx').onclick=walkEnd;
+document.querySelectorAll('#walkbar [data-wk]').forEach(b=>{const k=b.dataset.wk;b.onpointerdown=e=>{e.preventDefault();WK.add(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>WK.delete(k)});
+const WKEYS={w:'f',arrowup:'f',s:'b',arrowdown:'b',arrowleft:'l',arrowright:'r',a:'sl',d:'sr'};
+addEventListener('keydown',e=>{if(!S.walk)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
+  if(e.key==='Escape'){walkEnd();return}const k=WKEYS[e.key.toLowerCase()];if(k){e.preventDefault();WK.add(k)}});
+addEventListener('keyup',e=>{const k=WKEYS[e.key.toLowerCase()];if(k)WK.delete(k)});addEventListener('blur',()=>WK.clear());
+cv.addEventListener('dblclick',e=>{if(!S.walk)return;const p=groundPt(e);if(!p)return;const d=new THREE.Vector3().subVectors(ctl.target,cam.position),y=LV().elev+EYE;
+  cam.position.set(p[0],y,p[1]);ctl.target.copy(cam.position).add(d);ctl.update()});
 /* dimension labels: HTML tags placed over the view each frame, and drawn into saved images */
 let labels=[];
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
@@ -1179,9 +1226,12 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;buildLabels();autosave()};
-$('png').onclick=()=>{renderer.render(scene,cam);
-  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);drawLabels(g,cv.width/view.getBoundingClientRect().width);
-  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click()})};
+/* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
+$('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
+  const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);
+  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);drawLabels(g,cv.width/r.width);
+  const w=out.width,h=out.height;if(k!==base)resize();
+  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click();msg('Image saved, '+w+' × '+h+' pixels.')})};
 $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):newOp('window',42,48,3)),x});
   const X=(a,b,o)=>({...newWall(a,b),o,h:8,frame:'2x6',int:'drywall',ext:'plaster'});S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();
   S.walls=[X([0,0],[30,0],[O('door',8),O('window',21)]),X([30,0],[30,20],[O('window',10)]),X([30,20],[0,20],[O('window',7),O('window',22)]),
@@ -1190,7 +1240,7 @@ $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):n
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);const as=r.width/Math.max(r.height,1);ocam.left=-PH*as;ocam.right=PH*as;ocam.top=PH;ocam.bottom=-PH;ocam.updateProjectionMatrix();pcam.aspect=as;pcam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
-(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);placeLabels()})();
+let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const now=performance.now();walkStep(Math.min(.1,(now-lastT)/1000));lastT=now;ctl.update();renderer.render(scene,cam);placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
 const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope}))}));
@@ -1878,7 +1928,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
 })();
 </script>

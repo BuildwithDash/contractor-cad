@@ -108,13 +108,13 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 
 - [ ] Upgrade the Three.js rendering pipeline where appropriate
 - [x] Physically based materials with textures, normal maps and roughness maps (maps are derived from the procedural textures, not photographed materials)
-- [ ] Environment lighting, ambient occlusion, reflections and better shadows
+- [~] Environment lighting and reflections: in Realistic mode the sky (and a neutral ground) light and reflect in every physically based material, so glass, steel and quartz pick up the sky. No ambient occlusion in the live view yet (the path tracer has it)
 - [ ] Realistic transparent glass
 - [ ] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall
-- [ ] Interior lighting and eye-level walkthrough cameras
+- [x] Interior lighting and eye-level walkthrough cameras: warm ceiling lights per room (up to 16), and a 5 ft 4 in eye-level walkthrough with drag to look, W A S D / arrow keys or on-screen buttons, and double-click to walk to a spot; ceilings appear while walking
 - [ ] Separate drafting, interactive 3D and presentation rendering modes
 - [x] Browser-based path tracing for still images (first version)
-- [ ] High-resolution render exports
+- [x] High-resolution render exports: Save image at 1, 2 or 4 times the screen's pixels (up to the graphics card's limit, at most 8192 px)
 
 ### 3. Project management
 
@@ -178,6 +178,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - The exterior face of each wall is the side outside the building outline. Walls that are not part of a closed outline fall back to facing away from the middle of the building; use Flip exterior side when that is wrong.
 - On a gable section each side sits on the tallest wall along its own eave, and the section uses the thickest exterior wall there; hip sections sit on the tallest wall along all their edges. Walls of mixed heights along one eave leave gaps under the roof. A ridge offset or second pitch that cannot meet the other side (for example a ridge past the wall) is ignored with a note in the section panel.
 - The material takeoff is a rough estimate. Rates are placeholder averages. Insulation is counted by area only (no R-value is claimed). Scope applies to walls, openings, rooms and the whole roof; stairs and upper floor framing are always counted as new. A wall marked existing still shapes the roof and floors as before. Demolished walls are priced by their face area, with no separate allowance for what they carried.
+- Walkthrough: there is no collision, so you can walk through walls; stairs are not climbed (pick another level to walk it). Ceilings are flat at the lowest wall height and only drawn while walking; indoor light has no real bounce, so ceilings get a small built-in glow instead. Interior lights do not cast shadows.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
 - Imported glTF models are for reference only and are not saved in the project.
