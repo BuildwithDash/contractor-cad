@@ -258,7 +258,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div class="row"><button id="lbadd">Add product</button></div>
     <div class="row"><button id="lbexp">Export library</button><button id="lbimp">Import library</button><input id="lbfile" type="file" accept=".json,application/json" hidden></div>
   </details>
-  <p class="note">Default rates are placeholder averages for quick estimates. Change them under Edit rates; they are saved with the project. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft with 10% waste. Roof rafters are 2×8 at 16 in on center over the sloped area, with 2×10 hip and valley rafters. Sheathing is 4×8 OSB and underlayment is counted by the square, both with 10% waste. Shingles are 3 bundles per square; roofing has 10% waste, or 15% when the roof has hips or valleys. Fascia and rake boards add 5%. Gable ends count toward exterior finish. Room floors include 10% waste. Interior paint covers each room's walls at full height, two coats. Exterior walls get batt insulation over their net area. Casing is counted around both faces of each new door and window, plus 10%. Only new work is priced: walls, openings, rooms and the roof marked Existing to remain or Not in contract are listed but not priced, and demolition is listed on its own. A new opening in an existing wall adds a header-and-patch allowance; a removed opening adds infill.</p>
+  <p class="note">Default rates are placeholder averages for quick estimates. Change them under Edit rates; they are saved with the project. Studs are 2×4 at 16 in on center, drywall on both sides at 4×8 ft. Roof rafters are 2×8 at 16 in on center over the sloped area, with 2×10 hip and valley rafters. Sheathing is 4×8 OSB and underlayment is counted by the square. Shingles are 3 bundles per square; roofing takes more waste when the roof has hips or valleys. Gable ends count toward exterior finish. Interior paint covers each room's walls at full height, two coats. Exterior walls get batt insulation over their net area. Casing is counted around both faces of each new door and window. Waste factors are set under Edit rates (defaults: 10% on sheets, underlayment, casing, flooring and gable roofing, 15% on roofing with hips or valleys, 5% on fascia, rake and drip edge). Labor is off until you enter a percentage of materials for each section under Edit rates; demolition rates already include the work. Only new work is priced: walls, openings, rooms and the roof marked Existing to remain or Not in contract are listed but not priced, and demolition is listed on its own. A new opening in an existing wall adds a header-and-patch allowance; a removed opening adds infill.</p>
 </aside>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -702,10 +702,14 @@ const RATES=[
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
  ['Interiors','cabbase','Base cabinets','ft',300],['Interiors','cabwall','Wall cabinets','ft',220],['Interiors','cabtall','Tall cabinet','each',1100],['Interiors','vanity','Bathroom vanity','each',700],['Interiors','ctquartz','Quartz countertop','sq ft',85],['Interiors','ctlam','Laminate countertop','sq ft',35],['Interiors','ctbutcher','Butcher block countertop','sq ft',60],['Interiors','sink','Sink and faucet','each',450],['Interiors','toilet','Toilet','each',400],['Interiors','tub','Bathtub','each',900],['Interiors','shower','Shower (base, valve, glass)','each',1800],['Interiors','range','Range allowance','each',1400],['Interiors','fridge','Refrigerator allowance','each',2200],['Interiors','dw','Dishwasher allowance','each',800],['Demolition','demofix','Remove a cabinet, fixture or appliance','each',120],
- ['Floors','hardwood','Hardwood','sq ft',8.5],['Floors','tile','Ceramic tile','sq ft',7],['Floors','carpet','Carpet','sq ft',4],['Floors','vinyl','Vinyl plank','sq ft',3.5],['Floors','concrete','Sealed concrete','sq ft',1.5]];
+ ['Floors','hardwood','Hardwood','sq ft',8.5],['Floors','tile','Ceramic tile','sq ft',7],['Floors','carpet','Carpet','sq ft',4],['Floors','vinyl','Vinyl plank','sq ft',3.5],['Floors','concrete','Sealed concrete','sq ft',1.5],
+ ['Waste factors','wSheet','Drywall, sheathing and subfloor sheets','%',10,50],['Waste factors','wUnder','Roof underlayment','%',10,50],['Waste factors','wRoof','Roofing, gable roof','%',10,50],['Waste factors','wRoofCut','Roofing, roof with hips or valleys','%',15,50],
+ ['Waste factors','wTrim','Fascia, rake boards and drip edge','%',5,50],['Waste factors','wCasing','Door and window casing','%',10,50],['Waste factors','wFloor','Flooring','%',10,50],
+ ['Labor, % of materials','lFrame','Framing','%',0,500],['Labor, % of materials','lOpen','Doors and windows','%',0,500],['Labor, % of materials','lExt','Exterior','%',0,500],['Labor, % of materials','lRoof','Roof','%',0,500],['Labor, % of materials','lInt','Interior','%',0,500]];
+const RATE_MAX=Object.fromEntries(RATES.map(q=>[q[1],q[5]??1e6]));
 const DEFAULT_RATES=Object.fromEntries(RATES.map(q=>[q[1],q[4]]));
 S.rates={...DEFAULT_RATES};
-const R=k=>S.rates[k];
+const R=k=>S.rates[k],W=k=>1+S.rates[k]/100;
 /* scope of work for each wall, opening, room and the roof. Only new work is priced; demolition is listed on its own */
 const SCOPES={new:'New work',existing:'Existing to remain',demo:'Demolish',out:'Not in contract'},scopeOf=x=>x&&x.scope||'new';
 // what the Show setting draws: before hides new work, after hides what is demolished
@@ -906,17 +910,17 @@ function takeoff(){
   const c={dr:(dr-pn.door)*R('door')+pp.door,wn:(wn-pn.window)*R('window')+pp.window};
   Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;c['st'+k]=(F.lf+F.plates)*R('lf'+k);
     G.frame.push([FRAMING[k].name+' studs ('+F.studs+') and plates ('+Math.round(F.plates)+' ft)',usd(c['st'+k])])});
-  Object.keys(dry).forEach(k=>{const n=Math.ceil(dry[k]/32*1.1);c['dry'+k]=n*R(INTERIOR[k].rate);G.int.push([INTERIOR[k].name.replace(', painted','')+' ('+n+' sheets)',usd(c['dry'+k])])});
+  Object.keys(dry).forEach(k=>{const n=Math.ceil(dry[k]/32*W('wSheet'));c['dry'+k]=n*R(INTERIOR[k].rate);G.int.push([INTERIOR[k].name.replace(', painted','')+' ('+n+' sheets)',usd(c['dry'+k])])});
   Object.keys(insu).forEach(k=>{c['ins'+k]=insu[k]*R('insul'+k);G.int.push(['Batt insulation in '+FRAMING[k].name+' exterior walls ('+Math.round(insu[k])+' sq ft)',usd(c['ins'+k])])});
-  const wsh=Math.ceil(extA/32*1.1);if(wsh){c.wsheath=wsh*R('osb');G.ext.push(['Wall sheathing ('+wsh+' sheets)',usd(c.wsheath)])}
+  const wsh=Math.ceil(extA/32*W('wSheet'));if(wsh){c.wsheath=wsh*R('osb');G.ext.push(['Wall sheathing ('+wsh+' sheets)',usd(c.wsheath)])}
   Object.keys(fin).forEach(k=>{c['fin'+k]=fin[k]*R(k);G.ext.push([EXTERIOR[k].name+' ('+Math.round(fin[k])+' sq ft)',usd(c['fin'+k])])});
-  if(cExt){c.cext=cExt*1.1*R('casing');G.ext.push(['Exterior door and window casing ('+Math.round(cExt*1.1)+' ft)',usd(c.cext)])}
-  if(cInt){c.cint=cInt*1.1*R('casing');G.int.push(['Interior door and window casing ('+Math.round(cInt*1.1)+' ft)',usd(c.cint)])}
+  if(cExt){c.cext=cExt*W('wCasing')*R('casing');G.ext.push(['Exterior door and window casing ('+Math.round(cExt*W('wCasing'))+' ft)',usd(c.cext)])}
+  if(cInt){c.cint=cInt*W('wCasing')*R('casing');G.int.push(['Interior door and window casing ('+Math.round(cInt*W('wCasing'))+' ft)',usd(c.cint)])}
   // skylights and chimneys are new work on a new or existing roof
   const PI=rs==='new'||rs==='existing'?roofItems().map((it,i)=>[it,PEN[i]||{err:1}]).filter(q=>!q[1].err):[],sky=PI.filter(q=>q[0].kind==='sky'),chim=PI.filter(q=>q[0].kind==='chim');
   const cut=rs==='new'?sky.reduce((a,q)=>a+q[0].w*q[0].l,0)+chim.reduce((a,q)=>a+q[1].sq,0):0;
-  if(RC&&rs==='new'){const A=Math.max(0,RC.area-cut),sq=A/100,waste=RC.hips||RC.valley?.15:.1,M=S.roof.mat,ft=v=>Math.round(v)+' ft',hv=RC.hip+RC.valley;let mrow;
-    const osb=Math.ceil(A/32*1.1),und=Math.ceil(sq*1.1),drip=Math.ceil((RC.eave+RC.rake)*1.05/10),cap=RC.ridge+RC.hip,trim=(RC.eave+RC.rake)*1.05;
+  if(RC&&rs==='new'){const A=Math.max(0,RC.area-cut),sq=A/100,waste=W(RC.hips||RC.valley?'wRoofCut':'wRoof')-1,M=S.roof.mat,ft=v=>Math.round(v)+' ft',hv=RC.hip+RC.valley;let mrow;
+    const osb=Math.ceil(A/32*W('wSheet')),und=Math.ceil(sq*W('wUnder')),drip=Math.ceil((RC.eave+RC.rake)*W('wTrim')/10),cap=RC.ridge+RC.hip,trim=(RC.eave+RC.rake)*W('wTrim');
     c.rafters=A*.75*R('rafter')+hv*R('hip');c.osb=osb*R('osb');c.underlay=und*R('underlay');
     if(M==='shakes'){const n=Math.ceil(sq*(1+waste)*4)/4;c.roofing=n*R('shakes');mrow=n+' squares'}
     else if(M==='metal'){const n=Math.ceil(A*(1+waste));c.roofing=n*R('metal');mrow=n+' sq ft'}
@@ -938,9 +942,9 @@ function takeoff(){
   let paint=0,nr=0;const multi=S.levels.length>1;
   eachLevel((Lv,li)=>{const wl=S.walls.reduce((a,w)=>a+wlen(w),0),avgH=wl?S.walls.reduce((a,w)=>a+w.h*wlen(w),0)/wl:S.def.h;
     S.rooms.forEach(m=>{const ms=scopeOf(m);if(ms==='demo'){dF+=rarea(m);return}if(ms!=='new'){kept[ms][2]++;return}
-      const k='room'+nr++;c[k]=rarea(m)*R(m.floor)*1.1;paint+=perim(rnet(m))*avgH;
+      const k='room'+nr++;c[k]=rarea(m)*R(m.floor)*W('wFloor');paint+=perim(rnet(m))*avgH;
       G.int.push([(multi?esc(Lv.name)+', ':'')+esc(m.name)+': '+Math.round(rarea(m))+' sq ft net '+FLOORS[m.floor].name.toLowerCase(),usd(c[k])])});
-    if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*1.1);c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
+    if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*W('wSheet'));c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
       G.frame.push([esc(Lv.name)+' floor framing, '+fmt(Lv.fd)+' deep ('+Math.round(A)+' sq ft)',usd(c['deck'+li])],['¾ in subfloor ('+n+' sheets)',usd(c['sub'+li])])}
     Lv.stairs.forEach((s,k)=>{const Gs=stairGeo(li,s);if(!Gs.n)return;c['stair'+li+'_'+k]=R('stair');
       G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+(Gs.n-1)+' treads at '+ins(Gs.t)+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
@@ -971,7 +975,10 @@ function takeoff(){
   const H={open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
   const rows=G.sum.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`);
   Object.keys(H).forEach(k=>{if(!G[k].length)return;rows.push(`<tr class="h"><td colspan="2">${H[k]}</td></tr>`,...G[k].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))});
-  $('to').innerHTML=rows.join('')+`<tr class="t"><td>Rough materials</td><td>${usd(Object.values(c).reduce((a,b)=>a+b,0))}</td></tr>`;
+  const mat=Object.values(c).reduce((a,b)=>a+b,0),lab=laborOf(c);
+  rows.push(`<tr class="t"><td>Rough materials</td><td>${usd(mat)}</td></tr>`);
+  if(lab.total){rows.push(`<tr class="h"><td colspan="2">Labor</td></tr>`,...lab.rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`),`<tr class="t"><td>Materials and labor</td><td>${usd(mat+lab.total)}</td></tr>`)}
+  $('to').innerHTML=rows.join('');
 }
 
 /* interaction */
@@ -1178,9 +1185,14 @@ $('secdone').onclick=()=>{if(S.roof){S.roof.cur=null;rebuild()}showSec()};
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
 /* rates panel */
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
+/* labor is a percentage of each section's material cost; demolition rates already include the work */
+const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$)/],
+  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx)/]];
+function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
+  if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
 function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]!==q[0]?'<h3>'+q[0]+'</h3>':'')+
-  `<div class="rt"><label for="rate-${q[1]}">${q[2]} <span style="color:var(--mute)">(${q[3]==='each'?'$ each':'$/'+q[3]})</span></label><input id="rate-${q[1]}" data-k="${q[1]}" type="number" min="0" step="0.05" value="${money(R(q[1]))}" class="${R(q[1])!==q[4]?'chg':''}"></div>`).join('');
-  $('rates').querySelectorAll('input').forEach(el=>el.oninput=()=>{const v=+el.value;if(el.value===''||!isFinite(v)||v<0)return;S.rates[el.dataset.k]=v;el.classList.toggle('chg',v!==DEFAULT_RATES[el.dataset.k]);takeoff();autosave()})}
+  `<div class="rt"><label for="rate-${q[1]}">${q[2]} <span style="color:var(--mute)">(${q[3]==='each'?'$ each':q[3]==='%'?'%':'$/'+q[3]})</span></label><input id="rate-${q[1]}" data-k="${q[1]}" type="number" min="0" max="${RATE_MAX[q[1]]}" step="${q[3]==='%'?1:.05}" value="${money(R(q[1]))}" class="${R(q[1])!==q[4]?'chg':''}"></div>`).join('');
+  $('rates').querySelectorAll('input').forEach(el=>el.oninput=()=>{const v=+el.value;if(el.value===''||!isFinite(v)||v<0||v>RATE_MAX[el.dataset.k])return;S.rates[el.dataset.k]=v;el.classList.toggle('chg',v!==DEFAULT_RATES[el.dataset.k]);takeoff();autosave()})}
 $('rreset').onclick=()=>{S.rates={...DEFAULT_RATES};showRates();takeoff();autosave();msg('Rates reset to the defaults.')};
 showRates();
 $('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
@@ -1376,7 +1388,7 @@ function fromJSON(d){
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)}}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
-  const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,1e6)});
+  const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}

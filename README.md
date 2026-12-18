@@ -123,7 +123,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [x] Full undo and redo for all editing operations: up to 200 steps of whole-project snapshots; rapid changes such as typing a name are one step; view settings and the camera are not undone. History is not kept after reloading the page
 - [ ] Select, move, rotate, duplicate and delete objects
 - [ ] Persistent dimension labels you place yourself
-- [ ] Editable material prices, waste factors and labor rates
+- [x] Editable material prices, waste factors and labor rates: every price, seven waste factors (sheets, underlayment, roofing with and without hips or valleys, fascia and drip edge, casing, flooring) and labor as a percentage of materials for framing, doors and windows, exterior, roof and interior are under Edit rates and saved with the project. Labor is off (0%) until you set it; demolition rates already include the work
 - [x] Separate interior and exterior material takeoffs (with framing, roof, openings and demolition)
 
 ### 4. Manufacturer product libraries
@@ -170,6 +170,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.
 - Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
 - Roof surface area, eaves, rakes and ridges are measured from the roof as modeled; eave and rake lengths are sampled every 1/2 in.
+- Labor is a percentage of each section's material cost, not hours by task or crew rates. It has no default values: enter your own.
 - Product library: doors and windows only. A product is applied from the Move / resize panel after the door or window is placed; the Add door and Add window tools still place generic units. The sizes are whatever you typed: the app cannot check them against the manufacturer. Products are drawn with the generic door and window model. The library lives in this browser's storage, so export it to move it to another device.
 - Cabinets and fixtures: each cabinet gets its own countertop piece, so a run shows joints and is counted piece by piece. Items do not cut or avoid each other, and only the toilet's clearances are checked (against walls, not other fixtures or door swings). Sizes are typical generic sizes: enter the sizes of the products you will install. Wall cabinets are drawn at 54 in above the floor by default.
 - Skylights and chimneys: the roof is not cut open under them in the 3D model (the takeoff deducts the openings), crickets are counted but not drawn, and a chimney always starts at the first floor. Skylight sizes are generic rough openings, not manufacturer units. Chimney flues, clearances to combustibles and appliance requirements are not checked. The 10 ft check measures roof surfaces only, not other parts of the building such as walls above the roof.
