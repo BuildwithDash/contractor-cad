@@ -84,6 +84,13 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
     <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="stair">Stair</button><button data-t="dim">Dimension</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
   </div>
+  <details id="cmdbox"><summary>Type a command</summary>
+    <div class="row"><input id="cmd" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="12'6&quot; x 14' kitchen" aria-label="Command" style="flex:1;min-width:0"><button id="cmdgo">Do it</button></div>
+    <p class="note">A fixed set of phrases, read in your browser: no AI service and nothing sent anywhere. It never guesses a size you did not give. Try:<br>
+    <code>12'6" x 14' kitchen</code> (inside sizes; add <code>centerline</code>, <code>at 20', 0</code>, <code>no walls</code> or a floor like <code>tile</code>)<br>
+    <code>door 36 x 80</code> or <code>window 36 x 48 sill 30 at 6'</code> on the wall picked with Edit wall (bare numbers are inches, rough opening; say <code>unit</code> for unit size)<br>
+    <code>gable roof 8/12</code>, <code>hip roof</code>, <code>remove roof</code>, <code>wall height 9'</code>, <code>2x6 framing</code>, <code>plan view</code>, <code>3d view</code>, <code>undo</code>, <code>redo</code></p>
+  </details>
   <details id="rmmeas"><summary>Room from measurements</summary>
     <label for="rqn">Name</label><input id="rqn" type="text" maxlength="40" value="Room" style="width:100%">
     <div class="pair"><div><label for="rqw">Width (left to right)</label><input id="rqw" type="text" autocomplete="off" spellcheck="false" placeholder="12'-6&quot;"></div><div><label for="rqd">Depth (top to bottom)</label><input id="rqd" type="text" autocomplete="off" spellcheck="false" placeholder="14'-0&quot;"></div></div>
@@ -1217,15 +1224,62 @@ $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wal
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
 $('rqf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
 // the new room goes 4 ft to the right of what is drawn, unless you say where
-$('rmmeas').ontoggle=()=>{if(!$('rmmeas').open)return;const xs=S.walls.flatMap(w=>[w.a[0],w.b[0]]),zs=S.walls.flatMap(w=>[w.a[1],w.b[1]]);
-  $('rqx').value=xs.length?fmt(q16(Math.max(...xs)+4)):fmt(0);$('rqz').value=zs.length?(Math.min(...zs)<0?'-':'')+fmt(Math.abs(q16(Math.min(...zs)))):fmt(0)};
-$('rqgo').onclick=()=>{const W=parseLen($('rqw').value),D=parseLen($('rqd').value),x=sLen($('rqx').value),z=sLen($('rqz').value),walls=$('rqwall').checked,inside=$('rqm').value==='in';
+const roomSpot=()=>{const xs=S.walls.flatMap(w=>[w.a[0],w.b[0]]),zs=S.walls.flatMap(w=>[w.a[1],w.b[1]]);return[xs.length?q16(Math.max(...xs)+4):0,zs.length?q16(Math.min(...zs)):0]};
+$('rmmeas').ontoggle=()=>{if(!$('rmmeas').open)return;const[x,z]=roomSpot();$('rqx').value=fmt(x);$('rqz').value=(z<0?'-':'')+fmt(Math.abs(z))};
+$('rqgo').onclick=()=>roomMake($('rqn').value,parseLen($('rqw').value),parseLen($('rqd').value),sLen($('rqx').value),sLen($('rqz').value),$('rqwall').checked,$('rqm').value==='in',$('rqf').value);
+function roomMake(nm,W,D,x,z,walls,inside,floor){
   if(W===null||D===null||!(W>=2&&W<=200&&D>=2&&D<=200)){msg('Enter a width and depth from 2 to 200 ft, like 12\'-6" or 150".');return}
   if(x===null||z===null||Math.abs(x)>5000||Math.abs(z)>5000){msg('Enter where the room goes, like 0 or 34\'-0". A minus sign goes left or up.');return}
   const T=walls&&inside?wallT(newWall([0,0],[1,0])):0,w=q16(W+T),d=q16(D+T),x0=q16(x),z0=q16(z),P=[[x0,z0],[x0+w,z0],[x0+w,z0+d],[x0,z0+d]];
   if(walls)P.forEach((p,i)=>S.walls.push(newWall(p.slice(),P[(i+1)%4].slice())));
-  const name=$('rqn').value.trim().slice(0,40)||'Room',m={name,floor:$('rqf').value,pts:P.map(p=>p.slice())};S.rooms.push(m);rebuild();frame(cam===ocam);
-  msg(name+' created'+(walls?' with 4 walls on centerlines '+fmt(w)+' × '+fmt(d):'')+', '+Math.round(rarea(m))+' sq ft net. Typed sizes: '+fmt(W)+' × '+fmt(D)+(inside?' inside.':' on centerlines.'))};
+  const name=String(nm).trim().slice(0,40)||'Room',m={name,floor,pts:P.map(p=>p.slice())};S.rooms.push(m);rebuild();frame(cam===ocam);
+  msg(name+' created'+(walls?' with 4 walls on centerlines '+fmt(w)+' × '+fmt(d):'')+', '+Math.round(rarea(m))+' sq ft net. Typed sizes: '+fmt(W)+' × '+fmt(D)+(inside?' inside.':' on centerlines.'));return m}
+/* typed commands: a fixed phrase list read here in the page. Sizes are only what was typed; anything left out is said in the reply */
+const CLEN=`\\d+(?:\\.\\d+)?'(?:\\s*-?\\s*\\d+(?:\\.\\d+)?(?:\\s+\\d+\\/\\d+)?"?)?|\\d+(?:\\.\\d+)?(?:\\s+\\d+\\/\\d+)?"?|\\d+\\/\\d+"?`;
+const cLen=(t,u)=>{t=t.trim();const neg=/^[-−]/.test(t);if(neg)t=t.slice(1).trim();const v=parseLen(t,/['"]/.test(t)?undefined:u);return v===null?null:neg?-v:v};
+const ROOMW=['living room','family room','dining room','great room','mudroom','laundry','kitchen','bedroom','bathroom','bath','office','den','closet','pantry','garage','hall','foyer','porch','sunroom','study','nursery'];
+function cmdRun(raw){let c=String(raw).toLowerCase().replace(/[\u2032\u2019]/g,"'").replace(/[\u2033\u201c\u201d]|''/g,'"').replace(/\u00d7/g,'x').replace(/(\d)\s*(?:feet|foot|ft)\b\.?/g,"$1'").replace(/(\d)\s*(?:inches|inch|in)\b\.?/g,'$1"').replace(/\s+/g,' ').trim();
+  const has=r=>r.test(c),pair=new RegExp('('+CLEN+')\\s*(?:x|by)\\s*('+CLEN+')'),at=u=>{const m=c.match(new RegExp('\\bat (-?\\s*(?:'+CLEN+'))(?:\\s*,\\s*|\\s+)(-?\\s*(?:'+CLEN+'))'));return m?[cLen(m[1],u),cLen(m[2],u)]:null};
+  if(!c){msg('Type a command, like 12\'6" x 14\' kitchen.');return}
+  if(/^undo\b/.test(c)){histGo(true);return}if(/^redo\b/.test(c)){histGo(false);return}
+  if(has(/\b(plan|top) view\b|^plan$/)){walkEnd();frame(true);msg('Plan view.');return}
+  if(has(/\b3-?d\b/)&&has(/\bview\b|^3-?d$/)){walkEnd();frame(false);msg('3D view.');return}
+  if(has(/\broof\b/)){
+    if(has(/\b(remove|delete|no|take off)\b/)){if(!S.roof){msg('There is no roof to remove.');return}setRoof(null);msg('Roof removed.');return}
+    const pm=c.match(/\b(\d+(?:\.\d+)?) ?(?:\/|in |on |:) ?12\b/),pt=pm?+pm[1]:null;
+    if(pm&&!(Number.isInteger(pt)&&pt>=3&&pt<=12)){msg('Pitch can be 3/12 to 12/12, in whole inches of rise.');return}
+    const type=has(/\bhip\b/)?'hip':has(/\bgable\b/)?'gable':S.roof?S.roof.type:null;
+    if(!type){msg('Say gable roof or hip roof, and a pitch if you want one, like gable roof 8/12.');return}
+    if(S.walls.length<3){msg('Draw at least three walls before adding a roof.');return}
+    if(pt){S.pitch=pt;$('rp').value=String(pt)}
+    const was=S.roof&&S.roof.type;if(!S.roof||S.roof.type!==type)setRoof(type);else rebuild();
+    const own=Object.values(S.roof.sec||{}).some(o=>o&&o.pitch!=null);
+    msg((type==='hip'?'Hip':'Gable')+' roof '+(was===type?'kept':was?'swapped in':'added')+' at '+S.pitch+'/12'+(pm?'':' (the pitch already set)')+'.'+(own?' Sections with their own pitch keep it.':''));return}
+  if(has(/\b(door|window)\b/)){const type=has(/\bdoor\b/)?'door':'window',w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;
+    if(!w){msg('Pick the wall first: choose Edit wall and click it, then type the '+type+' again.');return}
+    const m=c.match(pair),unit=has(/\bunits?\b/);let rw,rh;
+    if(m){const a=cLen(m[1],'in'),b=cLen(m[2],'in');if(a===null||b===null){msg('Could not read that size. Try '+type+' 36 x '+(type==='door'?80:48)+'.');return}rw=a*12+(unit?.5:0);rh=b*12+(unit?.5:0)}
+    else if(has(/\d/)&&!has(/\b(sill|at)\b/)){msg('Give the size as width x height, like '+type+' 36 x '+(type==='door'?80:48)+'.');return}
+    if(rw!=null&&!(rw>=12&&rw<=240&&rh>=12&&rh<=144)){msg('A '+type+' rough opening can be 12" to 240" wide and 12" to 144" tall.');return}
+    const sm=c.match(new RegExp('\\bsill (?:at |height )?('+CLEN+')')),sill=type==='door'?0:sm?cLen(sm[1],'in'):3;
+    if(sill===null||sill<0||sill>12){msg('Give the sill height like sill 30 (inches) or sill 2\'-6".');return}
+    const o=newOp(type,rw!=null?rw:type==='door'?38:42,rh!=null?rh:type==='door'?82:48,q16(sill));
+    if(w.h<o.sill+o.h+.5){msg('That wall is too short for that opening.');return}
+    const am=c.match(new RegExp('\\bat (-?\\s*(?:'+CLEN+'))')),ax=am?cLen(am[1],'ft'):null;if(am&&(ax===null||ax<0)){msg('Give the position as the distance from the wall\'s start to the opening\'s center, like at 6\'.');return}
+    const f=fitX(w,o,ax!==null?ax:wlen(w)/2);if(f.err){msg(f.err);return}o.x=f.x;w.o.push(o);rebuild();if(typeof showWall==='function')showWall();
+    msg(type[0].toUpperCase()+type.slice(1)+' added: '+(rw==null?'the default size, ':'')+'rough opening '+inn(o.w*12)+' × '+inn(o.h*12)+', unit '+inn(o.uw*12)+' × '+inn(o.uh*12)+(type==='window'?', sill '+fmt(o.sill)+(sm?'':' (default)'):'')+', centered '+fmt(o.x)+' from the wall\'s start'+(ax===null?' (the middle)':Math.abs(ax-o.x)>.001?' (moved to fit)':'')+'.');return}
+  if(has(/\b(wall height|walls? (?:are |at )?)/)&&has(/\b(height|tall|high)\b/)){const m=c.match(new RegExp(CLEN)),v=m?cLen(m[0],'ft'):null;
+    if(v===null||v<6||v>20){msg('Wall height must be 6\'-0" to 20\'-0", like wall height 9\'.');return}S.def.h=v;showDefaults();autosave();msg('New walls will be '+fmt(v)+' tall. Walls already drawn keep their height; change those with Edit wall.');return}
+  const fm=c.match(/\b2 ?x ?([468])\b/);if(fm&&(has(/\b(framing|framed|studs?|walls?)\b/)||!pair.test(c))){S.def.frame='2x'+fm[1];showDefaults();autosave();msg('New walls will be framed with '+FRAMING[S.def.frame].name+'. Walls already drawn keep theirs; change those with Edit wall.');return}
+  const m=c.match(pair);
+  if(m||has(/\broom\b/)||ROOMW.some(r=>c.includes(r))){if(!m){msg('Give the room size as width x depth, like 12\'6" x 14\' '+(ROOMW.find(r=>c.includes(r))||'room')+'.');return}
+    const W=cLen(m[1],'ft'),D=cLen(m[2],'ft');const nm=c.match(/\b(?:called|named) (.+?)(?= at\b| with\b| without\b| no walls\b| inside\b| centerlines?\b| on center| measured\b| floor\b|$)/),rw=ROOMW.find(r=>new RegExp('\\b'+r+'\\b').test(c));
+    const title=t=>t.replace(/\b\w/g,ch=>ch.toUpperCase()),name=nm?title(String(raw).match(new RegExp(nm[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'))?.[0]||nm[1]):rw?title(rw):'Room';
+    const fl=Object.keys(FLOORS).find(k=>c.includes(k)||c.includes(FLOORS[k].name.toLowerCase()))||$('rqf').value,p=at('ft')||roomSpot(),any=S.walls.length;
+    const r=roomMake(name,W,D,p[0],p[1],!has(/\b(no walls|without walls|floor only)\b/),!has(/\bcenter ?lines?\b|\bcentre ?lines?\b|\bon centers?\b/),fl);
+    if(r&&!at('ft'))msg(status.textContent+' Placed at '+fmt(p[0])+', '+(p[1]<0?'-':'')+fmt(Math.abs(p[1]))+(any?' (to the right of what is drawn)':'')+'. To move it, choose Draw room and click it.');return}
+  msg('Not understood. Try 12\'6" x 14\' kitchen, door 36 x 80, gable roof 8/12, wall height 9\' or 2x6 framing. Open Type a command for the full list.')}
+$('cmdgo').onclick=()=>{cmdRun($('cmd').value)};$('cmd').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();cmdRun($('cmd').value)}});
 $('dmo').onchange=e=>{const d=S.dsel;if(!d)return;const v=sLen(e.target.value);if(v===null||Math.abs(v)>50){msg('Enter an offset like 2\'-0" or -18", up to 50 ft.');showDim();return}d.off=v;rebuild();showDim()};
 $('dmdel').onclick=()=>{const L=LV(),i=L.dl.indexOf(S.dsel);if(i>=0)L.dl.splice(i,1);S.dsel=null;$('dmp').hidden=true;rebuild();msg('Dimension deleted.')};
 $('dmdone').onclick=()=>{S.dsel=null;$('dmp').hidden=true;rebuild();msg(hints.dim)};

@@ -142,7 +142,7 @@ The app ships no product data: the manufacturer lines below need product entries
 
 ### 5. Intelligent design tools (future)
 
-- [ ] Natural-language design commands
+- [~] Natural-language design commands: Type a command reads a fixed set of plain-English phrases in the page (no AI service, nothing sent anywhere): rooms from a size (`12'6" x 14' kitchen`, with `centerline`, `at x, z`, `no walls` and a floor), doors and windows on the wall picked with Edit wall (`door 36 x 80`, `window 36 x 48 sill 30 at 6'`; bare numbers are inches of rough opening, `unit` gives unit size), `gable roof 8/12`, `hip roof`, `remove roof`, `wall height 9'`, `2x6 framing`, views, undo and redo. It never fills in a size that was not typed without saying so in its reply. Free-form sentences outside that list are not understood; a language-model version would need an optional service
 - [x] Room creation from supplied measurements: Room from measurements takes a name, width and depth measured inside (wall face to wall face) or on centerlines, a position and a floor, and builds the room with or without its four walls. Inside sizes allow for the wall thickness, so the room's net area matches what was measured
 - [ ] Photo and video imports, including footage from Meta Ray-Ban glasses
 - [ ] Assisted room reconstruction from video
