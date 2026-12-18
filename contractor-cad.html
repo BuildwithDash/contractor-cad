@@ -223,6 +223,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <h3 class="libh">Move or copy</h3>
     <div class="pair"><div><label for="swdx">Right (− for left)</label><input id="swdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="swdz">Down the plan (− for up)</label><input id="swdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
     <div class="row"><button id="swmv">Move</button><button id="swcp">Copy</button></div>
+    <label for="swang">Turn about its middle (degrees, counterclockwise on the plan)</label><div class="row"><input id="swang" type="text" inputmode="decimal" autocomplete="off" style="width:90px" value="90"><button id="swrot">Turn</button></div>
     <p class="note" style="margin:2px 0 0">Moving a wall stretches the walls that meet its ends. A copy stands on its own, with copies of its doors and windows.</p>
     <div class="row"><button id="swflip">Flip exterior side</button><button id="swdel">Delete wall</button><button id="swdone">Done</button></div>
   </div>
@@ -1369,16 +1370,21 @@ function offsetIn(k){const dx=sLen($(k+'dx').value),dz=sLen($(k+'dz').value);
   if(dx===null||dz===null){msg('Enter offsets like 2\'-6", -18" or 0. A minus sign moves left or up the plan.');return null}
   if(!dx&&!dz){msg('Enter how far to move or copy it.');return null}if(Math.abs(dx)>1000||Math.abs(dz)>1000){msg('Offsets are limited to 1000 ft.');return null}return[dx,dz]}
 const offTxt=([dx,dz])=>[dx&&fmt(Math.abs(dx))+(dx>0?' right':' left'),dz&&fmt(Math.abs(dz))+(dz>0?' down':' up')].filter(Boolean).join(' and ');
-/* move a wall by d; the ends of walls that meet it move too. Returns the wall that would get too short, or the number stretched */
-function wallShift(w,d){const moved=[];S.walls.forEach(q=>{if(q===w)return;['a','b'].forEach(k=>{const e=['a','b'].find(j=>Math.hypot(q[k][0]-w[j][0],q[k][1]-w[j][1])<1e-6);if(e)moved.push([q,k,q[k].slice(),[clean(q[k][0]+d[0]),clean(q[k][1]+d[1])]])})});
+/* put a wall's ends at na and nb; the ends of walls that meet them follow. Returns the wall that would get too short or turn back, or the number that followed */
+const wallShift=(w,d)=>wallSet(w,[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])],[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])]);
+function wallSet(w,na,nb){const moved=[];S.walls.forEach(q=>{if(q===w)return;['a','b'].forEach(k=>{const e=['a','b'].find(j=>Math.hypot(q[k][0]-w[j][0],q[k][1]-w[j][1])<1e-6);if(e)moved.push([q,k,q[k].slice(),(e==='a'?na:nb).slice()])})});
   moved.forEach(([q,k,,n])=>q[k]=n);
   const bad=moved.find(([q,k,o])=>{const f=k==='a'?q.b:q.a,ov=[(k==='a'?f[0]-o[0]:o[0]-f[0]),(k==='a'?f[1]-o[1]:o[1]-f[1])],nv=[q.b[0]-q.a[0],q.b[1]-q.a[1]];
     return wlen(q)<.5||ov[0]*nv[0]+ov[1]*nv[1]<=0||q.o.some(o=>o.x+o.w/2+.5>wlen(q))});
   if(bad){moved.forEach(([q,k,o])=>q[k]=o);return{bad:bad[0]}}
-  w.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];w.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];return{n:new Set(moved.map(m=>m[0])).size}}
+  w.a=na.slice();w.b=nb.slice();return{n:new Set(moved.map(m=>m[0])).size}}
 const shortMsg=q=>'That would make a connected wall too short'+(wlen(q)<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.';
 $('swmv').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const r=wallShift(w,d);if(r.bad){msg(shortMsg(r.bad));return}rebuild();showWall();
   const n=r.n;msg('Wall moved '+offTxt(d)+(n?'; '+n+' connected wall'+(n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.')};
+$('swrot').onclick=()=>{const w=S.wsel;if(!w)return;const a=+$('swang').value.replace(/[°\s]/g,'');if(!isFinite(a)||!a||Math.abs(a)>360){msg('Enter an angle from -360 to 360 degrees, like 90 or -45.');return}
+  const cx=(w.a[0]+w.b[0])/2,cz=(w.a[1]+w.b[1])/2,r=a*Math.PI/180,co=Math.cos(r),si=Math.sin(r),T=([x,z])=>{const u=x-cx,v=z-cz;return[clean(cx+u*co+v*si),clean(cz-u*si+v*co)]};
+  const res=wallSet(w,T(w.a),T(w.b));if(res.bad){msg(shortMsg(res.bad).replace('Move it','Turn it'));return}rebuild();showWall();
+  msg('Wall turned '+a+'° about its middle'+(res.n?'; '+res.n+' connected wall'+(res.n===1?'':'s')+' followed its ends.':'.')+' Rooms and fixtures stay where they were.')};
 $('swcp').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const c=JSON.parse(JSON.stringify(w));
   c.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];c.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];S.walls.push(c);setWall(c);
   msg('Wall copied '+offTxt(d)+(w.o.length?' with its '+w.o.length+' opening'+(w.o.length===1?'':'s'):'')+'. The copy is selected.')};
