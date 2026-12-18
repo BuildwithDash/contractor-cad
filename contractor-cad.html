@@ -57,6 +57,9 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #pt{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block}
 #walkbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px;max-width:calc(100% - 20px);flex-wrap:wrap}
 #walkbar button{padding:4px 10px;touch-action:none}
+#presbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;max-width:calc(100% - 20px);flex-wrap:wrap;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+#presbar .seg3{display:flex;gap:0}#presbar .seg3 button{border-radius:0}#presbar .seg3 button:first-child{border-radius:4px 0 0 4px}#presbar .seg3 button:last-child{border-radius:0 4px 4px 0}
+body.pres #app{grid-template-columns:1fr;grid-template-rows:100%;height:100%}body.pres aside{display:none}body.pres #labels,body.pres #status{display:none}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -223,6 +226,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <div class="row"><button id="rsec">Pitch per side and ridge</button><button id="rdel">Remove roof</button></div>
   <h2>View</h2>
   <div class="seg"><button id="mModel" aria-pressed="true">Model</button><button id="mReal" aria-pressed="false">Realistic</button></div>
+  <div class="row"><button id="present" title="Full-window Realistic view for showing a homeowner, with before and after">Present</button></div>
   <label for="phase">Show</label><select id="phase"><option value="all">Everything (demolition in red)</option><option value="before">Before: existing conditions</option><option value="after">After: finished project</option></select>
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
@@ -244,7 +248,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
-  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="status"></div></div>
+  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="presbar" hidden><span id="presba" class="seg3"><button id="prB" aria-pressed="false">Before</button><button id="prA" aria-pressed="false">After</button><button id="prE" aria-pressed="true">Both</button></span><button id="prW">Walk through</button><button id="prS">Save image</button><button id="prF" hidden>Full screen</button><button id="prX">Exit</button></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -1351,6 +1355,20 @@ function walkStep(dt){if(!S.walk||!WK.size)return;const d=new THREE.Vector3().su
   if(t){const o=new THREE.Vector3().subVectors(ctl.target,cam.position).applyAxisAngle(new THREE.Vector3(0,1,0),t);ctl.target.copy(cam.position).add(o)}
   if(f){d.multiplyScalar(f);cam.position.add(d);ctl.target.add(d)}}
 $('walk').onclick=()=>S.walk?walkEnd():walkStart();$('walkx').onclick=walkEnd;
+/* presentation: the 3D view fills the window in Realistic mode with no panels, labels or grid; before and after come
+   from each item's scope. Everything is put back on exit */
+let PRES=null;
+const hasScopes=()=>S.levels.some(L=>L.walls.some(w=>w.scope||w.o.some(o=>o.scope))||L.rooms.some(m=>m.scope)||(L.fx||[]).some(f=>f.scope))||!!(S.roof&&S.roof.scope);
+function presPhase(v){$('phase').value=v;S.phase=v;rebuild();[['prB','before'],['prA','after'],['prE','all']].forEach(([id,k])=>$(id).setAttribute('aria-pressed',k===v))}
+function presStart(){if(PRES)return;if(!S.walls.length){msg('Draw some walls first.');return}
+  PRES={real:S.real,phase:S.phase,tool:S.tool,top:cam===ocam};setTool('orbit');document.body.classList.add('pres');$('presbar').hidden=false;
+  $('presba').hidden=!hasScopes();$('prF').hidden=!document.fullscreenEnabled;if(!S.real)setMode(true);if(PRES.top)frame(false);presPhase(hasScopes()?'after':'all');resize()}
+function presEnd(){if(!PRES)return;const P=PRES;PRES=null;walkEnd();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  document.body.classList.remove('pres');$('presbar').hidden=true;$('phase').value=P.phase;S.phase=P.phase;if(S.real!==P.real)setMode(P.real);else rebuild();setTool(P.tool);if(P.top)frame(true);resize();msg('Back to editing.')}
+$('present').onclick=presStart;$('prX').onclick=presEnd;$('prB').onclick=()=>presPhase('before');$('prA').onclick=()=>presPhase('after');$('prE').onclick=()=>presPhase('all');
+$('prW').onclick=()=>S.walk?walkEnd():walkStart();$('prS').onclick=()=>$('png').click();$('prF').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});
+// Escape first leaves a walk, then the presentation
+addEventListener('keydown',e=>{if(e.key==='Escape'&&PRES&&!S.walk&&!PT)presEnd()},true);
 document.querySelectorAll('#walkbar [data-wk]').forEach(b=>{const k=b.dataset.wk;b.onpointerdown=e=>{e.preventDefault();WK.add(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>WK.delete(k)});
 const WKEYS={w:'f',arrowup:'f',s:'b',arrowdown:'b',arrowleft:'l',arrowright:'r',a:'sl',d:'sr'};
 addEventListener('keydown',e=>{if(!S.walk)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;

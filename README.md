@@ -113,7 +113,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [x] Realistic transparent glass: in Realistic mode glass is a physically based transmissive material whose opacity follows its reflection, so it is clear seen straight on and reflects more sky toward grazing angles, with a slight tint. It does not refract or blur what is behind it
 - [x] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall: red cedar roof shakes, natural cedar sidewall shingles (5 in exposure), red cedar fascia and rake boards, lap siding (clapboard), architectural asphalt shingles, adhered stone veneer, brick, stucco, hardwood, ceramic tile, quartz countertops and painted drywall. Textures are drawn by the app, not photographs of real products
 - [x] Interior lighting and eye-level walkthrough cameras: warm ceiling lights per room (up to 16), and a 5 ft 4 in eye-level walkthrough with drag to look, W A S D / arrow keys or on-screen buttons, and double-click to walk to a spot; ceilings appear while walking
-- [ ] Separate drafting, interactive 3D and presentation rendering modes
+- [x] Separate drafting, interactive 3D and presentation rendering modes: Model mode and plan view for drafting, Realistic mode for interactive 3D, and Present, which fills the window with the Realistic view (no panels, labels or grid) and offers Before / After / Both, Walk through, Save image and Full screen. Esc leaves a walkthrough first, then the presentation. The path tracer makes still images
 - [x] Browser-based path tracing for still images (first version)
 - [x] High-resolution render exports: Save image at 1, 2 or 4 times the screen's pixels (up to the graphics card's limit, at most 8192 px)
 
@@ -148,7 +148,7 @@ The app ships no product data: the manufacturer lines below need product entries
 - [ ] Assisted room reconstruction from video
 - [ ] Product and manufacturer recognition
 - [ ] Automatic placement of recognized products
-- [~] Before-and-after renovation presentations: before and after views from the scope of each item; no side-by-side or slider yet
+- [~] Before-and-after renovation presentations: before and after views from the scope of each item, switched with one click in Present. No side-by-side view or slider yet
 - [ ] Automatic construction material lists
 
 Estimated dimensions will always be marked as estimates, separate from verified measurements. Reconstruction from photos or video will not be called accurate without a scale reference and validation.
