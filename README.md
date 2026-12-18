@@ -108,7 +108,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 
 - [ ] Upgrade the Three.js rendering pipeline where appropriate
 - [x] Physically based materials with textures, normal maps and roughness maps (maps are derived from the procedural textures, not photographed materials)
-- [~] Environment lighting and reflections: in Realistic mode the sky (and a neutral ground) light and reflect in every physically based material, so glass, steel and quartz pick up the sky. No ambient occlusion in the live view yet (the path tracer has it)
+- [x] Environment lighting and reflections: in Realistic mode the sky (and a neutral ground) light and reflect in every physically based material, so glass, steel and quartz pick up the sky
+- [x] Ambient occlusion in the live 3D view (Realistic mode): screen-space occlusion shades corners, contact lines and the undersides of eaves, and is included in saved images. On by default with a mouse or trackpad, off by default on touch devices (iPad) for speed; switch it with the Ambient occlusion box
 - [ ] Realistic transparent glass
 - [ ] Cedar shakes, red cedar trim, clapboards, asphalt shingles, hardwood, tile, stone, quartz and painted drywall
 - [x] Interior lighting and eye-level walkthrough cameras: warm ceiling lights per room (up to 16), and a 5 ft 4 in eye-level walkthrough with drag to look, W A S D / arrow keys or on-screen buttons, and double-click to walk to a spot; ceilings appear while walking
@@ -171,6 +172,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
 - Roof surface area, eaves, rakes and ridges are measured from the roof as modeled; eave and rake lengths are sampled every 1/2 in.
 - Moving or copying a wall does not move the rooms, fixtures or roof that depend on it, and a moved wall's openings stay at the same distance from its start. Walls that meet it at a T junction (rather than at their ends) are not stretched. Moving or rotating a room changes only its outline, not the walls around it.
+- Ambient occlusion is screen-space: it only sees what is on screen, so shading can change near the edges of the view, and it is approximate next to glass (glass is ignored). It needs WebGL 2 for a precise depth buffer; it is not used in plan view. Not yet tested on a real iPad or in Safari.
 - Labor is a percentage of each section's material cost, not hours by task or crew rates. It has no default values: enter your own.
 - Product library: doors and windows only. A product is applied from the Move / resize panel after the door or window is placed; the Add door and Add window tools still place generic units. The sizes are whatever you typed: the app cannot check them against the manufacturer. Products are drawn with the generic door and window model. The library lives in this browser's storage, so export it to move it to another device.
 - Cabinets and fixtures: each cabinet gets its own countertop piece, so a run shows joints and is counted piece by piece. Items do not cut or avoid each other, and only the toilet's clearances are checked (against walls, not other fixtures or door swings). Sizes are typical generic sizes: enter the sizes of the products you will install. Wall cabinets are drawn at 54 in above the floor by default.
