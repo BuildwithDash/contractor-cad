@@ -129,6 +129,11 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <h2>Cabinets and fixtures</h2>
     <label for="fxt">Click the floor to add</label><select id="fxt"></select>
     <p class="note" style="margin:4px 0">Generic items at typical sizes, not manufacturer products. Placed near a wall, an item turns its back to the wall face.</p>
+    <details id="mdbox"><summary>Import a 3D model</summary>
+      <label for="mdu">Units in the file</label><select id="mdu"></select>
+      <div class="row"><button id="mdimp">Choose .glb file</button><input id="mdfile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden></div>
+      <p class="note" style="margin:4px 0">For a model a manufacturer offers for download (glTF binary, .glb). Import only models you have the right to use. Its size is read from the file: check it against the product's published data. It goes where the view is centered, is kept in this browser, and is written into saved project files.</p>
+    </details>
     <div id="fxs" hidden>
       <h3 id="fxsh">Selected</h3>
       <label for="fxx">Center, x</label><input id="fxx" type="text" autocomplete="off" spellcheck="false">
@@ -141,7 +146,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
       <div id="fxfw"><label for="fxf">Cabinet finish</label><select id="fxf"></select></div>
       <div id="fxcw"><label for="fxc">Countertop</label><select id="fxc"></select></div>
       <label for="fxsc">Scope</label><select id="fxsc" class="scope"></select>
-      <label for="fxprod">Product</label><select id="fxprod" style="width:100%"></select><p class="note" id="fxprodi" style="margin:4px 0 0"></p>
+      <div id="fxmw" hidden><label for="fxmu">Units in the model file</label><select id="fxmu"></select><p class="note" id="fxmi" style="margin:4px 0 0"></p></div>
+      <div id="fxpw"><label for="fxprod">Product</label><select id="fxprod" style="width:100%"></select><p class="note" id="fxprodi" style="margin:4px 0 0"></p></div>
       <p class="note" id="fxi" style="margin:4px 0"></p>
       <div class="row"><button id="fxrot">Turn 90°</button><button id="fxdup">Duplicate beside</button><button id="fxdel">Remove</button><button id="fxdone">Done</button></div>
     </div>
@@ -390,8 +396,10 @@ function derived(k,rep,kind){const id=kind+k+rep;if(cache[id])return cache[id];c
 function pbr(k,rep,o){return new THREE.MeshStandardMaterial({map:T(k,rep),normalMap:derived(k,rep,'n'),roughnessMap:derived(k,rep,'r'),roughness:1,...o})}
 /* free GPU memory for an object tree: geometry, materials, and any texture that is not one of the shared cached ones */
 const MAPS=['map','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','emissiveMap','alphaMap','envMap','lightMap'];
-function disposeTree(obj){obj.traverse(o=>{o.geometry&&o.geometry.dispose();
-  [].concat(o.material||[]).forEach(m=>{MAPS.forEach(k=>{const t=m[k];if(t&&t.isTexture&&!shared.has(t))t.dispose()});m.dispose()})})}
+// geometry and materials of imported models are shared by every copy placed, and kept for the session
+const KEEP=new WeakSet();
+function disposeTree(obj){obj.traverse(o=>{o.geometry&&!KEEP.has(o.geometry)&&o.geometry.dispose();
+  [].concat(o.material||[]).forEach(m=>{if(KEEP.has(m))return;MAPS.forEach(k=>{const t=m[k];if(t&&t.isTexture&&!shared.has(t))t.dispose()});m.dispose()})})}
 
 /* materials */
 /* wall assemblies. Lumber at actual size; layer thicknesses in inches */
@@ -704,7 +712,8 @@ const FX={base:{n:'Base cabinet',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,cab:1,top:1},
   wall:{n:'Wall cabinet',g:'Kitchen',w:2.5,d:1,h:2.5,m:4.5,cab:1},tall:{n:'Tall cabinet',g:'Kitchen',w:1.5,d:2,h:7,m:0,cab:1},
   range:{n:'Range',g:'Kitchen',w:2.5,d:26/12,h:3,m:0},fridge:{n:'Refrigerator',g:'Kitchen',w:3,d:2.5,h:70/12,m:0},dw:{n:'Dishwasher',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,top:1},
   vanity:{n:'Vanity',g:'Bathroom',w:2.5,d:21/12,h:31.5/12,m:0,cab:1,top:1,sink:1},toilet:{n:'Toilet',g:'Bathroom',w:20/12,d:28/12,h:2.5,m:0},
-  tub:{n:'Bathtub',g:'Bathroom',w:5,d:2.5,h:20/12,m:0},shower:{n:'Shower',g:'Bathroom',w:3,d:3,h:6.5,m:0}};
+  tub:{n:'Bathtub',g:'Bathroom',w:5,d:2.5,h:20/12,m:0},shower:{n:'Shower',g:'Bathroom',w:3,d:3,h:6.5,m:0},
+  model:{n:'Imported 3D model',g:'Imported',w:2,d:2,h:2,m:0,imp:1}};
 const CABF={white:{n:'Painted white',c:0xf1efe8},gray:{n:'Painted gray',c:0x8b9196},navy:{n:'Painted navy',c:0x2f3d57},wood:{n:'Natural wood',tex:'planks'}};
 const CTOP={quartz:{n:'Quartz',tex:'quartz',rate:'ctquartz'},laminate:{n:'Laminate',c:0xd8d2c4,rate:'ctlam'},butcher:{n:'Butcher block',tex:'planks',rep:1.2,rate:'ctbutcher'}};
 const CT=1.5/12;// countertop thickness, overhanging the front by 1 in
@@ -724,7 +733,36 @@ function rayFace(x,z,dx,dz){let m=Infinity;S.walls.forEach(w=>{const ex=w.b[0]-w
 function fxCheck(f){if(f.t!=='toilet')return'';const D=fxDir(f),s1=rayFace(f.x,f.z,D.x[0],D.x[1]),s2=rayFace(f.x,f.z,-D.x[0],-D.x[1]),fr=rayFace(f.x+D.f[0]*f.d/2,f.z+D.f[1]*f.d/2,D.f[0],D.f[1]);
   const side=Math.min(s1,s2),bad=[];if(side<15/12-1e-6)bad.push('only '+ins(side)+' from its center to a side wall (15" needed)');if(fr<21/12-1e-6)bad.push('only '+ins(fr)+' clear in front (21" needed)');
   return bad.length?'Clearance: '+bad.join(' and ')+' (IRC R307.1; check your local code).':'Clearances checked against walls: at least 15" each side of center and 21" in front (IRC R307.1). Other fixtures and doors are not checked.'}
-function buildFx(f,i){const D=FX[f.t],hl=f===S.fsel,g=new THREE.Group(),mats=[];
+/* imported 3D models (glTF). A model is known by an id made from its file's bytes; the bytes stay for the session, in this browser's
+   IndexedDB between visits, and inside saved project files. Each placed copy is the model scaled to the item's width, depth and height */
+const MODELS={},MUNITS={m:['meters (glTF standard)',3.280839895],cm:['centimeters',.03280839895],mm:['millimeters',.003280839895],in:['inches',1/12],ft:['feet',1]};
+function modelId(u8){let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<u8.length;i++){a=Math.imul(a^u8[i],16777619);b=Math.imul(b^u8[i],2246822519)}return'm'+(a>>>0).toString(36)+(b>>>0).toString(36)+u8.length.toString(36)}
+let idbP=null;
+const idb=()=>idbP||(idbP=new Promise((ok,no)=>{try{const r=indexedDB.open('contractor-cad',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+const idbDo=(mode,fn)=>idb().then(db=>new Promise((ok,no)=>{const t=db.transaction('models',mode),q=fn(t.objectStore('models'));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)}));
+const modelKeep=(id,M)=>idbDo('readwrite',st=>st.put({name:M.name,bytes:M.bytes},id)).catch(()=>{});
+function modelParse(buf){return new Promise((ok,no)=>{const glb=new Uint8Array(buf,0,Math.min(4,buf.byteLength)).reduce((t,c)=>t+String.fromCharCode(c),'')==='glTF';
+  try{new THREE.GLTFLoader().parse(glb?buf:new TextDecoder().decode(buf),'',g=>{const sc=g.scene||(g.scenes||[])[0];if(!sc)return no(new Error('the file has no scene'));sc.updateMatrixWorld(true);
+    const b=new THREE.Box3().setFromObject(sc);if(b.isEmpty())return no(new Error('the file has nothing to show'));const sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3());
+    sc.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));const tpl=new THREE.Group();tpl.add(sc);
+    tpl.traverse(o=>{if(o.geometry)KEEP.add(o.geometry);[].concat(o.material||[]).forEach(m=>{KEEP.add(m);MAPS.forEach(k=>{if(m[k]&&m[k].isTexture)shared.add(m[k])})})});
+    ok({tpl,size:[Math.max(sz.x,1e-4),Math.max(sz.y,1e-4),Math.max(sz.z,1e-4)]})},e=>no(new Error(/draco|meshopt/i.test(String(e&&e.message))?'it uses mesh compression this app does not read':/external|uri|fetch|load/i.test(String(e&&e.message))?'it refers to other files: use a .glb, or a .gltf with everything inside it':'it could not be read as glTF')))}
+  catch(e){no(new Error('it could not be read as glTF'))}})}
+function modelEnsure(id){const M=MODELS[id]||(MODELS[id]={});if(M.p)return M.p;
+  return M.p=(M.bytes?Promise.resolve():idbDo('readonly',st=>st.get(id)).then(r=>{if(!r)throw new Error('missing');M.name=M.name||r.name;M.bytes=r.bytes},e=>{throw new Error(e&&e.message==='missing'?'missing':'missing')}))
+    .then(()=>need('loaders/GLTFLoader.js','GLTFLoader')).then(()=>modelParse(M.bytes)).then(t=>{M.tpl=t.tpl;M.size=t.size;M.err=null;rebuild();if(S.fsel&&S.fsel.mid===id)showFx();return M})
+    .catch(e=>{M.err=e.message||'it could not be read';rebuild();if(S.fsel&&S.fsel.mid===id)showFx()})}
+function buildModel(f,i){const M=MODELS[f.mid]||(MODELS[f.mid]={name:f.mn}),hl=f===S.fsel,g=new THREE.Group();if(!M.p)modelEnsure(f.mid);
+  if(M.tpl){const c=M.tpl.clone(true);c.scale.set(f.w/M.size[0],f.h/M.size[1],f.d/M.size[2]);
+    c.traverse(o=>{if(!o.isMesh)return;o.userData.fi=i;o.castShadow=o.receiveShadow=true;if(hl)o.material=Array.isArray(o.material)?o.material.map(m=>glow(m.clone())):glow(o.material.clone())});g.add(c)}
+  else{const m=new THREE.MeshStandardMaterial({color:M.err?0xd97706:0x9aa5ab,transparent:true,opacity:.45,depthWrite:false});if(hl)glow(m);const b=new THREE.Mesh(new THREE.BoxGeometry(f.w,f.h,f.d),m);b.position.y=f.h/2;b.userData.fi=i;g.add(b)}
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(f.w,.01,f.d)),new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));e.position.y=f.h+.01;e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};g.add(e);
+  g.position.set(f.x,f.m,f.z);g.rotation.y=f.r*Math.PI/180;return g}
+function modelInfo(f){const M=MODELS[f.mid]||{};if(M.err==='missing')return'The model file '+(f.mn||'')+' is not in this browser, so a box stands in for it. Import the same file again to show it.';
+  if(M.err)return'Could not show '+(f.mn||'the model')+': '+M.err+'. A box stands in for it.';if(!M.tpl)return'Loading '+(f.mn||'the model')+'…';
+  const k=MUNITS[f.mu][1],sz=M.size.map(v=>q16(v*k)),same=Math.abs(sz[0]-f.w)<1/96&&Math.abs(sz[1]-f.h)<1/96&&Math.abs(sz[2]-f.d)<1/96;
+  return f.mn+'. Size in the file, read as '+MUNITS[f.mu][0]+': '+fmt(sz[0])+' wide × '+fmt(sz[2])+' deep × '+fmt(sz[1])+' tall. '+(same?'Shown at that size.':'Shown stretched to the sizes above.')+' Not checked against the manufacturer\'s data.'}
+function buildFx(f,i){if(f.t==='model')return buildModel(f,i);const D=FX[f.t],hl=f===S.fsel,g=new THREE.Group(),mats=[];
   const M=(o)=>{const m=new THREE.MeshStandardMaterial({roughness:.6,...o});if(hl)glow(m);mats.push(m);return m};
   const cab=CABF[f.fin]||CABF.white,cm=cab.tex&&S.real?pbr(cab.tex,.5):M({color:cab.tex?0xb98a5e:cab.c});if(hl&&cab.tex&&S.real)glow(cm);
   const steel=M({color:0xc4c8cb,metalness:.7,roughness:.3}),dark=M({color:0x24272a,roughness:.5}),white=M({color:0xf7f7f4,roughness:.15}),hand=M({color:0x6b6f73,metalness:.6,roughness:.35});
@@ -1021,6 +1059,7 @@ function takeoff(){
   Object.keys(fq.top).forEach(k=>{const a=fq.top[k];c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft)',usd(c['ct'+k])])});
   const FN={tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
   Object.keys(FN).forEach(k=>{const n=fq.n[k];if(!n)return;c['fx'+k]=n*R(FN[k][1]);G.int.push([FN[k][0]+' ('+n+')',usd(c['fx'+k])])});
+  if(fq.n.model)G.int.push(['Imported 3D models ('+fq.n.model+')','not priced']);
   Object.keys(fq.ps).sort().forEach(k=>{const e=fq.ps[k];G.int.push([e.n+' × '+esc(k),e.pr!=null?cents(e.pr)+' each':'generic rate'])});
   if(fq.pn){c.fxprod=fq.pp;G.int.push(['Cabinets, fixtures and appliances at product prices ('+fq.pn+')',usd(c.fxprod)])}
   if(fq.dem){c.dfx=fq.dem*R('demofix');G.demo.push(['Remove cabinets, fixtures and appliances ('+fq.dem+')',usd(c.dfx)])}
@@ -1614,7 +1653,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
-    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined})),
+    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
@@ -1624,6 +1663,9 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
 function fromJSON(d){
   const num=(v,lo,hi)=>{v=+v;if(!isFinite(v)||v<lo||v>hi)throw new Error('a value is missing or out of range');return v},pt=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a wall corner is not a pair of numbers');return[num(q[0],-1e4,1e4),num(q[1],-1e4,1e4)]};
   if(!d||d.app!=='contractor-cad'||!Array.isArray(d.walls))throw new Error('it is not a Contractor CAD project');
+  if(Array.isArray(d.models))d.models.slice(0,50).forEach(q=>{const bad=()=>new Error('a 3D model in the file is damaged');if(!q||typeof q.id!=='string'||!/^m[a-z0-9]{3,40}$/.test(q.id)||typeof q.data!=='string')throw bad();
+    if(MODELS[q.id]&&MODELS[q.id].bytes)return;let bin;try{bin=atob(q.data)}catch(e){throw bad()}const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    if(modelId(u8)!==q.id)throw bad();const M=MODELS[q.id]||(MODELS[q.id]={});M.name=String(q.name||'model.glb').slice(0,80);M.bytes=u8.buffer;if(M.err){M.err=null;M.p=null}modelKeep(q.id,M)});
   const scp=v=>{if(v==null||v==='new')return undefined;if(!(v in SCOPES))throw new Error('an item has an unknown scope ('+v+')');return v};
   const st=d.settings||{},key=(v,T,dflt)=>{if(v==null)return dflt;if(!(v in T))throw new Error('a wall has an unknown framing or finish ('+v+')');return v};
   // version 1 files kept one height, thickness and finish for every wall: carry those onto each wall
@@ -1648,7 +1690,9 @@ function fromJSON(d){
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
   const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
-        const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,.5,20),d:num(f.depth,.5,10),h:num(f.height,.25,10),m:num(f.bottom??0,0,10),
+        const im=f.type==='model';if(im&&!(f.model&&typeof f.model.id==='string'&&/^m[a-z0-9]{3,40}$/.test(f.model.id)))throw new Error('an imported model has no id');
+        const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,im?.05:.5,im?60:20),d:num(f.depth,im?.05:.5,im?60:10),h:num(f.height,im?.05:.25,im?40:10),m:num(f.bottom??0,0,im?40:10),
+          ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
@@ -1686,7 +1730,11 @@ function applyView(d){const v=d&&d.settings&&d.settings.view;if(!v||typeof v!=='
     const z=+c.zoom,H=+c.height;setCam(!!c.plan);if(c.plan){if(isFinite(H)&&H>.5&&H<5000)PH=H;ocam.zoom=isFinite(z)&&z>.01&&z<100?z:1;resize()}
     cam.position.fromArray(c.position);ctl.target.fromArray(c.target);cam.updateProjectionMatrix();ctl.update();return true}catch(e){return false}}
 function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return 0;const d=JSON.parse(t);fromJSON(d);return applyView(d)?2:1}catch(e){return 0}}
-$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(toJSON(),null,2)],{type:'application/json'}));a.download='contractor-cad-project.json';a.click();msg('Project saved as contractor-cad-project.json.')};
+const b64=buf=>{const u=new Uint8Array(buf);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)};
+$('save').onclick=()=>{const d=toJSON(),ids=[...new Set(S.levels.flatMap(L=>(L.fx||[]).filter(f=>f.t==='model').map(f=>f.mid)))],have=ids.filter(id=>MODELS[id]&&MODELS[id].bytes);
+  if(have.length)d.models=have.map(id=>({id,name:MODELS[id].name,data:b64(MODELS[id].bytes)}));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='contractor-cad-project.json';a.click();
+  msg('Project saved as contractor-cad-project.json'+(have.length?', with '+have.length+' 3D model'+(have.length>1?'s':''):'')+'.'+(have.length<ids.length?' '+(ids.length-have.length)+' model file'+(ids.length-have.length>1?'s are':' is')+' missing from this browser and not included.':''))};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   f.text().then(t=>{const d=JSON.parse(t);fromJSON(d);if(!applyView(d))frame(false);msg('Opened '+f.name+'.')}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
@@ -2193,7 +2241,7 @@ $('pnm').onchange=()=>{if(S.psel){S.psel.mat=$('pnm').value;rebuild()}};
 $('pndone').onclick=()=>{S.psel=null;$('pnp').hidden=true;rebuild()};
 $('pndel').onclick=()=>{const A=roofItems(),i=A.indexOf(S.psel);if(i<0)return;const k=A[i].kind;A.splice(i,1);S.psel=null;$('pnp').hidden=true;rebuild();msg((k==='sky'?'Skylight':'Chimney')+' removed.')};
 /* ---------- cabinets and fixtures: tool and panel ---------- */
-$('fxt').innerHTML=[...new Set(Object.values(FX).map(q=>q.g))].map(g=>`<optgroup label="${g}">`+Object.keys(FX).filter(k=>FX[k].g===g).map(k=>`<option value="${k}">${FX[k].n}</option>`).join('')+'</optgroup>').join('');
+$('fxt').innerHTML=[...new Set(Object.values(FX).filter(q=>!q.imp).map(q=>q.g))].map(g=>`<optgroup label="${g}">`+Object.keys(FX).filter(k=>FX[k].g===g).map(k=>`<option value="${k}">${FX[k].n}</option>`).join('')+'</optgroup>').join('');
 $('fxf').innerHTML=Object.keys(CABF).map(k=>`<option value="${k}">${CABF[k].n}</option>`).join('');$('fxc').innerHTML=Object.keys(CTOP).map(k=>`<option value="${k}">${CTOP[k].n}</option>`).join('');
 function fxClick(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.fi!==undefined);
   if(h){S.fsel=LV().fx[h.object.userData.fi];rebuild();showFx();msg(FX[S.fsel.t].n+' selected. Change it on the left.');return}
@@ -2201,9 +2249,10 @@ function fxClick(e){setRay(e);const h=ray.intersectObjects(root.children,true).f
   msg(FX[f.t].n+' added'+(sn?' against the wall':'')+'. '+(sn?'':'Turn it or set its facing on the left. ')+'Generic typical size: enter the real size.')}
 function showFx(){const f=S.fsel;$('fxs').hidden=!f;if(!f)return;const D=FX[f.t];$('fxsh').textContent=D.n;
   $('fxx').value=fmt(f.x);$('fxz').value=fmt(f.z);$('fxw').value=fmt(f.w);$('fxd').value=fmt(f.d);$('fxhh').value=fmt(f.h);$('fxm').value=fmt(f.m);$('fxr').value=String(f.r);
+  $('fxmw').hidden=!D.imp;$('fxpw').hidden=!!D.imp;if(D.imp){$('fxsh').textContent=f.mn||D.n;$('fxmu').value=f.mu;$('fxi').textContent=modelInfo(f);$('fxi').style.color=(MODELS[f.mid]||{}).err?'#b45309':'';$('fxmi').textContent='';$('fxfw').hidden=$('fxcw').hidden=true;$('fxsc').value=scopeOf(f);return}
   $('fxfw').hidden=!D.cab;if(D.cab)$('fxf').value=f.fin;$('fxcw').hidden=!D.top;if(D.top)$('fxc').value=f.top;$('fxsc').value=scopeOf(f);
   showFxProd(f);const c=fxCheck(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+'.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
-const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value);if(v===null||v<lo||v>hi){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);
+const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value),im=f.t==='model'&&k!=='x'&&k!=='z',a=im?(k==='m'?0:.05):lo,z=im?(k==='m'?40:60):hi;if(v===null||v<a||v>z){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);
   let note='';if(f.prod&&!fxFits(f.prod,f)){note='Those sizes no longer match '+prodName(f.prod)+', so it is generic again.';delete f.prod}rebuild();showFx();if(note)msg(note)};
 $('fxx').onchange=fxSet('fxx','x',-1e4,1e4);$('fxz').onchange=fxSet('fxz','z',-1e4,1e4);$('fxw').onchange=fxSet('fxw','w',.5,20);$('fxd').onchange=fxSet('fxd','d',.5,10);
 $('fxhh').onchange=fxSet('fxhh','h',.25,10);$('fxm').onchange=fxSet('fxm','m',0,10);
@@ -2213,6 +2262,19 @@ $('fxsc').onchange=e=>{setScope(S.fsel,e.target.value);showFx()};
 $('fxrot').onclick=()=>{const f=S.fsel;if(!f)return;f.r=(f.r+90)%360;rebuild();showFx()};
 $('fxdup').onclick=()=>{const f=S.fsel;if(!f)return;const D=fxDir(f),c={...f,x:q16(f.x+D.x[0]*f.w),z:q16(f.z+D.x[1]*f.w)};LV().fx.push(c);S.fsel=c;rebuild();showFx();msg(FX[c.t].n+' copied beside it.')};
 $('fxdel').onclick=()=>{const L=LV(),i=L.fx.indexOf(S.fsel);if(i<0)return;const f=L.fx.splice(i,1)[0];S.fsel=null;$('fxs').hidden=true;rebuild();msg(FX[f.t].n+' removed.')};
+$('mdu').innerHTML=$('fxmu').innerHTML=Object.keys(MUNITS).map(k=>`<option value="${k}">${MUNITS[k][0]}</option>`).join('');
+$('fxmu').onchange=e=>{const f=S.fsel,M=f&&MODELS[f.mid];if(!f||f.t!=='model')return;const u=e.target.value;if(M&&M.size){const k=MUNITS[u][1],[w,h,d]=M.size.map(v=>v*k);
+  if(w>60||d>60||h>40||Math.max(w,d,h)<.05){msg('Read as '+MUNITS[u][0]+', the model would be '+fmt(w)+' × '+fmt(d)+' × '+fmt(h)+', outside 1/2" to 60 ft. Kept the size it had.');showFx();return}f.w=q16(w);f.d=q16(d);f.h=q16(h)}f.mu=u;rebuild();showFx()};
+$('mdimp').onclick=()=>$('mdfile').click();
+$('mdfile').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;if(file.size>50*1024*1024){msg('That file is over 50 MB. Use a smaller or simplified model.');return}
+  const unit=$('mdu').value,L=LV();msg('Reading '+file.name+'…');
+  file.arrayBuffer().then(buf=>{const id=modelId(new Uint8Array(buf)),M=MODELS[id]||(MODELS[id]={});M.name=file.name.slice(0,80);M.bytes=buf;
+    return need('loaders/GLTFLoader.js','GLTFLoader').then(()=>M.tpl?M:modelParse(buf)).then(t=>{if(t!==M){M.tpl=t.tpl;M.size=t.size}M.err=null;M.p=Promise.resolve(M);modelKeep(id,M);
+      const k=MUNITS[unit][1],[w,h,d]=M.size.map(v=>v*k);
+      if(w>60||d>60||h>40||Math.max(w,d,h)<.05){msg('Read as '+MUNITS[unit][0]+', '+file.name+' is '+fmt(w)+' wide × '+fmt(d)+' deep × '+fmt(h)+' tall, outside 1/2" to 60 ft. Pick the file\'s units under Import a 3D model and choose it again.');return}
+      if(S.levels.indexOf(L)<0)return;const tg=ctl.target,f={t:'model',x:q16(tg.x),z:q16(tg.z),r:0,w:q16(w),d:q16(d),h:q16(h),m:0,mid:id,mn:M.name,mu:unit};L.fx.push(f);S.fsel=f;rebuild();showFx();
+      msg(M.name+' placed, '+fmt(f.w)+' wide × '+fmt(f.d)+' deep × '+fmt(f.h)+' tall as read in '+MUNITS[unit][0]+'. Move it or turn it on the left; check the size against the product\'s data.')})})
+  .catch(err=>msg('Could not import '+file.name+': '+(err&&err.message||'it could not be read')+'.'))};
 $('fxdone').onclick=()=>{S.fsel=null;$('fxs').hidden=true;rebuild()};
 function holeClick(e){if(S.lv===0){msg('Open to below is for upper floors. Pick an upper level under Levels.');return}const p=groundPt(e);if(!p)return;const L=LV();
   if(!S.rstart){const k=L.holes.findIndex(h=>inPoly(p[0],p[1],h.pts));if(k>=0){L.holes.splice(k,1);rebuild();msg('Floor opening removed.');return}S.rstart=p;msg('Click the opposite corner.');return}

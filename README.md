@@ -136,7 +136,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [ ] Marvin and Pella windows
 - [ ] AZEK trim and decking
 - [~] Kitchen cabinets, bathroom vanities and appliances: generic typical-size items for layout and takeoff, and library products you enter for them; no manufacturer product data is shipped
-- [ ] Import manufacturer-provided 3D models where available and permitted
+- [x] Import manufacturer-provided 3D models where available and permitted: Cabinets and fixtures, Import a 3D model reads a glTF binary (.glb) you have the right to use and places it as an item that can be moved, turned, copied, scoped, resized and deleted like a fixture. Its size is read from the file in the units you pick (meters by default, as glTF specifies) and shown next to the size it is drawn at; it is never presented as verified manufacturer data. The file is kept in this browser (IndexedDB) and written into saved project files
 
 The app ships no product data: the manufacturer lines below need product entries you have checked yourself, and the library does not yet cover trim or decking. Only verified products with a source reference go in the library. Generic items are labeled generic and never presented as a specific product.
 
@@ -187,7 +187,8 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Walkthrough: there is no collision, so you can walk through walls; stairs are not climbed (pick another level to walk it). Ceilings are flat at the lowest wall height and only drawn while walking; indoor light has no real bounce, so ceilings get a small built-in glow instead. Interior lights do not cast shadows.
 - Path tracing runs on the CPU: about one sample per second at 900×850 on 3 cores.
 - Importing a DXF reads walls only, and replaces the current walls, rooms and roof.
-- Imported glTF models are for reference only and are not saved in the project.
+- Reference models from Import glTF (under Import and export) are not saved in the project. Use Import a 3D model under Cabinets and fixtures for an object to place, move and save.
+- Imported 3D models: glTF 2.0 only (.glb, or .gltf with everything inside it), up to 50 MB. Draco or meshopt compressed files are refused, and animated or skinned models are shown unanimated. Models are not priced and carry no product data. Saved project files grow by the size of each model used. Path tracing uses each material's base color, not the model's image textures. A model file stays in this browser's storage until the browser's site data is cleared.
 
 ## Tech
 
