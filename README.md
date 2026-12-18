@@ -73,7 +73,10 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Each side's eave sits on the walls under that side, so sides with different wall heights get different eave heights and the ridge lands where the two planes meet; gable ends follow the uneven profile
    - [x] Areas, rakes, ridges and gable-end siding measured per side from the roof as modeled
    - [ ] Pitch per side on hip roofs (hips stay equal-pitched)
-   - [ ] Skylights and chimneys, with roof cut-outs and flashing in the takeoff
+   - [x] Skylights: click a roof slope to add one, then set its rough opening across and up the slope; it lies on the slope and is refused where it would run past the ridge, the wall line, a hip or a valley. Generic placeholder only, labelled as such
+   - [x] Chimneys: click the roof or beside it; the top defaults to the code minimum (3 ft above where it passes through the roof and 2 ft above any roof within 10 ft, IRC R1003.9) and warns when set lower; a cricket is flagged when it is wider than 30" across the slope (IRC R1003.20); brick or stucco
+   - [x] Takeoff deducts skylight and chimney openings from the roof area and lists skylights, flashing kits, chimney height, flashing and crickets; saved in the project
+   - [ ] Cut the roof open under skylights in the model, and model crickets
 5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
 6. Takeoffs that separate existing, demolition, new construction and out-of-scope items, with insulation, siding and trim
 
@@ -155,6 +158,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.
 - Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
 - Roof surface area, eaves, rakes and ridges are measured from the roof as modeled; eave and rake lengths are sampled every 1/2 in.
+- Skylights and chimneys: the roof is not cut open under them in the 3D model (the takeoff deducts the openings), crickets are counted but not drawn, and a chimney always starts at the first floor. Skylight sizes are generic rough openings, not manufacturer units. Chimney flues, clearances to combustibles and appliance requirements are not checked. The 10 ft check measures roof surfaces only, not other parts of the building such as walls above the roof.
 - The slab and rooms need walls that meet exactly (use corner snapping). Walls that stop short of each other do not close a space.
 - Rooms keep their shape when walls move; redraw a room after reshaping its walls.
 - Wall corners are butted, not mitered or framed as real corners.
