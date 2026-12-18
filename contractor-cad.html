@@ -82,7 +82,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
     <button data-t="window">Add window</button><button data-t="erase">Erase</button>
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
-    <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="stair">Stair</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
+    <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="stair">Stair</button><button data-t="dim">Dimension</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
   </div>
   <h2>Levels</h2>
   <div class="row"><select id="lvsel" aria-label="Level being edited"></select><button id="lvadd">Add level above</button></div>
@@ -154,6 +154,12 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="osc">Scope</label><select id="osc" class="scope"></select>
     <div id="ochk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing. Its width was measured on the drawing; its height and sill are defaults. Check them against the plans.</p><div class="row"><button id="sook">Mark as checked</button></div></div>
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
+  </div>
+  <div id="dmp" hidden>
+    <h2>Selected dimension</h2>
+    <p class="note" id="dml" style="margin:0"></p>
+    <label for="dmo">Offset from the measured points (− for the other side)</label><input id="dmo" type="text" autocomplete="off" spellcheck="false">
+    <div class="row"><button id="dmdel">Delete</button><button id="dmdone">Done</button></div>
   </div>
   <div id="roomp" hidden>
     <h2>Selected room</h2>
@@ -282,7 +288,7 @@ const $=id=>document.getElementById(id);
 const S={snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rsel:null,rstart:null,tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 /* levels: each holds its own walls, rooms, floor openings and stairs. S.walls and S.rooms are the level being edited,
    so every tool works on that level; elev is the top of its subfloor, fd its floor framing depth (0 for the ground slab) */
-const newLevel=(name,elev,fd)=>({name,elev,fd:fd==null?1:fd,auto:true,walls:[],rooms:[],holes:[],stairs:[],fx:[]});
+const newLevel=(name,elev,fd)=>({name,elev,fd:fd==null?1:fd,auto:true,walls:[],rooms:[],holes:[],stairs:[],fx:[],dl:[]});
 S.levels=[newLevel('First floor',0,0)];S.lv=0;S.allLv=false;S.ssel=null;
 Object.defineProperty(S,'walls',{get(){return S.levels[S.lv].walls},set(v){S.levels[S.lv].walls=v}});
 Object.defineProperty(S,'rooms',{get(){return S.levels[S.lv].rooms},set(v){S.levels[S.lv].rooms=v}});
@@ -791,6 +797,7 @@ function rebuild(){lvElevs();
   if(S.wsel&&!S.walls.includes(S.wsel)){S.wsel=null;$('wallp').hidden=true}
   if(S.ssel&&!LV().stairs.includes(S.ssel)){S.ssel=null;$('stp').hidden=true}
   if(S.fsel&&!LV().fx.includes(S.fsel)){S.fsel=null;$('fxs').hidden=true}
+  if(S.dsel&&!LV().dl.includes(S.dsel)){S.dsel=null;$('dmp').hidden=true}
   const act=S.lv,rl=roofLevel();RS=[];PEN=[];
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
   eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;
@@ -799,6 +806,7 @@ function rebuild(){lvElevs();
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
     const il=buildInterior(i);il&&g.add(il);
+    if(i===act&&S.dims&&!document.body.classList.contains('pres')&&L.dl.length)g.add(buildDims(L));
     L.stairs.forEach((s,j)=>{const o=buildStair(i,s);o.traverse(q=>{if(q.isMesh)q.userData.si=j});g.add(o)});
     if(i===rl){const rf=buildRoof();rf&&(shown(S.roof)?g.add(rf):disposeTree(rf));const pg=buildPens(L.elev);pg&&(S.phase!=='before'&&shown(S.roof)?g.add(pg):disposeTree(pg))}
     // only the level being edited answers clicks
@@ -1008,8 +1016,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();
   ring.visible=false;msg(hints[t])}
@@ -1062,7 +1070,7 @@ cv.addEventListener('pointermove',e=>{
   if(S.tool==='room'||S.tool==='hole'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.rstart){const a=rg.attributes.position,q=S.rstart;a.setXYZ(0,q[0],.06,q[1]);a.setXYZ(1,p[0],.06,q[1]);a.setXYZ(2,p[0],.06,p[1]);a.setXYZ(3,q[0],.06,p[1]);a.needsUpdate=true;rect.visible=true;
       msg((S.tool==='hole'?'Opening ':'Room ')+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
-  if(S.tool==='wall'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+  if(S.tool==='wall'||S.tool==='dim'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
 });
@@ -1081,6 +1089,11 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push(newWall(S.start,p));S.start=p;rebuild()}}
+  else if(S.tool==='dim'){const p=groundPt(e);if(!p)return;
+    if(!S.start){const h=dimHit();if(h){S.dsel=h;showDim();rebuild();msg('Dimension selected. Change its offset or delete it on the left.');return}
+      if(S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.start=p;msg('Click the second point. Esc to cancel.');return}
+    if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.25){S.start=null;line.visible=false;msg(hints.dim);return}
+    const d={a:S.start.slice(),b:p.slice(),off:2};LV().dl.push(d);S.start=null;line.visible=false;S.dsel=d;rebuild();showDim();msg('Dimension placed: '+fmt(dimLen(d))+'.')}
   else if(S.tool==='wsel'){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.wi!==undefined);
     if(!h){if(S.wsel){setWall(null);msg(hints.wsel)}return}setWall(S.walls[h.object.userData.wi]);msg('Wall selected. Change it on the left.')}
   else if(S.tool==='room'){
@@ -1138,7 +1151,7 @@ $('vcbi').onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){vcbClose();msg(
 addEventListener('keydown',e=>{if(S.tool!=='wall'||!S.start||!$('vcb').hidden)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
   if(/^[0-9.]$/.test(e.key)){e.preventDefault();vcbOpen(e.key)}});
 cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
-addEventListener('keydown',e=>{if(e.key==='Escape'){endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&(S.tool==='wall'||S.tool==='dim')){S.start=null;line.visible=false;msg(hints[S.tool])}});
 
 /* controls */
 document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
@@ -1181,6 +1194,9 @@ $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.index
 $('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
 $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
+$('dmo').onchange=e=>{const d=S.dsel;if(!d)return;const v=sLen(e.target.value);if(v===null||Math.abs(v)>50){msg('Enter an offset like 2\'-0" or -18", up to 50 ft.');showDim();return}d.off=v;rebuild();showDim()};
+$('dmdel').onclick=()=>{const L=LV(),i=L.dl.indexOf(S.dsel);if(i>=0)L.dl.splice(i,1);S.dsel=null;$('dmp').hidden=true;rebuild();msg('Dimension deleted.')};
+$('dmdone').onclick=()=>{S.dsel=null;$('dmp').hidden=true;rebuild();msg(hints.dim)};
 /* move and copy by a typed offset; a leading minus goes left or up the plan */
 const sLen=t=>{t=String(t).trim();if(t==='')return 0;const neg=/^[-−]/.test(t),v=parseLen(neg?t.slice(1):t);return v===null?null:neg?-v:v};
 const keep16=v=>Math.abs(v-q16(v))<1e-9?q16(v):v,clean=v=>keep16(Math.round(v*1e7)/1e7);
@@ -1378,9 +1394,24 @@ cv.addEventListener('dblclick',e=>{if(!S.walk)return;const p=groundPt(e);if(!p)r
   cam.position.set(p[0],y,p[1]);ctl.target.copy(cam.position).add(d);ctl.update()});
 /* dimension labels: HTML tags placed over the view each frame, and drawn into saved images */
 let labels=[];
+/* dimensions you place: a dimension line offset from the two measured points, extension lines and 45° ticks.
+   They measure fixed points and do not follow walls that move later */
+const dimLen=d=>Math.hypot(d.b[0]-d.a[0],d.b[1]-d.a[1]);
+function dimGeo(d){const L=dimLen(d)||1,u=[(d.b[0]-d.a[0])/L,(d.b[1]-d.a[1])/L],n=[-u[1],u[0]],o=d.off;
+  return{u,n,pa:[d.a[0]+n[0]*o,d.a[1]+n[1]*o],pb:[d.b[0]+n[0]*o,d.b[1]+n[1]*o]}}
+function buildDims(L){const y=.08,v=[],sel=[];L.dl.forEach(d=>{const {u,n,pa,pb}=dimGeo(d),sg=Math.sign(d.off)||1,A=d===S.dsel?sel:v,P=(p,q)=>A.push(p[0],y,p[1],q[0],y,q[1]);
+    P(pa,pb);if(Math.abs(d.off)>.3){P([d.a[0]+n[0]*sg*.25,d.a[1]+n[1]*sg*.25],[pa[0]+n[0]*sg*.4,pa[1]+n[1]*sg*.4]);P([d.b[0]+n[0]*sg*.25,d.b[1]+n[1]*sg*.25],[pb[0]+n[0]*sg*.4,pb[1]+n[1]*sg*.4])}
+    const t=[(u[0]+n[0])*.25,(u[1]+n[1])*.25];[pa,pb].forEach(p=>P([p[0]-t[0],p[1]-t[1]],[p[0]+t[0],p[1]+t[1]]))});
+  const g=new THREE.Group();[[v,0x1c2a31],[sel,0xf0b400]].forEach(([a,c])=>{if(!a.length)return;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
+    const m=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:c,depthTest:false}));m.renderOrder=8;m.frustumCulled=false;g.add(m)});return g}
+/* the dimension nearest the pointer, along its dimension line, within a distance that grows with zoom */
+function dimHit(){const tol=Math.max(.5,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10:cam.position.distanceTo(pt)*.015);let best=null,bd=tol;
+  LV().dl.forEach(d=>{const {pa,pb}=dimGeo(d),dx=pb[0]-pa[0],dz=pb[1]-pa[1],L2=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((pt.x-pa[0])*dx+(pt.z-pa[1])*dz)/L2)),dd=Math.hypot(pa[0]+dx*t-pt.x,pa[1]+dz*t-pt.z);if(dd<bd){bd=dd;best=d}});return best}
+function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;$('dml').textContent='Measures '+fmt(dimLen(d))+' between the two points you clicked.';$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y+LV().elev,z),el,cls,text})};
   S.walls.forEach(w=>{const l=fmt(wlen(w));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
+  LV().dl.forEach(d=>{const q=dimGeo(d),l=fmt(dimLen(d));add((q.pa[0]+q.pb[0])/2,.06,(q.pa[1]+q.pb[1])/2,'',l,[l])});
   S.rooms.forEach(m=>{const k=rdims(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft',c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
 const v3=new THREE.Vector3();
 function placeLabels(){const r=view.getBoundingClientRect();labels.forEach(L=>{v3.copy(L.p).project(cam);const vis=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;
@@ -1393,7 +1424,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       if(!room){g.fillStyle=panel;g.strokeStyle=line;g.lineWidth=k;g.fillRect(x-w/2,yy-lh/2,w,lh);g.strokeRect(x-w/2,yy-lh/2,w,lh)}
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
-$('dims').onchange=e=>{S.dims=e.target.checked;buildLabels();autosave()};
+$('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
@@ -1450,6 +1481,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope})),
+    dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
@@ -1484,6 +1516,7 @@ function fromJSON(d){
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
         return{t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,.5,20),d:num(f.depth,.5,10),h:num(f.height,.25,10),m:num(f.bottom??0,0,10),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)}}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
+      dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
