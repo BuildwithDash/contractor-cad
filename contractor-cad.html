@@ -84,6 +84,16 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
     <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="stair">Stair</button><button data-t="dim">Dimension</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
   </div>
+  <details id="rmmeas"><summary>Room from measurements</summary>
+    <label for="rqn">Name</label><input id="rqn" type="text" maxlength="40" value="Room" style="width:100%">
+    <div class="pair"><div><label for="rqw">Width (left to right)</label><input id="rqw" type="text" autocomplete="off" spellcheck="false" placeholder="12'-6&quot;"></div><div><label for="rqd">Depth (top to bottom)</label><input id="rqd" type="text" autocomplete="off" spellcheck="false" placeholder="14'-0&quot;"></div></div>
+    <label for="rqm">The sizes are measured</label><select id="rqm"><option value="in">Inside, wall face to wall face</option><option value="cl">On the wall centerlines</option></select>
+    <div class="pair"><div><label for="rqx">Left edge at x</label><input id="rqx" type="text" autocomplete="off" spellcheck="false"></div><div><label for="rqz">Top edge at z</label><input id="rqz" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <label for="rqf">Floor</label><select id="rqf"></select>
+    <label class="chk"><input id="rqwall" type="checkbox" checked> Build its four walls (with the New walls settings)</label>
+    <div class="row"><button id="rqgo">Create room</button></div>
+    <p class="note">Sizes are what you type: the app does not check them against the site. With walls, inside sizes allow for the wall thickness.</p>
+  </details>
   <h2>Levels</h2>
   <div class="row"><select id="lvsel" aria-label="Level being edited"></select><button id="lvadd">Add level above</button></div>
   <div id="lvup" hidden>
@@ -259,6 +269,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
+  <div class="row"><button id="tocsv">Export takeoff (CSV)</button></div>
   <details id="ratesbox"><summary>Edit rates</summary><div class="rates" id="rates"></div>
     <div class="row"><button id="rreset">Reset to defaults</button></div></details>
   <details id="libbox"><summary>Product library</summary>
@@ -1204,6 +1215,17 @@ $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.index
 $('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
 $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
+$('rqf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
+// the new room goes 4 ft to the right of what is drawn, unless you say where
+$('rmmeas').ontoggle=()=>{if(!$('rmmeas').open)return;const xs=S.walls.flatMap(w=>[w.a[0],w.b[0]]),zs=S.walls.flatMap(w=>[w.a[1],w.b[1]]);
+  $('rqx').value=xs.length?fmt(q16(Math.max(...xs)+4)):fmt(0);$('rqz').value=zs.length?(Math.min(...zs)<0?'-':'')+fmt(Math.abs(q16(Math.min(...zs)))):fmt(0)};
+$('rqgo').onclick=()=>{const W=parseLen($('rqw').value),D=parseLen($('rqd').value),x=sLen($('rqx').value),z=sLen($('rqz').value),walls=$('rqwall').checked,inside=$('rqm').value==='in';
+  if(W===null||D===null||!(W>=2&&W<=200&&D>=2&&D<=200)){msg('Enter a width and depth from 2 to 200 ft, like 12\'-6" or 150".');return}
+  if(x===null||z===null||Math.abs(x)>5000||Math.abs(z)>5000){msg('Enter where the room goes, like 0 or 34\'-0". A minus sign goes left or up.');return}
+  const T=walls&&inside?wallT(newWall([0,0],[1,0])):0,w=q16(W+T),d=q16(D+T),x0=q16(x),z0=q16(z),P=[[x0,z0],[x0+w,z0],[x0+w,z0+d],[x0,z0+d]];
+  if(walls)P.forEach((p,i)=>S.walls.push(newWall(p.slice(),P[(i+1)%4].slice())));
+  const name=$('rqn').value.trim().slice(0,40)||'Room',m={name,floor:$('rqf').value,pts:P.map(p=>p.slice())};S.rooms.push(m);rebuild();frame(cam===ocam);
+  msg(name+' created'+(walls?' with 4 walls on centerlines '+fmt(w)+' × '+fmt(d):'')+', '+Math.round(rarea(m))+' sq ft net. Typed sizes: '+fmt(W)+' × '+fmt(D)+(inside?' inside.':' on centerlines.'))};
 $('dmo').onchange=e=>{const d=S.dsel;if(!d)return;const v=sLen(e.target.value);if(v===null||Math.abs(v)>50){msg('Enter an offset like 2\'-0" or -18", up to 50 ft.');showDim();return}d.off=v;rebuild();showDim()};
 $('dmdel').onclick=()=>{const L=LV(),i=L.dl.indexOf(S.dsel);if(i>=0)L.dl.splice(i,1);S.dsel=null;$('dmp').hidden=true;rebuild();msg('Dimension deleted.')};
 $('dmdone').onclick=()=>{S.dsel=null;$('dmp').hidden=true;rebuild();msg(hints.dim)};
@@ -1350,6 +1372,11 @@ $('lbadd').onclick=()=>{const L=id=>{const v=$(id).value.trim();if(!v)return NaN
   const r=libAdd(p);libSave();['lbn','lbuw','lbuh','lbrw','lbrh','lbfw','lbfd','lbfh','lbp','lbnote'].forEach(id=>$(id).value='');libDraw();msg(prodName(p)+(r?' updated in':' added to')+' the library.')};
 $('lbexp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'contractor-cad-library',version:1,products:LIB.map(prodJ)},null,2)],{type:'application/json'}));a.download='contractor-cad-library.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3);msg('Library saved as contractor-cad-library.json ('+LIB.length+' product'+(LIB.length===1?'':'s')+').')};
 $('lbimp').onclick=()=>$('lbfile').click();
+/* the takeoff as a spreadsheet: section, item and amount, as shown in the panel */
+function takeoffCSV(){const q=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;let sec='Summary';const out=[['Section','Item','Amount']];
+  document.querySelectorAll('#to tr').forEach(tr=>{const td=[...tr.cells].map(c=>c.textContent.trim());if(tr.classList.contains('h')){sec=td[0];return}out.push([tr.classList.contains('t')?'Total':sec,td[0],td[1]||''])});
+  return '\ufeff'+out.map(r=>r.map(q).join(',')).join('\r\n')+'\r\n'}
+$('tocsv').onclick=()=>{download(new Blob([takeoffCSV()],{type:'text/csv'}),'contractor-cad-takeoff.csv');msg('Takeoff saved as contractor-cad-takeoff.csv. Prices are your rates, not supplier quotes.')};
 $('lbfit').innerHTML=Object.keys(FX).map(k=>`<option value="${k}">${FX[k].n}</option>`).join('');
 $('lbt').onchange=()=>{const F=$('lbt').value==='fixture';$('lbdw').hidden=F;$('lbfxw').hidden=!F;$('lbfitw').hidden=!F};
 /* a fixture's product picker: products of the same kind; applying one sets its width, depth and height */

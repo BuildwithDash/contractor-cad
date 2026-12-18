@@ -143,13 +143,13 @@ The app ships no product data: the manufacturer lines below need product entries
 ### 5. Intelligent design tools (future)
 
 - [ ] Natural-language design commands
-- [ ] Room creation from supplied measurements
+- [x] Room creation from supplied measurements: Room from measurements takes a name, width and depth measured inside (wall face to wall face) or on centerlines, a position and a floor, and builds the room with or without its four walls. Inside sizes allow for the wall thickness, so the room's net area matches what was measured
 - [ ] Photo and video imports, including footage from Meta Ray-Ban glasses
 - [ ] Assisted room reconstruction from video
 - [ ] Product and manufacturer recognition
 - [ ] Automatic placement of recognized products
 - [~] Before-and-after renovation presentations: before and after views from the scope of each item, switched with one click in Present. No side-by-side view or slider yet
-- [ ] Automatic construction material lists
+- [~] Automatic construction material lists: the takeoff is calculated from the model as you draw, and Export takeoff (CSV) saves it as a spreadsheet. Prices are your rates, not supplier quotes; there is no cut list or order list by supplier SKU yet
 
 Estimated dimensions will always be marked as estimates, separate from verified measurements. Reconstruction from photos or video will not be called accurate without a scale reference and validation.
 
