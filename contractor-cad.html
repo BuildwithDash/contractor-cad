@@ -62,6 +62,11 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 body.pres #app{grid-template-columns:1fr;grid-template-rows:100%;height:100%}body.pres aside{display:none}body.pres #labels,body.pres #status{display:none}
 #cmpc{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block;cursor:ew-resize;touch-action:none}
 #cmpbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);white-space:nowrap;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
+#phv{position:absolute;inset:0;background:#15191b;z-index:5}#phc{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#phbar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
+#phbar span{display:flex;gap:6px;align-items:center}#phbar label{margin:0}#phn{font-weight:600;margin-right:auto;max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phmsg{position:absolute;left:10px;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:14px}
+ul.plain{list-style:none;padding:0;margin:6px 0}ul.plain li{display:flex;gap:6px;align-items:center;margin:4px 0}ul.plain img{width:48px;height:36px;object-fit:cover;border:1px solid var(--line)}ul.plain .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -92,6 +97,11 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <code>12'6" x 14' kitchen</code> (inside sizes; add <code>centerline</code>, <code>at 20', 0</code>, <code>no walls</code> or a floor like <code>tile</code>)<br>
     <code>door 36 x 80</code> or <code>window 36 x 48 sill 30 at 6'</code> on the wall picked with Edit wall (bare numbers are inches, rough opening; say <code>unit</code> for unit size)<br>
     <code>gable roof 8/12</code>, <code>hip roof</code>, <code>remove roof</code>, <code>wall height 9'</code>, <code>2x6 framing</code>, <code>plan view</code>, <code>3d view</code>, <code>undo</code>, <code>redo</code></p>
+  </details>
+  <details id="phbox"><summary>Site photos and video</summary>
+    <div class="row"><button id="phadd">Add photos or video</button><input id="phfile" type="file" accept="image/*,video/*" multiple hidden></div>
+    <ul id="phlist" class="plain"></ul>
+    <p class="note">Photos are kept with the project (in this browser and in saved project files), reduced to 2000 px. A video, such as footage from camera glasses, stays in the viewer only: pick frames from it to keep as photos. Measuring on a photo needs a rectangle you measured on site, on the same flat surface; the results are estimates.</p>
   </details>
   <details id="rmmeas"><summary>Room from measurements</summary>
     <label for="rqn">Name</label><input id="rqn" type="text" maxlength="40" value="Room" style="width:100%">
@@ -280,6 +290,11 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
+  <div id="phv" hidden><canvas id="phc"></canvas><video id="phvid" hidden playsinline muted preload="auto"></video>
+    <div id="phbar"><span id="phn"></span><span id="phvc" hidden><input id="phseek" type="range" min="0" max="1000" value="0" aria-label="Video position"><button id="phgrab">Keep this frame</button></span>
+    <span id="phpc"><button id="phref">Reference rectangle</button><button id="phmeas">Measure</button><button id="phclr">Clear measurements</button></span>
+    <span id="phrf" hidden><label for="phrw">Width</label><input id="phrw" type="text" autocomplete="off" spellcheck="false" style="width:6em"><label for="phrh">Height</label><input id="phrh" type="text" autocomplete="off" spellcheck="false" style="width:6em"><button id="phrok">Set</button></span>
+    <button id="phx">Close</button></div><div id="phmsg" aria-live="polite"></div></div>
   <canvas id="pt" hidden></canvas><canvas id="cmpc" hidden></canvas><div id="cmpbar" hidden><input id="cmpr" type="range" min="0" max="100" value="50" aria-label="Before and after divider"><button id="cmpsave">Save side by side</button><button id="cmpx">Close</button></div><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="presbar" hidden><span id="presba" class="seg3"><button id="prB" aria-pressed="false">Before</button><button id="prA" aria-pressed="false">After</button><button id="prE" aria-pressed="true">Both</button></span><button id="prC">Compare</button><button id="prW">Walk through</button><button id="prS">Save image</button><button id="prF" hidden>Full screen</button><button id="prX">Exit</button></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
@@ -317,7 +332,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rsel:null,rstart:null,tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={photos:[],snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rsel:null,rstart:null,tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 /* levels: each holds its own walls, rooms, floor openings and stairs. S.walls and S.rooms are the level being edited,
    so every tool works on that level; elev is the top of its subfloor, fd its floor framing depth (0 for the ground slab) */
 const newLevel=(name,elev,fd)=>({name,elev,fd:fd==null?1:fd,auto:true,walls:[],rooms:[],holes:[],stairs:[],fx:[],dl:[]});
@@ -738,8 +753,8 @@ function fxCheck(f){if(f.t!=='toilet')return'';const D=fxDir(f),s1=rayFace(f.x,f
 const MODELS={},MUNITS={m:['meters (glTF standard)',3.280839895],cm:['centimeters',.03280839895],mm:['millimeters',.003280839895],in:['inches',1/12],ft:['feet',1]};
 function modelId(u8){let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<u8.length;i++){a=Math.imul(a^u8[i],16777619);b=Math.imul(b^u8[i],2246822519)}return'm'+(a>>>0).toString(36)+(b>>>0).toString(36)+u8.length.toString(36)}
 let idbP=null;
-const idb=()=>idbP||(idbP=new Promise((ok,no)=>{try{const r=indexedDB.open('contractor-cad',1);r.onupgradeneeded=()=>r.result.createObjectStore('models');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
-const idbDo=(mode,fn)=>idb().then(db=>new Promise((ok,no)=>{const t=db.transaction('models',mode),q=fn(t.objectStore('models'));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)}));
+const idb=()=>idbP||(idbP=new Promise((ok,no)=>{try{const r=indexedDB.open('contractor-cad',2);r.onupgradeneeded=()=>['models','photos'].forEach(n=>{if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n)});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+const idbDo=(mode,fn,store='models')=>idb().then(db=>new Promise((ok,no)=>{const t=db.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)}));
 const modelKeep=(id,M)=>idbDo('readwrite',st=>st.put({name:M.name,bytes:M.bytes},id)).catch(()=>{});
 function modelParse(buf){return new Promise((ok,no)=>{const glb=new Uint8Array(buf,0,Math.min(4,buf.byteLength)).reduce((t,c)=>t+String.fromCharCode(c),'')==='glTF';
   try{new THREE.GLTFLoader().parse(glb?buf:new TextDecoder().decode(buf),'',g=>{const sc=g.scene||(g.scenes||[])[0];if(!sc)return no(new Error('the file has no scene'));sc.updateMatrixWorld(true);
@@ -1519,7 +1534,7 @@ $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>histGo(true);$('redo').onclick=()=>histGo(false);
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
   const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();histGo(!e.shiftKey)}else if(k==='y'){e.preventDefault();histGo(false)}});
-$('clear').onclick=()=>{S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
+$('clear').onclick=()=>{S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
 function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
@@ -1558,6 +1573,78 @@ $('present').onclick=presStart;$('prX').onclick=presEnd;$('prB').onclick=()=>pre
 $('prW').onclick=()=>S.walk?walkEnd():walkStart();$('prS').onclick=()=>$('png').click();$('prF').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});
 // Escape first leaves a walk, then the presentation
 addEventListener('keydown',e=>{if(e.key==='Escape'&&CMP){e.stopPropagation();cmpEnd();return}if(e.key==='Escape'&&PRES&&!S.walk&&!PT)presEnd()},true);
+/* site photos and video. A photo is kept as a JPEG data URL of at most 2000 px, by an id made from it. Measuring maps the photo onto a
+   flat surface through a rectangle measured on site (a plane-to-plane homography from its 4 corners), so lengths on that surface are
+   estimates and lengths off it are wrong */
+const PHOTOS={};let PV=null;
+const photoKeep=(id,name,data)=>idbDo('readwrite',st=>st.put({name,data},id),'photos').catch(()=>{});
+function phId(t){let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);a=Math.imul(a^c,16777619);b=Math.imul(b^c,2246822519)}return'p'+(a>>>0).toString(36)+(b>>>0).toString(36)+t.length.toString(36)}
+function phData(id){const P=PHOTOS[id]||(PHOTOS[id]={});if(P.p)return P.p;
+  return P.p=(P.data?Promise.resolve():idbDo('readonly',st=>st.get(id),'photos').then(r=>{if(!r)throw 0;P.data=r.data})).then(()=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>{P.img=im;ok(P)};im.onerror=()=>no();im.src=P.data}))
+    .catch(()=>{P.missing=true;P.p=null;throw new Error('missing')})}
+function phShrink(src,w,h){const k=Math.min(1,2000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);return{data:c.toDataURL('image/jpeg',.85),w:c.width,h:c.height}}
+function phAdd(name,src,w,h){const r=phShrink(src,w,h),id=phId(r.data);PHOTOS[id]=PHOTOS[id]||{};PHOTOS[id].data=r.data;photoKeep(id,name,r.data);
+  if(S.photos.some(f=>f.id===id))return null;if(S.photos.length>=60){msg('A project holds up to 60 photos.');return null}const f={id,name:name.slice(0,80),w:r.w,h:r.h,ref:null,m:[]};S.photos.push(f);phList();autosave();return f}
+function phList(){const ul=$('phlist');ul.textContent='';S.photos.forEach(f=>{const li=document.createElement('li'),im=document.createElement('img'),o=document.createElement('button'),x=document.createElement('button');
+  im.alt='';phData(f.id).then(P=>im.src=P.data,()=>{});o.className='grow';o.textContent=f.name+(f.ref?' (reference set)':'');o.title='Open '+f.name;o.onclick=()=>phOpen(f);
+  x.textContent='Remove';x.onclick=()=>{S.photos.splice(S.photos.indexOf(f),1);if(PV&&PV.id===f.id)phClose();phList();autosave();msg(f.name+' removed from the project.')};li.append(im,o,x);ul.append(li)})}
+$('phadd').onclick=()=>$('phfile').click();
+$('phfile').onchange=e=>{const fs=[...e.target.files];e.target.value='';let n=0;
+  fs.forEach(file=>{if(/^video\//.test(file.type)||/\.(mp4|mov|m4v|webm)$/i.test(file.name)){phVideo(file);return}
+    if(file.size>40*1024*1024){msg(file.name+' is over 40 MB.');return}const u=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{const f=phAdd(file.name,im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(u);if(f){n++;msg(n+' photo'+(n>1?'s':'')+' added. Click one under Site photos to open it.')}};
+    im.onerror=()=>{URL.revokeObjectURL(u);msg('Could not read '+file.name+' as a picture'+(/\.hei[cf]$/i.test(file.name)?': this browser does not read HEIC. Export it as JPEG first.':'.'))};im.src=u})};
+function phView(){$('phv').hidden=false;const c=$('phc'),r=$('phv').getBoundingClientRect(),k=Math.min(devicePixelRatio||1,2);c.width=Math.max(1,Math.round(r.width*k));c.height=Math.max(1,Math.round(r.height*k))}
+function phVideo(file){phClose();const v=$('phvid'),u=URL.createObjectURL(file);PV={video:file.name,url:u};phView();v.hidden=true;$('phn').textContent=file.name;$('phvc').hidden=false;$('phpc').hidden=true;$('phrf').hidden=true;
+  phSay('Loading the video…');v.onloadeddata=()=>{phDraw();phSay('Slide to a frame, then Keep this frame to add it to the photos.')};v.onseeked=()=>phDraw();v.onerror=()=>phSay('This browser cannot play '+file.name+'. Try an MP4 (H.264) copy.');v.src=u;$('phseek').value=0}
+$('phseek').oninput=e=>{const v=$('phvid');if(PV&&PV.video&&isFinite(v.duration))v.currentTime=v.duration*e.target.value/1000};
+$('phgrab').onclick=()=>{const v=$('phvid');if(!PV||!PV.video||!v.videoWidth){phSay('No frame to keep yet.');return}const t=v.currentTime,f=phAdd(PV.video.replace(/\.[^.]+$/,'')+' at '+Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+'.jpg',v,v.videoWidth,v.videoHeight);
+  phSay(f?'Frame kept as '+f.name+'.':'That frame is already in the photos.')};
+function phOpen(f){phClose();PV={id:f.id,f,mode:null,pts:[]};phView();$('phn').textContent=f.name;$('phvc').hidden=true;$('phpc').hidden=false;$('phrf').hidden=true;phSay('Loading…');
+  phData(f.id).then(()=>{if(PV&&PV.id===f.id){phDraw();phSay(f.ref?'Reference: '+fmt(f.ref.W)+' × '+fmt(f.ref.H)+'. Measure to estimate lengths on that same surface.':'Set a reference rectangle before measuring: a door, window or panel you measured, on the surface you want to measure.')}},
+    ()=>{if(PV&&PV.id===f.id)phSay('This photo is not in this browser. Open the saved project file that has it.')})}
+function phClose(){if(!PV)return;const v=$('phvid');if(PV.url){v.removeAttribute('src');v.load();URL.revokeObjectURL(PV.url)}PV=null;$('phv').hidden=true}
+const phSay=t=>$('phmsg').textContent=t;
+// photo pixels <-> canvas pixels, with the photo fitted inside the canvas
+function phFit(){const c=$('phc'),w=PV.video?$('phvid').videoWidth:PV.f.w,h=PV.video?$('phvid').videoHeight:PV.f.h,k=Math.min(c.width/w,c.height/h);return{k,x:(c.width-w*k)/2,y:(c.height-h*k)/2}}
+function phDraw(){if(!PV)return;const c=$('phc'),g=c.getContext('2d');g.fillStyle='#15191b';g.fillRect(0,0,c.width,c.height);
+  if(PV.video){const v=$('phvid');if(!v.videoWidth)return;const F=phFit();g.drawImage(v,F.x,F.y,v.videoWidth*F.k,v.videoHeight*F.k);return}
+  const P=PHOTOS[PV.id];if(!P||!P.img)return;const f=PV.f,F=phFit(),X=q=>[F.x+q[0]*F.k,F.y+q[1]*F.k],dp=c.width/Math.max(1,$('phv').getBoundingClientRect().width);g.drawImage(P.img,F.x,F.y,f.w*F.k,f.h*F.k);
+  const tag=(t,x,y,col)=>{g.font='600 '+13*dp+'px sans-serif';const w=g.measureText(t).width+10*dp;g.fillStyle='rgba(255,255,255,.92)';g.fillRect(x-w/2,y-10*dp,w,20*dp);g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y)};
+  const dot=(q,col)=>{const[x,y]=X(q);g.fillStyle=col;g.beginPath();g.arc(x,y,4*dp,0,7);g.fill()};
+  if(f.ref){g.strokeStyle='#f0b400';g.lineWidth=2*dp;g.beginPath();f.ref.q.forEach((q,i)=>{const[x,y]=X(q);i?g.lineTo(x,y):g.moveTo(x,y)});g.closePath();g.stroke();
+    const a=X(f.ref.q[0]),b=X(f.ref.q[1]),d=X(f.ref.q[3]);tag(fmt(f.ref.W)+' (measured)',(a[0]+b[0])/2,(a[1]+b[1])/2-14*dp,'#7a5b00');tag(fmt(f.ref.H)+' (measured)',(a[0]+d[0])/2,(a[1]+d[1])/2,'#7a5b00')}
+  const H=f.ref&&phH(f.ref);f.m.forEach(m=>{const[a,b]=m.map(X);g.strokeStyle='#1d6fd1';g.lineWidth=2*dp;g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke();m.forEach(q=>dot(q,'#1d6fd1'));
+    if(H)tag('≈ '+phLen(H,m)+' (estimate)',(a[0]+b[0])/2,(a[1]+b[1])/2,'#0d3f7a')});
+  PV.pts.forEach(q=>dot(q,PV.mode==='ref'?'#f0b400':'#1d6fd1'));if(PV.mode==='ref'&&PV.pts.length>1){g.strokeStyle='#f0b400';g.lineWidth=2*dp;g.beginPath();PV.pts.forEach((q,i)=>{const[x,y]=X(q);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}}
+// homography from the photo to the surface (in feet), from 4 corners clicked around the rectangle starting at any corner
+function phH(r){const P=r.q,Q=[[0,0],[r.W,0],[r.W,r.H],[0,r.H]],A=[],B=[];
+  for(let i=0;i<4;i++){const[x,y]=P[i],[u,v]=Q[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);B.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);B.push(v)}
+  for(let c=0;c<8;c++){let m=c;for(let r2=c+1;r2<8;r2++)if(Math.abs(A[r2][c])>Math.abs(A[m][c]))m=r2;if(Math.abs(A[m][c])<1e-12)return null;[A[c],A[m]]=[A[m],A[c]];[B[c],B[m]]=[B[m],B[c]];
+    for(let r2=0;r2<8;r2++){if(r2===c)continue;const k=A[r2][c]/A[c][c];if(!k)continue;for(let j=c;j<8;j++)A[r2][j]-=k*A[c][j];B[r2]-=k*B[c]}}
+  return B.map((b,i)=>b/A[i][i]).concat(1)}
+const phMap=(h,[x,y])=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+const phLen=(h,m)=>{const a=phMap(h,m[0]),b=phMap(h,m[1]);return fmt(Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*48)/48)};
+function phConvex(P){let s=0;for(let i=0;i<4;i++){const a=P[i],b=P[(i+1)%4],c=P[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1)return false;if(s&&Math.sign(z)!==s)return false;s=Math.sign(z)}return true}
+$('phref').onclick=()=>{if(!PV||PV.video)return;PV.mode='ref';PV.pts=[];$('phrf').hidden=true;phDraw();phSay('Click the 4 corners of a rectangle you measured, in order around it, starting at its top-left corner.')};
+$('phmeas').onclick=()=>{if(!PV||PV.video)return;if(!PV.f.ref){phSay('Set a reference rectangle first. Without one a photo has no scale.');return}PV.mode='meas';PV.pts=[];phDraw();phSay('Click two points on the same flat surface as the reference.')};
+$('phclr').onclick=()=>{if(!PV||PV.video)return;PV.f.m=[];PV.pts=[];phDraw();autosave();phSay('Measurements cleared.')};
+$('phx').onclick=phClose;
+$('phc').addEventListener('click',e=>{if(!PV||PV.video||!PV.mode)return;const c=$('phc'),r=c.getBoundingClientRect(),F=phFit(),k=c.width/r.width,q=[((e.clientX-r.left)*k-F.x)/F.k,((e.clientY-r.top)*k-F.y)/F.k];
+  if(q[0]<0||q[1]<0||q[0]>PV.f.w||q[1]>PV.f.h){phSay('Click on the photo.');return}PV.pts.push(q.map(v=>Math.round(v*10)/10));
+  if(PV.mode==='ref'){if(PV.pts.length<4){phDraw();phSay('Corner '+PV.pts.length+' of 4 set.');return}
+    if(!phConvex(PV.pts)){PV.pts=[];phDraw();phSay('Those corners cross or nearly line up. Click them in order around the rectangle.');return}
+    $('phrf').hidden=false;$('phrw').value=PV.f.ref?fmt(PV.f.ref.W):'';$('phrh').value=PV.f.ref?fmt(PV.f.ref.H):'';phDraw();$('phrw').focus();phSay('Enter the rectangle\'s measured width (first to second corner) and height (second to third corner), then Set.');return}
+  if(PV.pts.length<2){phDraw();phSay('Click the second point.');return}PV.f.m.push(PV.pts);PV.pts=[];phDraw();autosave();
+  phSay('About '+phLen(phH(PV.f.ref),PV.f.m[PV.f.m.length-1])+', estimated from the photo. It holds only for points on the reference surface; check it with a tape before ordering.')});
+$('phrok').onclick=()=>{if(!PV||PV.mode!=='ref'||PV.pts.length!==4)return;const W=parseLen($('phrw').value),H=parseLen($('phrh').value);
+  if(W===null||H===null||W<.1||H<.1||W>1000||H>1000){phSay('Enter the measured width and height, like 3\'-0" and 6\'-8".');return}
+  const ref={q:PV.pts,W,H};if(!phH(ref)){phSay('Could not use those corners. Click them again.');PV.pts=[];phDraw();return}PV.f.ref=ref;PV.mode=null;PV.pts=[];$('phrf').hidden=true;phDraw();phList();autosave();
+  phSay('Reference set: '+fmt(W)+' × '+fmt(H)+'. Measure to estimate other lengths on the same flat surface.')};
+addEventListener('resize',()=>{if(PV){phView();phDraw()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&PV){const t=e.target;if(t&&t.tagName==='INPUT'&&PV.mode==='ref'){PV.pts=[];PV.mode=null;$('phrf').hidden=true;phDraw();phSay('Reference cancelled.');e.stopPropagation();return}
+  if(PV.mode&&PV.pts.length){PV.pts=[];PV.mode=null;phDraw();phSay('Cancelled.')}else phClose();e.stopPropagation()}},true);
 /* compare: the same view rendered before and after, as two stills with a divider to drag, or saved side by side */
 let CMP=null;
 function phaseShot(ph,k,base){S.phase=ph;rebuild();const r=view.getBoundingClientRect();if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
@@ -1683,6 +1770,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
+  photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
   rooms:roomsJ(L0.rooms),
   drawing:UL.saved||undefined}}
 function fromJSON(d){
@@ -1722,11 +1810,16 @@ function fromJSON(d){
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
+  const ip=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a photo point is not a pair of numbers');return[num(q[0],-1e5,1e5),num(q[1],-1e5,1e5)]};
+  const photos=(Array.isArray(d.photos)?d.photos:[]).slice(0,60).map(f=>{if(!f||typeof f.id!=='string'||!/^p[a-z0-9]{3,40}$/.test(f.id))throw new Error('a photo has no id');
+    const r=f.reference,q=r&&{q:(Array.isArray(r.corners)&&r.corners.length===4?r.corners:[]).map(ip),W:num(r.width,.01,1000),H:num(r.height,.01,1000)};if(q&&q.q.length!==4)throw new Error('a photo reference needs 4 corners');
+    if(typeof f.data==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(f.data)&&!PHOTOS[f.id]){PHOTOS[f.id]={data:f.data};photoKeep(f.id,String(f.name||'photo').slice(0,80),f.data)}
+    return{id:f.id,name:String(f.name||'Photo').slice(0,80),w:num(f.width,1,1e5),h:num(f.height,1,1e5),ref:q||null,m:(Array.isArray(f.measurements)?f.measurements:[]).slice(0,200).map(m=>{if(!Array.isArray(m)||m.length!==2)throw new Error('a photo measurement needs 2 points');return m.map(ip)})}});
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
-  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
+  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
@@ -1756,7 +1849,7 @@ function applyView(d){const v=d&&d.settings&&d.settings.view;if(!v||typeof v!=='
     cam.position.fromArray(c.position);ctl.target.fromArray(c.target);cam.updateProjectionMatrix();ctl.update();return true}catch(e){return false}}
 function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return 0;const d=JSON.parse(t);fromJSON(d);return applyView(d)?2:1}catch(e){return 0}}
 const b64=buf=>{const u=new Uint8Array(buf);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)};
-$('save').onclick=()=>{const d=toJSON(),ids=[...new Set(S.levels.flatMap(L=>(L.fx||[]).filter(f=>f.t==='model').map(f=>f.mid)))],have=ids.filter(id=>MODELS[id]&&MODELS[id].bytes);
+$('save').onclick=()=>{const d=toJSON();(d.photos||[]).forEach(f=>{const P=PHOTOS[f.id];if(P&&P.data)f.data=P.data});const ids=[...new Set(S.levels.flatMap(L=>(L.fx||[]).filter(f=>f.t==='model').map(f=>f.mid)))],have=ids.filter(id=>MODELS[id]&&MODELS[id].bytes);
   if(have.length)d.models=have.map(id=>({id,name:MODELS[id].name,data:b64(MODELS[id].bytes)}));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='contractor-cad-project.json';a.click();
   msg('Project saved as contractor-cad-project.json'+(have.length?', with '+have.length+' 3D model'+(have.length>1?'s':''):'')+'.'+(have.length<ids.length?' '+(ids.length-have.length)+' model file'+(ids.length-have.length>1?'s are':' is')+' missing from this browser and not included.':''))};
