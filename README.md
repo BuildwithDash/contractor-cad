@@ -129,16 +129,16 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 
 ### 4. Manufacturer product libraries
 
-- [x] Expandable product library for doors and windows (manufacturer, series, model, unit size, rough opening, finishes, source, date checked, optional price, notes). You enter each product from the manufacturer's documents; the library is kept in the browser, shared by every project, and exports and imports as a JSON file. Manufacturer, model and source are required and the rough opening must be 0 to 6 in larger than the unit. Picking a product for a door or window sets its sizes and keeps its centre; typing other sizes makes it generic again. The project keeps its own copy of each product used, the takeoff schedule names it, and its price replaces the generic door or window rate
+- [x] Expandable product library for doors, windows, cabinets, fixtures and appliances (manufacturer, series, model, unit size, rough opening, finishes, source, date checked, optional price, notes). You enter each product from the manufacturer's documents; the library is kept in the browser, shared by every project, and exports and imports as a JSON file. Manufacturer, model and source are required and the rough opening must be 0 to 6 in larger than the unit. Picking a product for a door or window sets its sizes and keeps its centre; typing other sizes makes it generic again. The project keeps its own copy of each product used, the takeoff schedule names it, and its price replaces the generic door or window rate. Cabinets, fixtures and appliances are entered with their kind (toilet, vanity, range…), width, depth and height; picking one for a placed item sets its size, and its price replaces the generic rate for that item
 - [ ] Andersen windows and doors
 - [ ] Therma-Tru exterior doors
 - [ ] Kohler tubs, toilets, sinks and fixtures
 - [ ] Marvin and Pella windows
 - [ ] AZEK trim and decking
-- [~] Kitchen cabinets, bathroom vanities and appliances: generic typical-size items for layout and takeoff; no manufacturer product data yet
+- [~] Kitchen cabinets, bathroom vanities and appliances: generic typical-size items for layout and takeoff, and library products you enter for them; no manufacturer product data is shipped
 - [ ] Import manufacturer-provided 3D models where available and permitted
 
-The app ships no product data: the manufacturer lines below need product entries you have checked yourself, and the library does not yet cover cabinets, fixtures or trim. Only verified products with a source reference go in the library. Generic items are labeled generic and never presented as a specific product.
+The app ships no product data: the manufacturer lines below need product entries you have checked yourself, and the library does not yet cover trim or decking. Only verified products with a source reference go in the library. Generic items are labeled generic and never presented as a specific product.
 
 ### 5. Intelligent design tools (future)
 
@@ -175,7 +175,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - Ambient occlusion is screen-space: it only sees what is on screen, so shading can change near the edges of the view, and it is approximate next to glass (glass is ignored). It needs WebGL 2 for a precise depth buffer; it is not used in plan view. Not yet tested on a real iPad or in Safari.
 - Placed dimensions measure the two points you clicked: they do not follow a wall that is moved later, and they are drawn on the level being edited only.
 - Labor is a percentage of each section's material cost, not hours by task or crew rates. It has no default values: enter your own.
-- Product library: doors and windows only. A product is applied from the Move / resize panel after the door or window is placed; the Add door and Add window tools still place generic units. The sizes are whatever you typed: the app cannot check them against the manufacturer. Products are drawn with the generic door and window model. The library lives in this browser's storage, so export it to move it to another device.
+- Product library: doors, windows, cabinets, fixtures and appliances (not trim, decking or roofing). A product is applied from the Move / resize or Cabinets and fixtures panel after the item is placed; the placing tools still place generic items. The sizes are whatever you typed: the app cannot check them against the manufacturer. Products are drawn with the generic models. The library lives in this browser's storage, so export it to move it to another device.
 - Cabinets and fixtures: each cabinet gets its own countertop piece, so a run shows joints and is counted piece by piece. Items do not cut or avoid each other, and only the toilet's clearances are checked (against walls, not other fixtures or door swings). Sizes are typical generic sizes: enter the sizes of the products you will install. Wall cabinets are drawn at 54 in above the floor by default.
 - Skylights and chimneys: the roof is not cut open under them in the 3D model (the takeoff deducts the openings), crickets are counted but not drawn, and a chimney always starts at the first floor. Skylight sizes are generic rough openings, not manufacturer units. Chimney flues, clearances to combustibles and appliance requirements are not checked. The 10 ft check measures roof surfaces only, not other parts of the building such as walls above the roof.
 - The slab and rooms need walls that meet exactly (use corner snapping). Walls that stop short of each other do not close a space.

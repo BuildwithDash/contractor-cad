@@ -122,6 +122,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
       <div id="fxfw"><label for="fxf">Cabinet finish</label><select id="fxf"></select></div>
       <div id="fxcw"><label for="fxc">Countertop</label><select id="fxc"></select></div>
       <label for="fxsc">Scope</label><select id="fxsc" class="scope"></select>
+      <label for="fxprod">Product</label><select id="fxprod" style="width:100%"></select><p class="note" id="fxprodi" style="margin:4px 0 0"></p>
       <p class="note" id="fxi" style="margin:4px 0"></p>
       <div class="row"><button id="fxrot">Turn 90°</button><button id="fxdup">Duplicate beside</button><button id="fxdel">Remove</button><button id="fxdone">Done</button></div>
     </div>
@@ -264,12 +265,17 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note">Your own list of doors and windows, kept in this browser and shared by every project. Enter each product from the manufacturer's current documents: the unit size, the rough opening and where you found them. Nothing is filled in for you.</p>
     <ul id="libl" class="lib"></ul>
     <h3 class="libh">Add a product</h3>
-    <label for="lbt">Type</label><select id="lbt"><option value="window">Window</option><option value="door">Door</option></select>
+    <label for="lbt">Type</label><select id="lbt"><option value="window">Window</option><option value="door">Door</option><option value="fixture">Cabinet, fixture or appliance</option></select>
+    <div id="lbfitw" hidden><label for="lbfit">Kind</label><select id="lbfit"></select></div>
     <label for="lbm">Manufacturer</label><input id="lbm" type="text" maxlength="60" autocomplete="off">
     <label for="lbs">Series or line (optional)</label><input id="lbs" type="text" maxlength="60" autocomplete="off">
     <label for="lbn">Model or size code</label><input id="lbn" type="text" maxlength="60" autocomplete="off">
+    <div id="lbdw">
     <div class="pair"><div><label for="lbuw">Unit width</label><input id="lbuw" type="text" autocomplete="off" spellcheck="false"></div><div><label for="lbuh">Unit height</label><input id="lbuh" type="text" autocomplete="off" spellcheck="false"></div></div>
     <div class="pair"><div><label for="lbrw">Rough opening width</label><input id="lbrw" type="text" autocomplete="off" spellcheck="false"></div><div><label for="lbrh">Rough opening height</label><input id="lbrh" type="text" autocomplete="off" spellcheck="false"></div></div>
+    </div>
+    <div id="lbfxw" hidden><div class="pair"><div><label for="lbfw">Width</label><input id="lbfw" type="text" autocomplete="off" spellcheck="false"></div><div><label for="lbfd">Depth</label><input id="lbfd" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <label for="lbfh">Height</label><input id="lbfh" type="text" autocomplete="off" spellcheck="false"></div>
     <label for="lbf">Finishes (optional, separated by commas)</label><input id="lbf" type="text" maxlength="200" autocomplete="off">
     <label for="lbsrc">Source: document, page or web address</label><input id="lbsrc" type="text" maxlength="300" autocomplete="off">
     <div class="pair"><div><label for="lbd">Checked on</label><input id="lbd" type="date"></div><div><label for="lbp">Price each (optional)</label><input id="lbp" type="text" inputmode="decimal" autocomplete="off"></div></div>
@@ -984,15 +990,19 @@ function takeoff(){
       G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+(Gs.n-1)+' treads at '+ins(Gs.t)+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   if(nr){c.paint=paint*R('paint');G.int.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
-  const fq={lf:{base:0,wall:0},n:{},top:{},dem:0};
+  const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
   eachLevel(Lv=>(Lv.fx||[]).forEach(f=>{const sc=scopeOf(f),D=FX[f.t];if(sc==='demo'){fq.dem++;return}if(sc!=='new'){kept[sc][3]++;return}
-    if(f.t==='base'||f.t==='sinkbase')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
+    if(f.prod){const k=prodName(f.prod)+' ('+FX[f.t].n.toLowerCase()+')',e=fq.ps[k]||(fq.ps[k]={n:0,pr:f.prod.price});e.n++}
+    if(f.prod&&f.prod.price!=null){fq.pp+=f.prod.price;fq.pn++}
+    else if(f.t==='base'||f.t==='sinkbase')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
     if(D.sink)fq.n.sink=(fq.n.sink||0)+1;if(D.top)fq.top[f.top]=(fq.top[f.top]||0)+f.w*(f.d+1/12)}));
   if(fq.lf.base){c.cabb=fq.lf.base*R('cabbase');G.int.push(['Base cabinets ('+fmt(fq.lf.base)+')',usd(c.cabb)])}
   if(fq.lf.wall){c.cabw=fq.lf.wall*R('cabwall');G.int.push(['Wall cabinets ('+fmt(fq.lf.wall)+')',usd(c.cabw)])}
   Object.keys(fq.top).forEach(k=>{const a=fq.top[k];c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft)',usd(c['ct'+k])])});
   const FN={tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
   Object.keys(FN).forEach(k=>{const n=fq.n[k];if(!n)return;c['fx'+k]=n*R(FN[k][1]);G.int.push([FN[k][0]+' ('+n+')',usd(c['fx'+k])])});
+  Object.keys(fq.ps).sort().forEach(k=>{const e=fq.ps[k];G.int.push([e.n+' × '+esc(k),e.pr!=null?cents(e.pr)+' each':'generic rate'])});
+  if(fq.pn){c.fxprod=fq.pp;G.int.push(['Cabinets, fixtures and appliances at product prices ('+fq.pn+')',usd(c.fxprod)])}
   if(fq.dem){c.dfx=fq.dem*R('demofix');G.demo.push(['Remove cabinets, fixtures and appliances ('+fq.dem+')',usd(c.dfx)])}
   // the schedule lists the openings that will be there when the job is done
   const sched={};S.levels.forEach(Lv=>Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;w.o.forEach(o=>{if(scopeOf(o)!=='new')return;const key=o.type+' '+ins(o.uw)+' × '+ins(o.uh)+'|'+ins(o.w)+' × '+ins(o.h)+'|'+(o.prod?prodName(o.prod):'');sched[key]=(sched[key]||0)+1})}));
@@ -1286,23 +1296,28 @@ $('odone').onclick=()=>{setSel(null);msg(hints.move)};
 const LIBKEY='contractor-cad:library';let PAPPLY=null;
 const prodName=p=>[p.manufacturer,p.series,p.model].filter(Boolean).join(' ');
 const prodFits=(p,n)=>[[p.unitW,n.uw],[p.unitH,n.uh],[p.roW,n.w],[p.roH,n.h]].every(([a,b])=>Math.abs(a/12-b)<1/192);
-const prodJ=p=>({id:p.id,type:p.type,manufacturer:p.manufacturer,series:p.series||undefined,model:p.model,unitWidth:p.unitW,unitHeight:p.unitH,roughWidth:p.roW,roughHeight:p.roH,
+const prodJ=p=>({id:p.id,type:p.type,manufacturer:p.manufacturer,series:p.series||undefined,model:p.model,...(p.type==='fixture'?{fits:p.fits,width:p.W,depth:p.D,height:p.H}:{unitWidth:p.unitW,unitHeight:p.unitH,roughWidth:p.roW,roughHeight:p.roH}),
   finishes:p.finishes.length?p.finishes.slice():undefined,source:p.source,checked:p.checked||undefined,price:p.price??undefined,notes:p.notes||undefined});
 /* every product is checked the same way, whether typed, imported or read from a project */
 function prodParse(d,type){const bad=t=>{throw new Error('a product '+t)};if(!d||typeof d!=='object')bad('is not readable');
   const str=(v,max,need,what)=>{if(v==null||v==='')return need?bad('has no '+what):'';if(typeof v!=='string')bad('has an unreadable '+what);v=v.trim();if(need&&!v)bad('has no '+what);if(v.length>max)bad('has a '+what+' over '+max+' characters');return v};
-  const t=d.type;if(t!=='door'&&t!=='window')bad('is not a door or window');if(type&&t!==type)bad('is a '+t+' on a '+type);
+  const t=d.type;if(!['door','window','fixture'].includes(t))bad('is not a door, window or fixture');if(type&&t!==type)bad('is a '+t+' on a '+type);const fx=t==='fixture';
+  if(fx&&!(typeof d.fits==='string'&&FX.hasOwnProperty(d.fits)))bad('does not say which kind of cabinet, fixture or appliance it is');
   const inch=(v,what)=>{v=+v;if(!isFinite(v)||v<6||v>240)bad('has a '+what+' outside 6 to 240 inches');return Math.round(v*16)/16};
   const p={id:str(d.id,40,false,'id')||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),type:t,manufacturer:str(d.manufacturer,60,true,'manufacturer'),series:str(d.series,60,false,'series'),
-    model:str(d.model,60,true,'model'),unitW:inch(d.unitWidth,'unit width'),unitH:inch(d.unitHeight,'unit height'),roW:inch(d.roughWidth,'rough opening width'),roH:inch(d.roughHeight,'rough opening height'),
+    model:str(d.model,60,true,'model'),...(fx?{fits:d.fits,W:inch(d.width,'width'),D:inch(d.depth,'depth'),H:inch(d.height,'height')}:{unitW:inch(d.unitWidth,'unit width'),unitH:inch(d.unitHeight,'unit height'),roW:inch(d.roughWidth,'rough opening width'),roH:inch(d.roughHeight,'rough opening height')}),
     finishes:(Array.isArray(d.finishes)?d.finishes:[]).slice(0,20).map(f=>str(f,40,false,'finish')).filter(Boolean),source:str(d.source,300,true,'source'),
     checked:str(d.checked,10,false,'checked date'),notes:str(d.notes,200,false,'note')};
   if(p.checked&&!/^\d{4}-\d{2}-\d{2}$/.test(p.checked))bad('has a checked date that is not YYYY-MM-DD');
   if(d.price!=null&&d.price!==''){const v=+d.price;if(!isFinite(v)||v<0||v>1e6)bad('has a price outside 0 to 1,000,000');p.price=Math.round(v*100)/100}
+  if(fx)return p;
   if(!(p.roW>=p.unitW&&p.roH>=p.unitH&&p.roW-p.unitW<=6&&p.roH-p.unitH<=6))bad('needs a rough opening 0 to 6 in larger than the unit each way');
   if(p.roW<18||p.roH<12)bad('needs a rough opening of at least 18 × 12 in');
   return p}
 /* a product read from a project has to match the opening it is on */
+const fxFits=(p,f)=>[[p.W,f.w],[p.D,f.d],[p.H,f.h]].every(([a,b])=>Math.abs(a/12-b)<1/192);
+function fxProdOn(f,q){const p=prodParse(f.product,'fixture');if(p.fits!==f.type)throw new Error('a '+FX[f.type].n.toLowerCase()+' carries a product for a '+FX[p.fits].n.toLowerCase());
+  if(!fxFits(p,q))throw new Error('a '+FX[f.type].n.toLowerCase()+' does not match the sizes of its product ('+prodName(p)+')');return p}
 function prodOn(o){const p=prodParse(o.product,o.type);if(!prodFits(p,{uw:+o.unitWidth,uh:+o.unitHeight,w:+o.width,h:+o.height}))throw new Error('an opening does not match the sizes of its product ('+prodName(p)+')');return p}
 let LIB=[];try{const d=JSON.parse(localStorage.getItem(LIBKEY)||'[]');(Array.isArray(d)?d:[]).forEach(x=>{try{LIB.push(prodParse(x))}catch(e){}})}catch(e){}
 const libSave=()=>{try{localStorage.setItem(LIBKEY,JSON.stringify(LIB.map(prodJ)))}catch(e){}};
@@ -1311,8 +1326,8 @@ function libAdd(p){const i=LIB.findIndex(q=>q.type===p.type&&q.manufacturer.toLo
 function libDraw(){const ul=$('libl');ul.textContent='';
   if(!LIB.length){const li=document.createElement('li');li.className='note';li.style.display='block';li.textContent='No products yet.';ul.append(li)}
   LIB.slice().sort((a,b)=>(a.type+prodName(a)).localeCompare(b.type+prodName(b))).forEach(p=>{const li=document.createElement('li'),d=document.createElement('div'),b=document.createElement('button');
-    const h=document.createElement('div');h.textContent=(p.type==='door'?'Door: ':'Window: ')+prodName(p);
-    const n=document.createElement('div');n.className='note';n.textContent='Unit '+inn(p.unitW)+' × '+inn(p.unitH)+', RO '+inn(p.roW)+' × '+inn(p.roH)+(p.price!=null?', '+cents(p.price)+' each':'')+'. Source: '+p.source+(p.checked?' (checked '+p.checked+')':'');
+    const h=document.createElement('div'),F=p.type==='fixture';h.textContent=(F?FX[p.fits].n+': ':p.type==='door'?'Door: ':'Window: ')+prodName(p);
+    const n=document.createElement('div');n.className='note';n.textContent=(F?inn(p.W)+' wide × '+inn(p.D)+' deep × '+inn(p.H)+' high':'Unit '+inn(p.unitW)+' × '+inn(p.unitH)+', RO '+inn(p.roW)+' × '+inn(p.roH))+(p.price!=null?', '+cents(p.price)+' each':'')+'. Source: '+p.source+(p.checked?' (checked '+p.checked+')':'');
     d.append(h,n);b.textContent='Delete';b.setAttribute('aria-label','Delete '+prodName(p));b.onclick=()=>{LIB.splice(LIB.indexOf(p),1);libSave();libDraw();showSel();msg(prodName(p)+' removed from the library. Openings that use it keep their copy.')};
     li.append(d,b);ul.append(li)});showSel()}
 function showProd(o){const s=$('oprod');s.textContent='';const add=(v,t)=>{const e=document.createElement('option');e.value=v;e.textContent=t;s.append(e)};
@@ -1328,13 +1343,24 @@ $('oprod').onchange=e=>{const o=S.sel;if(!o)return;const v=e.target.value;
   $('uw').value=fmt(p.unitW/12);$('uh').value=fmt(p.unitH/12);$('ow').value=fmt(p.roW/12);$('oh').value=fmt(p.roH/12);$('oo').value=fmt(cx-p.roW/24);
   PAPPLY=prodParse(prodJ(p));try{resizeSel()}finally{PAPPLY=null}};
 $('lbadd').onclick=()=>{const L=id=>{const v=$(id).value.trim();if(!v)return NaN;const f=parseLen(v);return f==null?NaN:f*12};
-  const raw={type:$('lbt').value,manufacturer:$('lbm').value,series:$('lbs').value,model:$('lbn').value,unitWidth:L('lbuw'),unitHeight:L('lbuh'),roughWidth:L('lbrw'),roughHeight:L('lbrh'),
+  const F=$('lbt').value==='fixture',raw={type:$('lbt').value,manufacturer:$('lbm').value,series:$('lbs').value,model:$('lbn').value,...(F?{fits:$('lbfit').value,width:L('lbfw'),depth:L('lbfd'),height:L('lbfh')}:{unitWidth:L('lbuw'),unitHeight:L('lbuh'),roughWidth:L('lbrw'),roughHeight:L('lbrh')}),
     finishes:$('lbf').value.split(',').map(x=>x.trim()).filter(Boolean),source:$('lbsrc').value,checked:$('lbd').value,price:$('lbp').value.replace(/[$,\s]/g,''),notes:$('lbnote').value};
-  if([raw.unitWidth,raw.unitHeight,raw.roughWidth,raw.roughHeight].some(isNaN)){msg('Enter all four sizes, like 35 1/2" or 2\'-11 1/2".');return}
+  if((F?[raw.width,raw.depth,raw.height]:[raw.unitWidth,raw.unitHeight,raw.roughWidth,raw.roughHeight]).some(isNaN)){msg('Enter all '+(F?'three':'four')+' sizes, like 35 1/2" or 2\'-11 1/2".');return}
   let p;try{p=prodParse(raw)}catch(e){msg('Not added: '+e.message.replace(/^a product/,'the product')+'.');return}
-  const r=libAdd(p);libSave();['lbn','lbuw','lbuh','lbrw','lbrh','lbp','lbnote'].forEach(id=>$(id).value='');libDraw();msg(prodName(p)+(r?' updated in':' added to')+' the library.')};
+  const r=libAdd(p);libSave();['lbn','lbuw','lbuh','lbrw','lbrh','lbfw','lbfd','lbfh','lbp','lbnote'].forEach(id=>$(id).value='');libDraw();msg(prodName(p)+(r?' updated in':' added to')+' the library.')};
 $('lbexp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'contractor-cad-library',version:1,products:LIB.map(prodJ)},null,2)],{type:'application/json'}));a.download='contractor-cad-library.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3);msg('Library saved as contractor-cad-library.json ('+LIB.length+' product'+(LIB.length===1?'':'s')+').')};
 $('lbimp').onclick=()=>$('lbfile').click();
+$('lbfit').innerHTML=Object.keys(FX).map(k=>`<option value="${k}">${FX[k].n}</option>`).join('');
+$('lbt').onchange=()=>{const F=$('lbt').value==='fixture';$('lbdw').hidden=F;$('lbfxw').hidden=!F;$('lbfitw').hidden=!F};
+/* a fixture's product picker: products of the same kind; applying one sets its width, depth and height */
+function showFxProd(f){const s=$('fxprod');s.textContent='';const add=(v,t)=>{const e=document.createElement('option');e.value=v;e.textContent=t;s.append(e)};
+  add('','Generic '+FX[f.t].n.toLowerCase());if(f.prod)add('cur',prodName(f.prod)+' (in this project)');
+  LIB.filter(p=>p.type==='fixture'&&p.fits===f.t&&!(f.prod&&p.id===f.prod.id&&fxFits(p,f))).forEach(p=>add(p.id,prodName(p)+' — '+inn(p.W)+' × '+inn(p.D)+' × '+inn(p.H)));s.value=f.prod?'cur':'';
+  const p=f.prod;$('fxprodi').textContent=p?inn(p.W)+' wide × '+inn(p.D)+' deep × '+inn(p.H)+' high'+(p.finishes.length?'. Finishes: '+p.finishes.join(', '):'')+(p.price!=null?'. Price '+cents(p.price)+' each':'')+'. Source: '+p.source+(p.checked?', checked '+p.checked:'')+(p.notes?'. '+p.notes:'')+'. These are the sizes you entered; typing other sizes makes it generic again.'
+    :'A generic item at typical sizes. Pick a product from your library, or enter the sizes of the one you will install.'}
+$('fxprod').onchange=e=>{const f=S.fsel;if(!f)return;const v=e.target.value;if(v==='cur')return;
+  if(v===''){if(f.prod){const n=prodName(f.prod);delete f.prod;rebuild();showFx();msg('This '+FX[f.t].n.toLowerCase()+' is generic again; it keeps the sizes of '+n+'.')}return}
+  const p=LIB.find(q=>q.id===v);if(!p)return showFx();f.w=q16(p.W/12);f.d=q16(p.D/12);f.h=q16(p.H/12);f.prod=prodParse(prodJ(p));rebuild();showFx();msg(FX[f.t].n+' is now '+prodName(p)+', '+inn(p.W)+' × '+inn(p.D)+' × '+inn(p.H)+'.')};
 function libImport(d){if(!d||d.app!=='contractor-cad-library'||!Array.isArray(d.products))throw new Error('it is not a Contractor CAD product library');
   let a=0,u=0;const bad=[];d.products.slice(0,2000).forEach((x,i)=>{try{libAdd(prodParse(x))?u++:a++}catch(e){bad.push((i+1)+': '+e.message)}});libSave();libDraw();
   return 'Library: '+a+' added, '+u+' updated'+(bad.length?', '+bad.length+' skipped ('+bad.slice(0,3).join('; ')+(bad.length>3?'; …':'')+')':'')+'.'}
@@ -1482,7 +1508,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
-    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope})),
+    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined})),
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
@@ -1516,8 +1542,8 @@ function fromJSON(d){
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
   const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
-        return{t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,.5,20),d:num(f.depth,.5,10),h:num(f.height,.25,10),m:num(f.bottom??0,0,10),
-          ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)}}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
+        const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,.5,20),d:num(f.depth,.5,10),h:num(f.height,.25,10),m:num(f.bottom??0,0,10),
+          ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
@@ -2070,8 +2096,9 @@ function fxClick(e){setRay(e);const h=ray.intersectObjects(root.children,true).f
 function showFx(){const f=S.fsel;$('fxs').hidden=!f;if(!f)return;const D=FX[f.t];$('fxsh').textContent=D.n;
   $('fxx').value=fmt(f.x);$('fxz').value=fmt(f.z);$('fxw').value=fmt(f.w);$('fxd').value=fmt(f.d);$('fxhh').value=fmt(f.h);$('fxm').value=fmt(f.m);$('fxr').value=String(f.r);
   $('fxfw').hidden=!D.cab;if(D.cab)$('fxf').value=f.fin;$('fxcw').hidden=!D.top;if(D.top)$('fxc').value=f.top;$('fxsc').value=scopeOf(f);
-  const c=fxCheck(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+'.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
-const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value);if(v===null||v<lo||v>hi){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);rebuild();showFx()};
+  showFxProd(f);const c=fxCheck(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+'.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
+const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value);if(v===null||v<lo||v>hi){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);
+  let note='';if(f.prod&&!fxFits(f.prod,f)){note='Those sizes no longer match '+prodName(f.prod)+', so it is generic again.';delete f.prod}rebuild();showFx();if(note)msg(note)};
 $('fxx').onchange=fxSet('fxx','x',-1e4,1e4);$('fxz').onchange=fxSet('fxz','z',-1e4,1e4);$('fxw').onchange=fxSet('fxw','w',.5,20);$('fxd').onchange=fxSet('fxd','d',.5,10);
 $('fxhh').onchange=fxSet('fxhh','h',.25,10);$('fxm').onchange=fxSet('fxm','m',0,10);
 $('fxr').onchange=()=>{const f=S.fsel,v=parseFloat($('fxr').value);if(!f)return;if(!isFinite(v)){msg('Enter an angle in degrees, like 90.');showFx();return}f.r=((Math.round(v*100)/100)%360+360)%360;rebuild();showFx()};
