@@ -1085,7 +1085,7 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+const hints={dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
 function setTool(t){endDrag(true);$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();
@@ -1134,6 +1134,8 @@ cv.addEventListener('pointerdown',e=>{if(S.tool!=='move'||e.button!==0)return;
   const w=S.walls[h.object.userData.wi],o=w.o[h.object.userData.oi];
   drag={o,w,w0:w,x0:o.x,off:localX(h)-o.x};ctl.enabled=false;if(S.sel!==o)setSel(o);cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
 cv.addEventListener('pointermove',e=>{
+  if(pdrag){pdMove(e);return}
+  if(!e.buttons&&['wsel','room','fx'].includes(S.tool)&&(S.wsel||S.rsel||S.fsel))cv.style.cursor=pdHit(e)?'grab':'';
   if(drag){dragTo(e);return}
   if(S.tool==='move'){const h=wallHit(e);cv.style.cursor=h&&h.object.userData.oi!==undefined?'grab':''}
   if(S.tool==='room'||S.tool==='hole'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
@@ -1143,9 +1145,30 @@ cv.addEventListener('pointermove',e=>{
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
 });
+/* drag the selected wall (Edit wall), room (Draw room) or fixture (Cabinets and fixtures) across the plan. The offset snaps to the
+   snap setting; walls that meet a dragged wall stretch to follow it. Esc puts it back */
+let pdrag=null;
+function pdHit(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>{const u=x.object.userData;return u.wi!==undefined||u.ri!==undefined||u.fi!==undefined});if(!h)return null;const u=h.object.userData;
+  if(S.tool==='wsel'&&S.wsel&&u.wi!==undefined&&S.walls[u.wi]===S.wsel)return S.wsel;
+  if(S.tool==='room'&&S.rsel&&!S.rstart&&u.ri!==undefined&&S.rooms[u.ri]===S.rsel)return S.rsel;
+  if(S.tool==='fx'&&S.fsel&&u.fi!==undefined&&LV().fx[u.fi]===S.fsel)return S.fsel;return null}
+cv.addEventListener('pointerdown',e=>{if(e.button!==0||drag||pdrag||!['wsel','room','fx'].includes(S.tool))return;const it=pdHit(e),p=it&&rawPt(e);if(!p)return;
+  pdrag={k:S.tool,it,p0:p,d:[0,0],moved:false,walls:S.walls.map(q=>[q,q.a.slice(),q.b.slice()]),pts:it.pts?it.pts.map(q=>q.slice()):null,x0:it.x,z0:it.z};
+  ctl.enabled=false;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+function pdPut(d,P=pdrag){if(P.k==='wsel'){P.walls.forEach(([q,a,b])=>{q.a=a.slice();q.b=b.slice()});return d?wallShift(P.it,d):{n:0}}
+  if(P.k==='room')P.it.pts=P.pts.map(q=>d?[clean(q[0]+d[0]),clean(q[1]+d[1])]:q.slice());else{P.it.x=d?clean(P.x0+d[0]):P.x0;P.it.z=d?clean(P.z0+d[1]):P.z0}return{n:0}}
+function pdMove(e){const P=pdrag,p=rawPt(e);if(!p)return;const sn=S.snap,d=[0,1].map(i=>q16(Math.round((p[i]-P.p0[i])/sn)*sn));if(d[0]===P.d[0]&&d[1]===P.d[1])return;
+  const r=pdPut(d);if(r.bad){pdPut(P.d);msg(shortMsg(r.bad));return}P.d=d;P.n=r.n;P.moved=true;rebuild();msg('Moving '+(offTxt(d)||'back to where it was')+'. Release to place it; Esc puts it back.')}
+const pdName=P=>P.k==='wsel'?'Wall':P.k==='room'?P.it.name:P.it.t==='model'?(P.it.mn||'Model'):FX[P.it.t].n;
+function pdEnd(cancel){const P=pdrag;if(!P)return;pdrag=null;ctl.enabled=true;cv.style.cursor='';if(!P.moved)return;
+  if(cancel){pdPut(null,P);rebuild();msg('Move cancelled.')}
+  else if(!P.d[0]&&!P.d[1])msg(pdName(P)+' is back where it was.');
+  else msg(pdName(P)+' moved '+offTxt(P.d)+(P.k==='wsel'?(P.n?'; '+P.n+' connected wall'+(P.n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.':P.k==='room'?'. Walls stay where they were.':'.'));
+  if(P.k==='wsel')showWall();else if(P.k==='fx')showFx();down=null}
 let down=null;
 cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY,e.button]);
 cv.addEventListener('pointerup',e=>{
+  if(pdrag){const m=pdrag.moved;pdEnd(false);if(m)return}
   if(drag){endDrag(false);return}
   if(S.tool==='move'){if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<=4&&S.sel){const h=wallHit(e);if(!h||h.object.userData.oi===undefined){setSel(null);msg(hints.move)}}return}
   if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
@@ -1207,7 +1230,7 @@ cv.addEventListener('pointerup',e=>{
     const f=fitX(w,o,localX(h));if(f.err){msg(f.err);return}
     o.x=f.x;w.o.push(o);rebuild()}
 });
-cv.addEventListener('pointercancel',()=>endDrag(true));
+cv.addEventListener('pointercancel',()=>{pdEnd(true);endDrag(true)});
 /* type a length while drawing a wall: it runs from the last corner toward the pointer */
 function vcbOpen(ch){$('vcb').hidden=false;const i=$('vcbi');i.value=ch||'';i.focus();msg('Type the wall length, then Enter.')}
 function vcbClose(){$('vcb').hidden=true;$('vcbi').value='';cv.focus&&cv.focus()}
@@ -1220,7 +1243,7 @@ $('vcbi').onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){vcbClose();msg(
 addEventListener('keydown',e=>{if(S.tool!=='wall'||!S.start||!$('vcb').hidden)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
   if(/^[0-9.]$/.test(e.key)){e.preventDefault();vcbOpen(e.key)}});
 cv.addEventListener('dblclick',()=>{if(S.tool==='wall'){S.start=null;line.visible=false;msg(hints.wall)}});
-addEventListener('keydown',e=>{if(e.key==='Escape'){endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&(S.tool==='wall'||S.tool==='dim')){S.start=null;line.visible=false;msg(hints[S.tool])}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){pdEnd(true);endDrag(true);if(S.rstart){S.rstart=null;rect.visible=false;msg(hints.room)}}if(e.key==='Escape'&&(S.tool==='wall'||S.tool==='dim')){S.start=null;line.visible=false;msg(hints[S.tool])}});
 
 /* controls */
 document.querySelectorAll('#tools button').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
@@ -1331,14 +1354,16 @@ function offsetIn(k){const dx=sLen($(k+'dx').value),dz=sLen($(k+'dz').value);
   if(dx===null||dz===null){msg('Enter offsets like 2\'-6", -18" or 0. A minus sign moves left or up the plan.');return null}
   if(!dx&&!dz){msg('Enter how far to move or copy it.');return null}if(Math.abs(dx)>1000||Math.abs(dz)>1000){msg('Offsets are limited to 1000 ft.');return null}return[dx,dz]}
 const offTxt=([dx,dz])=>[dx&&fmt(Math.abs(dx))+(dx>0?' right':' left'),dz&&fmt(Math.abs(dz))+(dz>0?' down':' up')].filter(Boolean).join(' and ');
-$('swmv').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;
-  const moved=[];S.walls.forEach(q=>{if(q===w)return;['a','b'].forEach(k=>{const e=['a','b'].find(j=>Math.hypot(q[k][0]-w[j][0],q[k][1]-w[j][1])<1e-6);if(e)moved.push([q,k,q[k].slice(),[clean(q[k][0]+d[0]),clean(q[k][1]+d[1])]])})});
+/* move a wall by d; the ends of walls that meet it move too. Returns the wall that would get too short, or the number stretched */
+function wallShift(w,d){const moved=[];S.walls.forEach(q=>{if(q===w)return;['a','b'].forEach(k=>{const e=['a','b'].find(j=>Math.hypot(q[k][0]-w[j][0],q[k][1]-w[j][1])<1e-6);if(e)moved.push([q,k,q[k].slice(),[clean(q[k][0]+d[0]),clean(q[k][1]+d[1])]])})});
   moved.forEach(([q,k,,n])=>q[k]=n);
   const bad=moved.find(([q,k,o])=>{const f=k==='a'?q.b:q.a,ov=[(k==='a'?f[0]-o[0]:o[0]-f[0]),(k==='a'?f[1]-o[1]:o[1]-f[1])],nv=[q.b[0]-q.a[0],q.b[1]-q.a[1]];
     return wlen(q)<.5||ov[0]*nv[0]+ov[1]*nv[1]<=0||q.o.some(o=>o.x+o.w/2+.5>wlen(q))});
-  if(bad){moved.forEach(([q,k,o])=>q[k]=o);msg('That would make a connected wall too short'+(wlen(bad[0])<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.');return}
-  w.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];w.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];rebuild();showWall();
-  const n=new Set(moved.map(m=>m[0])).size;msg('Wall moved '+offTxt(d)+(n?'; '+n+' connected wall'+(n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.')};
+  if(bad){moved.forEach(([q,k,o])=>q[k]=o);return{bad:bad[0]}}
+  w.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];w.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];return{n:new Set(moved.map(m=>m[0])).size}}
+const shortMsg=q=>'That would make a connected wall too short'+(wlen(q)<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.';
+$('swmv').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const r=wallShift(w,d);if(r.bad){msg(shortMsg(r.bad));return}rebuild();showWall();
+  const n=r.n;msg('Wall moved '+offTxt(d)+(n?'; '+n+' connected wall'+(n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.')};
 $('swcp').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const c=JSON.parse(JSON.stringify(w));
   c.a=[clean(w.a[0]+d[0]),clean(w.a[1]+d[1])];c.b=[clean(w.b[0]+d[0]),clean(w.b[1]+d[1])];S.walls.push(c);setWall(c);
   msg('Wall copied '+offTxt(d)+(w.o.length?' with its '+w.o.length+' opening'+(w.o.length===1?'':'s'):'')+'. The copy is selected.')};
