@@ -60,6 +60,8 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #presbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;max-width:calc(100% - 20px);flex-wrap:wrap;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 #presbar .seg3{display:flex;gap:0}#presbar .seg3 button{border-radius:0}#presbar .seg3 button:first-child{border-radius:4px 0 0 4px}#presbar .seg3 button:last-child{border-radius:0 4px 4px 0}
 body.pres #app{grid-template-columns:1fr;grid-template-rows:100%;height:100%}body.pres aside{display:none}body.pres #labels,body.pres #status{display:none}
+#cmpc{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block;cursor:ew-resize;touch-action:none}
+#cmpbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);white-space:nowrap;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -272,7 +274,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
-  <canvas id="pt" hidden></canvas><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="presbar" hidden><span id="presba" class="seg3"><button id="prB" aria-pressed="false">Before</button><button id="prA" aria-pressed="false">After</button><button id="prE" aria-pressed="true">Both</button></span><button id="prW">Walk through</button><button id="prS">Save image</button><button id="prF" hidden>Full screen</button><button id="prX">Exit</button></div><div id="status"></div></div>
+  <canvas id="pt" hidden></canvas><canvas id="cmpc" hidden></canvas><div id="cmpbar" hidden><input id="cmpr" type="range" min="0" max="100" value="50" aria-label="Before and after divider"><button id="cmpsave">Save side by side</button><button id="cmpx">Close</button></div><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="presbar" hidden><span id="presba" class="seg3"><button id="prB" aria-pressed="false">Before</button><button id="prA" aria-pressed="false">After</button><button id="prE" aria-pressed="true">Both</button></span><button id="prC">Compare</button><button id="prW">Walk through</button><button id="prS">Save image</button><button id="prF" hidden>Full screen</button><button id="prX">Exit</button></div><div id="status"></div></div>
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
@@ -1485,13 +1487,36 @@ const hasScopes=()=>S.levels.some(L=>L.walls.some(w=>w.scope||w.o.some(o=>o.scop
 function presPhase(v){$('phase').value=v;S.phase=v;rebuild();[['prB','before'],['prA','after'],['prE','all']].forEach(([id,k])=>$(id).setAttribute('aria-pressed',k===v))}
 function presStart(){if(PRES)return;if(!S.walls.length){msg('Draw some walls first.');return}
   PRES={real:S.real,phase:S.phase,tool:S.tool,top:cam===ocam};setTool('orbit');document.body.classList.add('pres');$('presbar').hidden=false;
-  $('presba').hidden=!hasScopes();$('prF').hidden=!document.fullscreenEnabled;if(!S.real)setMode(true);if(PRES.top)frame(false);presPhase(hasScopes()?'after':'all');resize()}
-function presEnd(){if(!PRES)return;const P=PRES;PRES=null;walkEnd();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  $('presba').hidden=$('prC').hidden=!hasScopes();$('prF').hidden=!document.fullscreenEnabled;if(!S.real)setMode(true);if(PRES.top)frame(false);presPhase(hasScopes()?'after':'all');resize()}
+function presEnd(){if(!PRES)return;cmpEnd();const P=PRES;PRES=null;walkEnd();if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   document.body.classList.remove('pres');$('presbar').hidden=true;$('phase').value=P.phase;S.phase=P.phase;if(S.real!==P.real)setMode(P.real);else rebuild();setTool(P.tool);if(P.top)frame(true);resize();msg('Back to editing.')}
 $('present').onclick=presStart;$('prX').onclick=presEnd;$('prB').onclick=()=>presPhase('before');$('prA').onclick=()=>presPhase('after');$('prE').onclick=()=>presPhase('all');
 $('prW').onclick=()=>S.walk?walkEnd():walkStart();$('prS').onclick=()=>$('png').click();$('prF').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{});
 // Escape first leaves a walk, then the presentation
-addEventListener('keydown',e=>{if(e.key==='Escape'&&PRES&&!S.walk&&!PT)presEnd()},true);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&CMP){e.stopPropagation();cmpEnd();return}if(e.key==='Escape'&&PRES&&!S.walk&&!PT)presEnd()},true);
+/* compare: the same view rendered before and after, as two stills with a divider to drag, or saved side by side */
+let CMP=null;
+function phaseShot(ph,k,base){S.phase=ph;rebuild();const r=view.getBoundingClientRect();if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
+  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);if(!PRES)drawLabels(g,cv.width/r.width);return out}
+function shotPair(k){const base=Math.min(devicePixelRatio,2),r=view.getBoundingClientRect(),lim=Math.min(renderer.capabilities.maxTextureSize,8192);k=Math.max(base,Math.min(base*k,lim/Math.max(r.width,r.height)));
+  const ph=S.phase;let a,b;try{a=phaseShot('before',k,base);b=phaseShot('after',k,base)}finally{if(k!==base)resize();presPhase(ph)}return[a,b]}
+function cmpTag(g,t,x,y,k,right){g.font='600 '+15*k+"px 'Barlow Semi Condensed',sans-serif";g.textBaseline='middle';const w=g.measureText(t).width+20*k,h=28*k,x0=right?x-w:x;
+  g.fillStyle='rgba(28,42,49,.78)';g.fillRect(x0,y,w,h);g.fillStyle='#fff';g.textAlign='center';g.fillText(t,x0+w/2,y+h/2)}
+function cmpDraw(){if(!CMP)return;const c=$('cmpc'),g=c.getContext('2d'),[a,b]=CMP.img,W=c.width,H=c.height,x=Math.round(W*CMP.f),k=CMP.k;
+  g.drawImage(a,0,0,W,H);g.save();g.beginPath();g.rect(x,0,W-x,H);g.clip();g.drawImage(b,0,0,W,H);g.restore();
+  g.fillStyle='#fff';g.fillRect(x-1.5*k,0,3*k,H);g.beginPath();g.arc(x,H/2,14*k,0,7);g.fill();g.fillStyle='#1c2a31';g.font=16*k+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('‹ ›',x,H/2);
+  if(x>90*k)cmpTag(g,'Before',12*k,12*k,k);if(W-x>90*k)cmpTag(g,'After',W-12*k,12*k,k,true)}
+function cmpStart(){if(!PRES||CMP)return;if(!hasScopes()){msg('Mark some items existing or demolish first, so there is a before.');return}walkEnd();
+  const img=shotPair(1),c=$('cmpc');c.width=img[0].width;c.height=img[0].height;CMP={img,f:.5,k:img[0].width/Math.max(1,view.getBoundingClientRect().width)};
+  $('cmpr').value=50;c.hidden=false;$('cmpbar').hidden=false;$('presbar').hidden=true;cmpDraw();$('cmpr').focus();msg('Drag across the picture, or use the slider, to compare before and after. Esc closes.')}
+function cmpEnd(){if(!CMP)return;CMP=null;const c=$('cmpc');c.hidden=true;c.width=c.height=1;$('cmpbar').hidden=true;if(PRES)$('presbar').hidden=false}
+function cmpMove(e){if(!CMP||!(e.buttons&1)&&e.type!=='pointerdown')return;const r=$('cmpc').getBoundingClientRect();CMP.f=Math.min(1,Math.max(0,(e.clientX-r.left)/Math.max(1,r.width)));$('cmpr').value=Math.round(CMP.f*100);cmpDraw()}
+$('prC').onclick=cmpStart;$('cmpx').onclick=cmpEnd;$('cmpc').addEventListener('pointerdown',e=>{$('cmpc').setPointerCapture(e.pointerId);cmpMove(e)});$('cmpc').addEventListener('pointermove',cmpMove);
+$('cmpr').oninput=e=>{if(!CMP)return;CMP.f=+e.target.value/100;cmpDraw()};
+$('cmpsave').onclick=()=>{const[a,b]=shotPair(+$('pngk').value||1),k=a.width/Math.max(1,view.getBoundingClientRect().width),gap=Math.round(8*k),out=document.createElement('canvas');
+  out.width=a.width*2+gap;out.height=a.height;const g=out.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,out.width,out.height);g.drawImage(a,0,0);g.drawImage(b,a.width+gap,0);
+  cmpTag(g,'Before',12*k,12*k,k);cmpTag(g,'After',a.width+gap+12*k,12*k,k);const w=out.width,h=out.height;
+  out.toBlob(bl=>{const l=document.createElement('a');l.href=URL.createObjectURL(bl);l.download='contractor-cad-before-after.png';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),4000);msg('Before and after saved side by side, '+w+' × '+h+' pixels.')})};
 document.querySelectorAll('#walkbar [data-wk]').forEach(b=>{const k=b.dataset.wk;b.onpointerdown=e=>{e.preventDefault();WK.add(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>WK.delete(k)});
 const WKEYS={w:'f',arrowup:'f',s:'b',arrowdown:'b',arrowleft:'l',arrowright:'r',a:'sl',d:'sr'};
 addEventListener('keydown',e=>{if(!S.walk)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'))return;
@@ -1535,7 +1560,7 @@ $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
-  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);drawLabels(g,cv.width/r.width);
+  const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);if(!PRES)drawLabels(g,cv.width/r.width);
   const w=out.width,h=out.height;if(k!==base)resize();
   out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-render.png';a.click();msg('Image saved, '+w+' × '+h+' pixels.')})};
 $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):newOp('window',42,48,3)),x});
