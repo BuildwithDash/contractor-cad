@@ -119,7 +119,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 
 ### 3. Project management
 
-- [ ] Complete JSON project saving and loading (covers every new property)
+- [x] Complete JSON project saving and loading: walls, openings and their products, rooms, levels, floor openings, stairs, fixtures, placed dimensions, roof sections, skylights and chimneys, scopes, rates, waste and labor, the PDF drawing's placement (not the PDF itself) and the view (Realistic mode, time of day, interior lights, before/after, levels above and the camera). Every value is checked on load; a view that does not read cleanly is skipped. The product library is saved separately (Export library), and reference glTF models and undo history are not saved
 - [x] Automatic local saving and recovery
 - [x] Full undo and redo for all editing operations: up to 200 steps of whole-project snapshots; rapid changes such as typing a name are one step; view settings and the camera are not undone. History is not kept after reloading the page
 - [~] Select, move, rotate, duplicate and delete objects: doors and windows (select, move, resize, delete), walls (select, move or copy by a typed offset, delete; walls that meet a moved wall's ends stretch to follow), rooms (move or copy by offset, rotate about their center, delete), cabinets and fixtures (move, rotate, duplicate, delete), skylights, chimneys and stairs. Not yet: dragging walls and rooms with the mouse, selecting several objects at once, rotating walls

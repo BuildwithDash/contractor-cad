@@ -1475,8 +1475,10 @@ let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const n
 const AUTOSAVE='contractor-cad:autosave';
 const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
+const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
-  settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over},
+  settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
+    view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
@@ -1527,7 +1529,7 @@ function fromJSON(d){
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
-function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
+function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
 /* undo and redo: a snapshot of the whole project whenever it changes. Changes less than 0.4 s apart (typing, dragging) are one step.
    View settings, the camera and the level being edited are not part of a step */
 const HIST={u:[],r:[],cur:null,t:0,busy:false};
@@ -1538,12 +1540,24 @@ function histBtns(){$('undo').disabled=!HIST.u.length;$('redo').disabled=!HIST.r
 function histGo(back){const A=back?HIST.u:HIST.r,B=back?HIST.r:HIST.u;if(!A.length){msg(back?'Nothing to undo.':'Nothing to redo.');return}
   endDrag(true);B.push(HIST.cur);const j=A.pop(),lv=S.lv,dims=S.dims;HIST.busy=true;
   try{fromJSON(JSON.parse(j));S.dims=dims;$('dims').checked=dims;S.lv=Math.min(lv,S.levels.length-1);S.start=null;line.visible=false;lvSync();rebuild()}finally{HIST.busy=false}
-  const d=toJSON();delete d.settings.showDimensions;HIST.cur=JSON.stringify(d);HIST.t=0;histBtns();msg(back?'Undone.':'Redone.')}
-function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return false;fromJSON(JSON.parse(t));return true}catch(e){return false}}
+  const d=toJSON();delete d.settings.showDimensions;delete d.settings.view;HIST.cur=JSON.stringify(d);HIST.t=0;histBtns();msg(back?'Undone.':'Redone.')}
+/* the view a project was saved with: mode, sun, lights, before/after and the camera. It is not part of undo, and a view
+   that does not read cleanly is skipped rather than refusing the project. Returns true when it placed the camera */
+function applyView(d){const v=d&&d.settings&&d.settings.view;if(!v||typeof v!=='object')return false;
+  const n3=a=>Array.isArray(a)&&a.length===3&&a.every(x=>typeof x==='number'&&isFinite(x)&&Math.abs(x)<1e4);
+  try{const h=+v.sunHour;if(isFinite(h)&&h>=6&&h<=18){S.hour=Math.round(h*2)/2;$('hr').value=S.hour}
+    if(typeof v.interiorLights==='boolean'){S.lights=v.interiorLights;$('ilights').checked=S.lights}
+    if(['all','before','after'].includes(v.show)){S.phase=v.show;$('phase').value=v.show}
+    if(typeof v.showLevelsAbove==='boolean'){S.allLv=v.showLevelsAbove;$('lvall').checked=S.allLv}
+    setMode(v.realistic===true);applyLight();
+    const c=v.camera;if(!c||!n3(c.position)||!n3(c.target))return false;
+    const z=+c.zoom,H=+c.height;setCam(!!c.plan);if(c.plan){if(isFinite(H)&&H>.5&&H<5000)PH=H;ocam.zoom=isFinite(z)&&z>.01&&z<100?z:1;resize()}
+    cam.position.fromArray(c.position);ctl.target.fromArray(c.target);cam.updateProjectionMatrix();ctl.update();return true}catch(e){return false}}
+function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return 0;const d=JSON.parse(t);fromJSON(d);return applyView(d)?2:1}catch(e){return 0}}
 $('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(toJSON(),null,2)],{type:'application/json'}));a.download='contractor-cad-project.json';a.click();msg('Project saved as contractor-cad-project.json.')};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  f.text().then(t=>{fromJSON(JSON.parse(t));frame(false);msg('Opened '+f.name+'.')}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
+  f.text().then(t=>{const d=JSON.parse(t);fromJSON(d);if(!applyView(d))frame(false);msg('Opened '+f.name+'.')}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
 /* ---------- path tracer ----------
    The model's triangles, materials and textures go to Web Workers. Each worker builds a BVH and traces
    every Nth row: sun light with soft shadows, sky light, diffuse bounces, and glass that tints what passes.
@@ -2161,7 +2175,9 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
 window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
-resize();setTool('wall');if(restore())frame(false);else $('sample').click();setMode(false);
+resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
+// the camera is saved locally when you stop orbiting, so a reload comes back to the same view
+ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
 })();
 </script>
 </body></html>
