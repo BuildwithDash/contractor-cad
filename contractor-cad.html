@@ -96,7 +96,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note">A fixed set of phrases, read in your browser: no AI service and nothing sent anywhere. It never guesses a size you did not give. Try:<br>
     <code>12'6" x 14' kitchen</code> (inside sizes; add <code>centerline</code>, <code>at 20', 0</code>, <code>no walls</code> or a floor like <code>tile</code>)<br>
     <code>door 36 x 80</code> or <code>window 36 x 48 sill 30 at 6'</code> on the wall picked with Edit wall (bare numbers are inches, rough opening; say <code>unit</code> for unit size)<br>
-    <code>gable roof 8/12</code>, <code>hip roof</code>, <code>remove roof</code>, <code>wall height 9'</code>, <code>2x6 framing</code>, <code>plan view</code>, <code>3d view</code>, <code>undo</code>, <code>redo</code></p>
+    <code>gable roof 8/12</code>, <code>hip roof</code>, <code>remove roof</code>, <code>wall height 9'</code>, <code>2x6 framing</code>, <code>plan view</code>, <code>3d view</code>, <code>undo</code>, <code>redo</code><br>
+    <code>select all</code>, <code>move selection 2' right</code>, <code>copy selection 12' down</code>, <code>delete selection</code>, <code>turn wall 90</code>, <code>exterior cedar shingles</code>, <code>interior 5/8 drywall</code>, <code>add level</code></p>
   </details>
   <details id="phbox"><summary>Site photos and video</summary>
     <div class="row"><button id="phadd">Add photos or video</button><input id="phfile" type="file" accept="image/*,video/*" multiple hidden></div>
@@ -1404,6 +1405,26 @@ function cmdRun(raw){let c=String(raw).toLowerCase().replace(/[\u2032\u2019]/g,"
   if(has(/\b(wall height|walls? (?:are |at )?)/)&&has(/\b(height|tall|high)\b/)){const m=c.match(new RegExp(CLEN)),v=m?cLen(m[0],'ft'):null;
     if(v===null||v<6||v>20){msg('Wall height must be 6\'-0" to 20\'-0", like wall height 9\'.');return}S.def.h=v;showDefaults();autosave();msg('New walls will be '+fmt(v)+' tall. Walls already drawn keep their height; change those with Edit wall.');return}
   const fm=c.match(/\b2 ?x ?([468])\b/);if(fm&&(has(/\b(framing|framed|studs?|walls?)\b/)||!pair.test(c))){S.def.frame='2x'+fm[1];showDefaults();autosave();msg('New walls will be framed with '+FRAMING[S.def.frame].name+'. Walls already drawn keep theirs; change those with Edit wall.');return}
+  if(/^select (all|everything)\b/.test(c)){if(S.tool!=='msel')setTool('msel');msClear();S.walls.forEach(w=>S.ms.w.add(w));S.rooms.forEach(r=>S.ms.r.add(r));LV().fx.forEach(f=>S.ms.f.add(f));rebuild();msShow();
+    msg(msCount()?'Selected '+$('msn').textContent.replace(/ selected\.$/,'')+' on '+LV().name+'.':'Nothing to select on '+LV().name+'.');return}
+  if(/^(select none|deselect|clear (the )?selection)\b/.test(c)){msClear();rebuild();msShow();msg('Nothing selected.');return}
+  const mc=c.match(/^(move|copy) (?:the )?(selection|selected|them|wall|room|it)?\b/);
+  if(mc){const dirs=[...c.matchAll(new RegExp('('+CLEN+') ?(right|left|up|down|east|west|north|south)\\b','g'))];if(!dirs.length){msg('Say how far and which way, like '+mc[1]+' selection 2\' right or 18" down.');return}
+    let dx=0,dz=0;for(const q of dirs){const v=cLen(q[1],'ft');if(v===null){msg('Could not read '+q[1]+'.');return}const k=q[2];if(k==='right'||k==='east')dx+=v;else if(k==='left'||k==='west')dx-=v;else if(k==='down'||k==='south')dz+=v;else dz-=v}
+    const put=pre=>{$(pre+'dx').value=(dx<0?'-':'')+fmt(Math.abs(dx));$(pre+'dz').value=(dz<0?'-':'')+fmt(Math.abs(dz));$(pre+(mc[1]==='move'?'mv':'cp')).click()},want=mc[2];
+    if(msCount()&&(!want||/selection|selected|them|it/.test(want)))put('ms');else if(S.wsel&&(!want||want==='wall'||want==='it'))put('sw');else if(S.rsel&&(!want||want==='room'||want==='it'))put('rm');
+    else msg('Select something first: Select several, Edit wall or Draw room, or type select all.');return}
+  if(/^(delete|remove) (?:the )?(selection|selected)\b/.test(c)){if(!msCount()){msg('Nothing is selected. Use Select several, or type select all.');return}msDelete();return}
+  const tm=c.match(/^(?:turn|rotate) (?:the )?(wall|room)(?: by)? (-?\d+(?:\.\d+)?)/);
+  if(tm){if(tm[1]==='wall'){if(!S.wsel){msg('Pick the wall first with Edit wall.');return}$('swang').value=tm[2];$('swrot').click()}else{if(!S.rsel){msg('Pick the room first with Draw room.');return}$('rmang').value=tm[2];$('rmrot').click()}return}
+  if(/\b(add|new) (level|floor|story|storey)\b/.test(c)){$('lvadd').click();return}
+  const ext=has(/\b(exterior|outside|siding|cladding)\b/),int=has(/\b(interior|inside|drywall|sheetrock|gypsum)\b/);
+  if((ext||int)&&!pair.test(c)){const k=ext?(has(/stucco|plaster/)?'plaster':has(/cedar|shingle/)?'cshingle':has(/stone/)?'stone':has(/brick/)?'brick':has(/clapboard|lap|siding/)?'siding':has(/\bnone\b|\bno\b/)?'none':null)
+      :(has(/5\/8|⅝|type x/)?'drywall58':has(/\bnone\b|unfinished|\bno\b/)?'none':has(/drywall|sheetrock|gypsum|1\/2|½/)?'drywall':null);
+    if(!k){msg(ext?'Name the exterior finish: stucco, lap siding, cedar shingles, stone, brick or none.':'Name the interior finish: 1/2 drywall, 5/8 drywall or none.');return}
+    const T=ext?EXTERIOR:INTERIOR,key=ext?'ext':'int',walls=S.ms.w.size?[...S.ms.w]:S.wsel?[S.wsel]:null;
+    if(walls){walls.forEach(w=>w[key]=k);rebuild();if(S.wsel)showWall();msg((ext?'Exterior':'Interior')+' finish set to '+T[k].name+' on '+walls.length+' selected wall'+(walls.length===1?'':'s')+'.')}
+    else{S.def[key]=k;showDefaults();autosave();msg('New walls will get '+T[k].name+'. Walls already drawn keep theirs: select them first to change them.')}return}
   const m=c.match(pair);
   if(m||has(/\broom\b/)||ROOMW.some(r=>c.includes(r))){if(!m){msg('Give the room size as width x depth, like 12\'6" x 14\' '+(ROOMW.find(r=>c.includes(r))||'room')+'.');return}
     const W=cLen(m[1],'ft'),D=cLen(m[2],'ft');const nm=c.match(/\b(?:called|named) (.+?)(?= at\b| with\b| without\b| no walls\b| inside\b| centerlines?\b| on center| measured\b| floor\b|$)/),rw=ROOMW.find(r=>new RegExp('\\b'+r+'\\b').test(c));
