@@ -77,7 +77,13 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Chimneys: click the roof or beside it; the top defaults to the code minimum (3 ft above where it passes through the roof and 2 ft above any roof within 10 ft, IRC R1003.9) and warns when set lower; a cricket is flagged when it is wider than 30" across the slope (IRC R1003.20); brick or stucco
    - [x] Takeoff deducts skylight and chimney openings from the roof area and lists skylights, flashing kits, chimney height, flashing and crickets; saved in the project
    - [ ] Cut the roof open under skylights in the model, and model crickets
-5. Interior components and presentation rendering: cabinets, countertops, appliances, fixtures, fireplaces, interior doors and trim
+5. Interior components and presentation rendering
+   - [x] Cabinets and fixtures tool: base, sink base, wall and tall cabinets, range, refrigerator, dishwasher, vanity, toilet, bathtub and shower, at typical generic sizes (not products), each with editable size, height above the floor, facing and scope
+   - [x] Items placed near a wall back onto its face; Duplicate beside lines up runs of cabinets; cabinet finishes (painted white, gray, navy, natural wood) and countertops (quartz, laminate, butcher block) with a 1 in front overhang
+   - [x] Toilet clearance check against walls: 15 in each side of center and 21 in in front (IRC R307.1)
+   - [x] Takeoff: cabinets by the foot, countertops by area, sinks, fixtures and appliance allowances; demolition of existing ones
+   - [ ] Fireplaces, interior doors and trim, corner and filler cabinets, cabinet runs that join into one countertop
+   - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract
    - [x] Only new work is priced; existing and not-in-contract items are listed but not priced; demolition is its own section (walls, doors and windows with infill, flooring, roofing)
@@ -128,7 +134,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
 - [ ] Kohler tubs, toilets, sinks and fixtures
 - [ ] Marvin and Pella windows
 - [ ] AZEK trim and decking
-- [ ] Kitchen cabinets, bathroom vanities and appliances
+- [~] Kitchen cabinets, bathroom vanities and appliances: generic typical-size items for layout and takeoff; no manufacturer product data yet
 - [ ] Import manufacturer-provided 3D models where available and permitted
 
 Only verified products with a source reference go in the library. Generic items are labeled generic and never presented as a specific product.
@@ -164,6 +170,7 @@ Estimated dimensions will always be marked as estimates, separate from verified 
 - A wing wider than the roof it joins, or a section given a much steeper pitch, can poke through the other roof instead of meeting it in a valley. Valley lengths assume eaves at the same height; level valleys between parallel sections are counted at the length of the shared wall line.
 - Per-section style, pitch and ridge are remembered by section number. Redrawing walls so the outline splits differently can move those settings to another section.
 - Roof surface area, eaves, rakes and ridges are measured from the roof as modeled; eave and rake lengths are sampled every 1/2 in.
+- Cabinets and fixtures: each cabinet gets its own countertop piece, so a run shows joints and is counted piece by piece. Items do not cut or avoid each other, and only the toilet's clearances are checked (against walls, not other fixtures or door swings). Sizes are typical generic sizes: enter the sizes of the products you will install. Wall cabinets are drawn at 54 in above the floor by default.
 - Skylights and chimneys: the roof is not cut open under them in the 3D model (the takeoff deducts the openings), crickets are counted but not drawn, and a chimney always starts at the first floor. Skylight sizes are generic rough openings, not manufacturer units. Chimney flues, clearances to combustibles and appliance requirements are not checked. The 10 ft check measures roof surfaces only, not other parts of the building such as walls above the roof.
 - The slab and rooms need walls that meet exactly (use corner snapping). Walls that stop short of each other do not close a space.
 - Rooms keep their shape when walls move; redraw a room after reshaping its walls.
