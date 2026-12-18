@@ -67,6 +67,11 @@ body.pres #app{grid-template-columns:1fr;grid-template-rows:100%;height:100%}bod
 #phbar span{display:flex;gap:6px;align-items:center}#phbar label{margin:0}#phn{font-weight:600;margin-right:auto;max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #phmsg{position:absolute;left:10px;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:14px}
 ul.plain{list-style:none;padding:0;margin:6px 0}ul.plain li{display:flex;gap:6px;align-items:center;margin:4px 0}ul.plain img{width:48px;height:36px;object-fit:cover;border:1px solid var(--line)}ul.plain .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+#sheet{display:none}
+@media print{body>*:not(#sheet){display:none!important}#sheet{display:block;color:#000;background:#fff;font:10.5pt/1.35 'Barlow Semi Condensed',Arial,sans-serif}
+  #sheet h1{font-size:18pt;margin:0 0 2pt}#sheet .sub{color:#444;margin:0 0 8pt}#sheet figure{margin:0 0 8pt;break-inside:avoid}#sheet img{display:block;width:100%;height:100mm;object-fit:contain}
+  #sheet figcaption{font-size:9pt;color:#444}#sheet table{width:100%;border-collapse:collapse;break-before:page}#sheet td,#sheet th{border-bottom:1px solid #ccc;padding:2pt 4pt;text-align:left;vertical-align:top}#sheet td:last-child{text-align:right;white-space:nowrap}#sheet tr.h td{text-align:left;font-weight:600;padding-top:8pt;color:#000}#sheet tr.t td{font-weight:700;border-top:1.5pt solid #000}
+  #sheet .fine{font-size:8.5pt;color:#444;margin-top:8pt}@page{margin:12mm}}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -307,7 +312,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 <aside class="r">
   <h1>Material takeoff</h1>
   <table id="to"></table>
-  <div class="row"><button id="tocsv">Export takeoff (CSV)</button></div>
+  <div class="row"><button id="tocsv">Export takeoff (CSV)</button><button id="prsheet">Print project sheet</button></div>
   <details id="ratesbox"><summary>Edit rates</summary><div class="rates" id="rates"></div>
     <div class="row"><button id="rreset">Reset to defaults</button></div></details>
   <details id="libbox"><summary>Product library</summary>
@@ -1725,6 +1730,17 @@ $('phrok').onclick=()=>{if(!PV||PV.mode!=='ref'||PV.pts.length!==4)return;const 
 addEventListener('resize',()=>{if(PV){phView();phDraw()}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&PV){const t=e.target;if(t&&t.tagName==='INPUT'&&PV.mode==='ref'){PV.pts=[];PV.mode=null;$('phrf').hidden=true;phDraw();phSay('Reference cancelled.');e.stopPropagation();return}
   if(PV.mode&&PV.pts.length){PV.pts=[];PV.mode=null;phDraw();phSay('Cancelled.')}else phClose();e.stopPropagation()}},true);
+/* project sheet: a 3D view, the plan with its dimensions and the takeoff, laid out by print CSS; the browser's Print can save it as PDF */
+function sheetShot(labels){const r=view.getBoundingClientRect();renderer.render(scene,cam);aoRender();const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);
+  if(labels)drawLabels(g,cv.width/r.width);return out.toDataURL('image/jpeg',.9)}
+function printSheet(){if(!S.walls.length&&S.levels.every(L=>!L.walls.length)){msg('Draw some walls first.');return}walkEnd();const v=JSON.parse(JSON.stringify(toJSON().settings.view)),was=v.camera.plan;let img3,imgP;
+  try{if(was)frame(false);rebuild();img3=sheetShot(false);frame(true);rebuild();root.traverse(o=>{if(o.userData.roof||o.userData.rs!==undefined||o.userData.pi!==undefined)o.visible=false});imgP=sheetShot(true)}finally{applyView({settings:{view:v}});rebuild()}
+  const sh=$('sheet'),d=new Date(),lv=S.levels.length>1?' · '+S.levels.length+' levels':'',ph={all:'Everything',before:'Before: existing conditions',after:'After: finished project'}[S.phase]||'';
+  sh.innerHTML='<h1>Project sheet</h1><p class="sub">'+esc(d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}))+lv+(S.phase!=='all'?' · '+esc(ph):'')+'</p>'+
+    '<figure><img alt="3D view" src="'+img3+'"><figcaption>3D view'+(S.real?' (realistic)':'')+'</figcaption></figure><figure><img alt="Plan view" src="'+imgP+'"><figcaption>Plan of '+esc(LV().name)+', with its dimensions (roof not shown)</figcaption></figure>'+
+    '<table>'+$('to').innerHTML+'</table><p class="fine">Quantities come from the model as drawn; prices are the rates entered in this app, not supplier quotes. Sizes from photos, imported files and generic items are not verified measurements.</p>';
+  msg('Opening Print. Choose Save as PDF to keep a copy.');setTimeout(()=>{window.print()},50)}
+$('prsheet').onclick=printSheet;addEventListener('afterprint',()=>{$('sheet').textContent=''});
 /* compare: the same view rendered before and after, as two stills with a divider to drag, or saved side by side */
 let CMP=null;
 function phaseShot(ph,k,base){S.phase=ph;rebuild();const r=view.getBoundingClientRect();if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
@@ -2573,4 +2589,5 @@ resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(f
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
 })();
 </script>
+<div id="sheet" aria-hidden="true"></div>
 </body></html>
