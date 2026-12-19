@@ -334,6 +334,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
   <label for="dref">Wall lengths measured on</label><select id="dref"></select>
   <label class="chk"><input id="lyr" type="checkbox" checked> Wall layers on the plan (framing, sheathing, insulation)</label>
+  <label class="chk"><input id="dstr" type="checkbox" checked> Exterior dimension strings on the plan (corners and opening centerlines)</label>
   <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
@@ -1327,6 +1328,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
     const il=buildInterior(i);il&&g.add(il);
     if(i===act&&S.dims&&!document.body.classList.contains('pres')&&L.dl.length)g.add(buildDims(L));
+    if(i===act&&S.dims&&S.dstr!==false&&!document.body.classList.contains('pres')){const q=buildStrings();if(q)g.add(q)}
     L.stairs.forEach((s,j)=>{const o=buildStair(i,s);o.traverse(q=>{if(q.isMesh)q.userData.si=j});g.add(o)});
     if(i===rl){const rf=buildRoof();rf&&(shown(S.roof)?g.add(rf):disposeTree(rf));const pg=buildPens(L.elev);pg&&(S.phase!=='before'&&shown(S.roof)?g.add(pg):disposeTree(pg))}
     // only the level being edited answers clicks
@@ -2158,7 +2160,7 @@ $('clear').onclick=()=>{S.fdn=null;S.decks=[];S.photos=[];phList();phClose();S.w
 function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
-function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize()}
+function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize();buildLabels()}
 function setButtons(){const B=THREE.MOUSE,t=S.tool,o=cam===ocam;ctl.mouseButtons=t==='orbit'?{LEFT:o?B.PAN:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:o?B.PAN:B.ROTATE};
   ctl.touches.ONE=o?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE}
 $('top').onclick=()=>{walkEnd();frame(true)};$('p3d').onclick=()=>{walkEnd();frame(false)};
@@ -2321,7 +2323,7 @@ function finishDrawing(src,ppf,box,title){const w=Math.max(1,Math.round(box[2]-b
 /* the plan of the level being edited, straight down with north up, at a known scale: plan lines and wall layers as on screen, and
    the screen's labels (wall lengths, dimensions, rooms, door and window marks) drawn at their places */
 function planShot(){const W=1800,H=1400,B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return null;
-  const c=B.getCenter(new THREE.Vector3());let hw=(B.max.x-B.min.x)/2+5,hh=(B.max.z-B.min.z)/2+5;if(hw/hh<W/H)hw=hh*W/H;else hh=hw*H/W;
+  const c=B.getCenter(new THREE.Vector3());let hw=(B.max.x-B.min.x)/2+8,hh=(B.max.z-B.min.z)/2+8;if(hw/hh<W/H)hw=hh*W/H;else hh=hw*H/W;
   ECAM.left=-hw;ECAM.right=hw;ECAM.top=hh;ECAM.bottom=-hh;ECAM.position.set(c.x,B.max.y+100,c.z);ECAM.up.set(0,0,-1);ECAM.lookAt(c.x,0,c.z);ECAM.near=1;ECAM.far=B.max.y-B.min.y+300;ECAM.updateProjectionMatrix();ECAM.updateMatrixWorld();
   const bg=scene.background,fog=scene.fog,gv=grid.visible;try{scene.background=new THREE.Color(0xffffff);scene.fog=null;grid.visible=false;renderer.setPixelRatio(1);renderer.setSize(W,H,false);renderer.render(scene,ECAM)}
   finally{scene.background=bg;scene.fog=fog;grid.visible=gv;ECAM.up.set(0,1,0)}
@@ -2329,7 +2331,7 @@ function planShot(){const W=1800,H=1400,B=new THREE.Box3();root.traverseVisible(
   // label text about 5 in tall on the drawing (room names 7 in), so it prints at a readable size at the drawing's scale
   const fs=Math.max(11,ppf*.42);buildLabels();g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';labels.forEach(L=>{const [x,y]=px(L.p);L.text.forEach((t,i)=>{const room=L.cls==='room',yy=y+(i-(L.text.length-1)/2)*fs*1.35;
     g.font=(room&&i===0?'600 '+fs*1.35:L.cls==='mark'?'600 '+fs:'500 '+fs)+"px 'Barlow Semi Condensed',sans-serif";g.strokeStyle='#fff';g.lineWidth=fs*.3;g.strokeText(t,x,yy);g.fillStyle='#1c2a31';g.fillText(t,x,yy)})});
-  const p0=px(B.min),p1=px(B.max);return finishDrawing(out,ppf,[Math.min(p0[0],p1[0])-4*ppf,Math.min(p0[1],p1[1])-4*ppf,Math.max(p0[0],p1[0])+4*ppf,Math.max(p0[1],p1[1])+5*ppf],'Plan, '+LV().name)}
+  const p0=px(B.min),p1=px(B.max);return finishDrawing(out,ppf,[Math.min(p0[0],p1[0])-5*ppf,Math.min(p0[1],p1[1])-5*ppf,Math.max(p0[0],p1[0])+5*ppf,Math.max(p0[1],p1[1])+6*ppf],'Plan, '+LV().name)}
 
 /* building section: the model clipped at the cut line and seen from one side; what the cut passes through is filled solid. Walls
    crossing the line (less their door and window openings), each level's floor between the outside walls, and the roof slab along the
@@ -2446,6 +2448,17 @@ function buildDims(L){const y=.08,v=[],sel=[];L.dl.forEach(d=>{const {u,n,pa,pb}
     const t=[(u[0]+n[0])*.25,(u[1]+n[1])*.25];[pa,pb].forEach(p=>P([p[0]-t[0],p[1]-t[1]],[p[0]+t[0],p[1]+t[1]]))});
   const g=new THREE.Group();[[v,0x1c2a31],[sel,0xf0b400]].forEach(([a,c])=>{if(!a.length)return;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(a,3));
     const m=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:c,depthTest:false}));m.renderOrder=8;m.frustumCulled=false;g.add(m)});return g}
+/* exterior dimension strings, as on a contractor's plan: along each exterior wall, 3 ft outside its finished face, from outside
+   corner to outside corner through the centerline of every door and window. Each entry: the points on the face, the same points on
+   the dimension line, and the segments between them with their lengths */
+function dimStrings(){const out=[];S.walls.forEach(w=>{const s=extSide(w);if(!s||!shown(w))return;const len=wlen(w);if(len<1e-6)return;const T=wallT(w),t=T/2,E=wallEnds(w),zf=s*t,zl=s*(t+3);
+  const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],P=(x,z)=>[w.a[0]+d[0]*x+n[0]*z,w.a[1]+d[1]*x+n[1]*z],xAt=k=>E[k][0]+(E[k][1]-E[k][0])*(zf+t)/T;
+  const xs=[xAt('a'),...w.o.filter(shown).map(o=>o.x).sort((a,b)=>a-b),xAt('b')];
+  out.push({w,s,face:xs.map(x=>P(x,zf)),line:xs.map(x=>P(x,zl)),text:xs.slice(1).map((x,i)=>({p:P((x+xs[i])/2,s*(t+3.5)),len:x-xs[i]})),n:[n[0]*s,n[1]*s],d})});return out}
+function buildStrings(){const v=[],y=.08,A=(p,q)=>v.push(p[0],y,p[1],q[0],y,q[1]);dimStrings().forEach(q=>{const [nx,nz]=q.n,t=[(q.d[0]+nx)*.25,(q.d[1]+nz)*.25];A(q.line[0],q.line[q.line.length-1]);
+    q.face.forEach((f,i)=>{const l=q.line[i];A([f[0]+nx*.25,f[1]+nz*.25],[l[0]+nx*.4,l[1]+nz*.4]);A([l[0]-t[0],l[1]-t[1]],[l[0]+t[0],l[1]+t[1]])})});
+  if(!v.length)return null;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));const m=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x1c2a31,depthTest:false}));
+  m.renderOrder=8;m.frustumCulled=false;m.raycast=()=>{};m.userData.planOnly=true;m.userData.strings=true;m.visible=cam===ocam;return m}
 /* the dimension nearest the pointer, along its dimension line, within a distance that grows with zoom */
 function dimHit(){const tol=Math.max(.5,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10:cam.position.distanceTo(pt)*.015);let best=null,bd=tol;
   LV().dl.forEach(d=>{const {pa,pb}=dimGeo(d),dx=pb[0]-pa[0],dz=pb[1]-pa[1],L2=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((pt.x-pa[0])*dx+(pt.z-pa[1])*dz)/L2)),dd=Math.hypot(pa[0]+dx*t-pt.x,pa[1]+dz*t-pt.z);if(dd<bd){bd=dd;best=d}});return best}
@@ -2472,8 +2485,9 @@ function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;const rt=r=>r?
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y+LV().elev,z),el,cls,text})};
   S.walls.forEach(w=>{const l=fmt(wallLenAt(w,S.dref));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
+  if(cam===ocam&&S.dstr!==false)dimStrings().forEach(q=>q.text.forEach(x=>{const l=fmt(x.len);add(x.p[0],.06,x.p[1],'',l,[l])}));
   if(S.sec){const B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(!B.isEmpty()){const a=S.sec.at;
-    (S.sec.axis==='z'?[[B.min.x-2,a],[B.max.x+2,a]]:[[a,B.min.z-2],[a,B.max.z+2]]).forEach(([x,z])=>add(x,.08,z,'mark','A',['A']))}}
+    (S.sec.axis==='z'?[[B.min.x-4.4,a],[B.max.x+4.4,a]]:[[a,B.min.z-4.4],[a,B.max.z+4.4]]).forEach(([x,z])=>add(x,.08,z,'mark','A',['A']))}}
   openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],sd=extSide(w)||1,off=sd*(wallT(w)/2+.9);
     add(w.a[0]+u[0]*q.o.x-u[1]*off,.08,w.a[1]+u[1]*q.o.x+u[0]*off,'mark',q.mark,[q.mark])});
   LV().dl.forEach(d=>{const q=dimGeo(d),l=fmt(dimLen(d));add((q.pa[0]+q.pb[0])/2,.06,(q.pa[1]+q.pb[1])/2,'',l,[l])});
@@ -2490,7 +2504,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
-$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};
+$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};
 $('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
@@ -2544,7 +2558,7 @@ const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.fr
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,ceilingHeight:m.ch||undefined,ceiling:m.vault?'vaulted':undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
-  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,wallLayers:S.lyr===false?false:undefined,section:S.sec?{cut:S.sec.axis,at:S.sec.at}:undefined,project:S.proj?{...S.proj}:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
+  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,wallLayers:S.lyr===false?false:undefined,dimensionStrings:S.dstr===false?false:undefined,section:S.sec?{cut:S.sec.axis,at:S.sec.at}:undefined,project:S.proj?{...S.proj}:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
     view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
@@ -2615,7 +2629,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showSec();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showSec();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
@@ -3322,6 +3336,10 @@ function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3)
     if(Math.abs(dm.off)>.3){line('A-ANNO-DIMS',[dm.a[0]+n[0]*sg*.25,dm.a[1]+n[1]*sg*.25],[pa[0]+n[0]*sg*.4,pa[1]+n[1]*sg*.4]);line('A-ANNO-DIMS',[dm.b[0]+n[0]*sg*.25,dm.b[1]+n[1]*sg*.25],[pb[0]+n[0]*sg*.4,pb[1]+n[1]*sg*.4])}
     [pa,pb].forEach(p=>line('A-ANNO-DIMS',[p[0]-(u[0]+n[0])*.2,p[1]-(u[1]+n[1])*.2],[p[0]+(u[0]+n[0])*.2,p[1]+(u[1]+n[1])*.2]));
     text('A-ANNO-DIMS',[(pa[0]+pb[0])/2+n[0]*sg*.4,(pa[1]+pb[1])/2+n[1]*sg*.4],.4,fmt(l))});
+  // exterior dimension strings
+  if(S.dstr!==false)dimStrings().forEach(q=>{const [nx,nz]=q.n,t=[(q.d[0]+nx)*.2,(q.d[1]+nz)*.2];line('A-ANNO-DIMS',q.line[0],q.line[q.line.length-1]);
+    q.face.forEach((f,i)=>{const l=q.line[i];line('A-ANNO-DIMS',[f[0]+nx*.25,f[1]+nz*.25],[l[0]+nx*.4,l[1]+nz*.4]);line('A-ANNO-DIMS',[l[0]-t[0],l[1]-t[1]],[l[0]+t[0],l[1]+t[1]])});
+    q.text.forEach(x=>text('A-ANNO-DIMS',x.p,.4,fmt(x.len)))});
   // door and window marks, as on the screen plan
   openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],off=(extSide(w)||1)*(wallT(w)/2+.9);
     text('A-ANNO-SYMB',[w.a[0]+u[0]*q.o.x-u[1]*off,w.a[1]+u[1]*q.o.x+u[0]*off],.4,q.mark)});
@@ -3373,7 +3391,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

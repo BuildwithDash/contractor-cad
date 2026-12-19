@@ -659,6 +659,24 @@ r = await page.evaluate(() => {
 check(r.labels[0] === 'Floor 0.0000' && r.labels[1] === 'Top of plate 8.0000' && Math.abs(r.top - r.ridge) < 1e-9, 'elevations mark the floor, the top of plate and the ridge', r.labels.join(', '));
 check(Math.abs(r.ws - (30 + r.t)) < 1e-9 && Math.abs(r.we - (20 + r.t)) < 1e-9, 'elevations dimension the building\'s outside width from that side', `${(r.ws * 12).toFixed(3)}" south, ${(r.we * 12).toFixed(3)}" east`);
 
+// ---- exterior dimension strings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
+  const t = c.wallT(S.walls[0]), D = c.dimStrings(), south = D.find(q => q.w.a[1] === 20 && q.w.b[1] === 20) || D.find(q => Math.abs(q.face[0][1] - (20 + t / 2)) < 1e-9);
+  out.n = D.length; out.ext = S.walls.filter(w => c.extSide(w)).length;
+  const w = south.w, ops = w.o.map(o => o.x).sort((a, b) => a - b), L = south.text.map(x => x.len);
+  out.sum = L.reduce((a, b) => a + b, 0); out.sumExp = 30 + t; out.segs = L.length; out.segsExp = w.o.length + 1;
+  // the first segment runs from the outside corner to the first opening's centerline
+  const fromA = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); out.first = L[0]; out.firstExp = ops[0] + t / 2;
+  out.offset = Math.abs(south.line[0][1] - south.face[0][1]); out.dxf = c.toDXF().includes(c.fmt(L[0]));
+  document.getElementById('top').click(); let lines = 0; c.root.traverse(o => { if (o.userData.strings && o.visible) lines++; }); out.lines = lines;
+  const cb = document.getElementById('dstr'); cb.checked = false; cb.dispatchEvent(new Event('change')); let off = 0; c.root.traverse(o => { if (o.userData.strings) off++; }); out.off = off;
+  out.saved = c.toJSON().settings.dimensionStrings === false; cb.checked = true; cb.dispatchEvent(new Event('change')); document.getElementById('p3d').click();
+  return out;
+});
+check(r.n === r.ext && Math.abs(r.sum - r.sumExp) < 1e-9 && r.segs === r.segsExp && Math.abs(r.first - r.firstExp) < 1e-9 && Math.abs(r.offset - 3) < 1e-9, 'exterior dimension strings run corner to corner through each opening centerline, 3 ft outside the wall', `south wall: ${r.segs} segments adding to ${(r.sum * 12).toFixed(3)}"`);
+check(r.dxf && r.lines === 1 && r.off === 0 && r.saved, 'dimension strings show in plan view and the DXF, and can be turned off');
+
 // ---- drawing set: sheets, scales, title block ----
 r = await page.evaluate(async () => {
   const c = window.__cad, S = c.S, out = {};

@@ -21,7 +21,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Building section on the project sheet (cut walls, floors and roof filled; A marks on the plan) | Done, tested | e1f368b |
 | 2026-12-19 | DXF plan export as a drawing (mitred walls, layers, insulation, dimensions, marks, stairs, fixtures) | Done, tested | 2c31a4b |
 | 2026-12-19 | Drawing set: sheets with title blocks, named scales, plans of every level | Done, tested | bed41f8 |
-| 2026-12-19 | Level marks and overall width dimension on elevations and sections | Done, tested | this commit |
+| 2026-12-19 | Level marks and overall width dimension on elevations and sections | Done, tested | 635122d |
+| 2026-12-19 | Exterior dimension strings (corners and opening centerlines) on plan, print and DXF | Done, tested | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -48,6 +49,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Building section: one section, straight along a plan axis; foundations, stairs, decks, cabinets and dormers are not filled where cut (they are drawn clipped but hollow); wall cuts are solid, not drawn layer by layer; the floor fill is the framing depth (or a 0.3 ft slab), not joists; no section line drawn across the plan, only an A at each end.
 - DXF export: the level being edited only, all as LINE, ARC and TEXT entities (R12, no blocks, no true DIMENSION entities, no hatches); door swings always open toward the wall's +n side from the first jamb; a wall face continues straight through a T junction. Checked with ezdxf 1.x (0 audit errors), not yet opened in AutoCAD itself.
 - Drawing set: the scale holds only when printed at 100 % (browsers may default to fit-to-page; the scale bar is there to check); elevations go two to a sheet only when both fit at the shared scale; the 3D view sheet is not to scale; the schedule and takeoff pages have no title block. Verified by printing to PDF in headless Chromium and measuring the plan (30 ft 7 5/16 in at 3/16" = 5.74 in); Safari's print engine not yet checked.
+- Exterior dimension strings: one string per exterior wall (not a single overall string per side when a side has several walls, no second string for jogs); openings are dimensioned to centerlines only (not rough-opening edges); door and window marks can sit on an extension line.
 - Framing view: walls and common rafters only. No floor joists, ceiling joists, hip, valley or jack rafters, gable-end studs above the wall plate, dormer or skylight framing, blocking, corner or T-junction backing studs; studs on a raked wall top are not cut to the slope (the top plate steps). Header depth is a rule of thumb by span. The stud count in the takeoff still uses its own estimate, not this layout.
 - Porches: a shed roof over a deck only (no gable or hip porch roofs, a porch roof that rises above the house's rafters is over-framed onto the house roof and stops at the line where the two roof tops meet; the house roofing under it is not deducted, valley rafters are not drawn, and a porch too high to meet the roof below its ridge is flagged); posts are plain 6×6 boxes; screens are generic panels; the porch roof is not in the main roof's quantities (it has its own takeoff row).
 - Decks: rectangles on the first level only; deck stairs run straight to grade only (no landings or bottom pads; stair guards are 36 in handrails, not a full baluster guard), no multi-level or angled decks, cantilevers, blocking, or ledger flashing and lateral load connectors; spans are not checked against IRC R507 tables (the panel says to check them); composite boards are generic. Porches (a deck with a roof) and screened porches are not done yet.
@@ -69,6 +71,6 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
 
 Phase 3, in order:
-1. Opening dimensions on elevations (window head heights, widths); dimension strings on the printed plan (overall and opening locations).
+1. Opening dimensions on elevations (window head heights); interior dimension strings (room clear widths, partition locations).
 2. Snapping and editing tools: snap to midpoints and openings, trim/extend walls, offset walls.
 3. Then Phase 4 (PDF reconstruction) improvements.

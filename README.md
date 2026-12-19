@@ -60,6 +60,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] DXF plan export as a drawing: mitred wall corners, faces broken at openings, wall layers and insulation, placed dimensions, door and window marks, stairs and fixtures on their own layers; checked with ezdxf (tests/regression.mjs)
 - [x] Drawing set with title blocks and named scales: one sheet per drawing (plans of every level, elevations, section, 3D view), each at the largest standard scale that fits the chosen paper; title block fields saved with the project (tests/regression.mjs)
 - [x] Level marks and an overall width dimension on elevations and the section: each level's floor and top of plate and the ridge, and the outside width of the building from that side (tests/regression.mjs)
+- [x] Exterior dimension strings on the plan, printed plan and DXF: corner to corner through every door and window centerline, 3 ft outside each exterior wall; a setting turns them off (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 
