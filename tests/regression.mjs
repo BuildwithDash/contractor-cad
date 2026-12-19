@@ -987,6 +987,20 @@ r = await page.evaluate(() => {
 check(r.cr && r.narrow && Math.abs(r.ridge - 1.5) < 1e-9 && Math.abs(r.h - r.hExp) < 1e-9 && Math.abs(r.r1 - r.hExp) < 1e-6 && Math.abs(r.r2) < 1e-6 && Math.abs(r.r2z - 6.5) < 1e-9 && Math.abs(r.a) < 1e-6 && r.mesh === 1,
   'a chimney wider than 30" gets a cricket at the roof pitch: level ridge half the chimney width long, meeting the roof at its end', `ridge ${(r.ridge * 12).toFixed(2)}", ${(r.h * 12).toFixed(3)}" high at the chimney, ${r.area && r.area.toFixed(2)} sq ft`);
 
+// ---- scope for stairs ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); document.getElementById('lvadd').click(); S.lv = 0;
+  const st = { x: 5, z: 10, dir: 0, w: 3, tread: 10, maxr: 7.75 }; S.levels[0].stairs = [st]; c.rebuild();
+  const T = () => document.getElementById('to').textContent, meshes = () => { let n = 0; c.root.traverse(o => { if (o.isMesh && o.userData.si === 0) n++; }); return n; };
+  const out = { newPriced: /Stair from/.test(T()), m0: meshes() };
+  st.scope = 'existing'; c.rebuild(); out.exist = !/Stair from/.test(T()) && /Existing to remain, not priced[^]*1 stair/.test(T());
+  st.scope = 'demo'; c.rebuild(); out.demo = /Remove 1 stair/.test(T()) && !/Stair from/.test(T());
+  S.phase = 'after'; c.rebuild(); out.afterHidden = meshes() === 0; S.phase = 'all'; c.rebuild(); out.allShown = meshes() > 0;
+  const j = JSON.stringify(c.toJSON()); out.saved = /"scope":"demo"/.test(j); c.fromJSON(JSON.parse(j)); out.back = c.S.levels[0].stairs[0].scope === 'demo' && JSON.stringify(c.toJSON()) === j;
+  return out;
+});
+check(r.newPriced && r.m0 > 0 && r.exist && r.demo && r.afterHidden && r.allShown && r.saved && r.back, 'stairs carry a scope: only new stairs are priced, existing ones are listed, demolished ones priced as removal and hidden in the after view; saved with the project', JSON.stringify(r));
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);

@@ -35,7 +35,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Walls checked against written dimensions on the page; take the written length; walls with no dimension marked | Done, tested (117 checks, synthetic readings) | a91bb46 |
 | 2026-12-19 | Angled walls in PDF recognition (22.5, 30, 45, 60, 67.5 degrees) | Done, tested (119 checks, synthetic PDF) | c885c9e |
 | 2026-12-19 | Openings in angled walls; fixed accepted angled walls being flattened to vertical when added | Done, tested (120 checks) | e995ac6 |
-| 2026-12-19 | Chimney crickets modeled at the roof pitch | Done, tested (121 checks) | this commit |
+| 2026-12-19 | Chimney crickets modeled at the roof pitch | Done, tested (121 checks) | e096255 |
+| 2026-12-19 | Scope for stairs (new, existing, demolish, not in contract) | Done, tested (122 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |

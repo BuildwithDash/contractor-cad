@@ -149,7 +149,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] New openings cut into existing walls carry a header-and-patch allowance; skylights and chimneys can be added to an existing roof
    - [x] Takeoff grouped into doors and windows, framing, exterior, roof, interior and demolition, with batt insulation in new exterior walls and door and window casing
    - [x] Show everything (demolition in red), before (existing conditions) or after (finished project)
-   - [ ] Scope for stairs, floor framing and roof sections one by one
+   - [x] Scope for stairs: new stairs are priced; existing and not-in-contract stairs are listed but not priced; a demolished stair is priced as a removal allowance and hidden in the after view (tests/regression.mjs)
+   - [ ] Scope for floor framing and roof sections one by one
 
 ### 1. Construction accuracy and modeling
 
