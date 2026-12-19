@@ -276,6 +276,7 @@ check(r.c.shed === 1 && r.c.top && r.c.same && r.c.back, 'the high side can be s
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S;
   document.getElementById('sample').click();
+  S.roof.type = 'gable'; S.roof.sec = {};
   const w0 = S.walls[0], mk = (a, b) => ({ ...w0, a, b, o: [] });
   S.walls.push(mk([5, 20], [5, 28]), mk([5, 28], [25, 28]), mk([25, 28], [25, 20]));
   c.rebuild(); const n = c.rs().length, k = c.rs()[1] && c.rs()[1].k;
@@ -285,6 +286,33 @@ r = await page.evaluate(() => {
 });
 check(/into its eave/.test(r.note), 'a lean-to whose walls are as tall as the house is flagged as running into its eave');
 check(r.n === 2 && r.shed === 1 && r.lean && r.flush && near(r.head, r.len), 'a shed on an addition leans on the house: high side against it, flashed, no overhang there', `${r.head.toFixed(2)} ft against the wall`);
+
+// ---- walls whose top follows the roof, and vaulted ceilings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  // the sample's gable ridge runs along x at z = 10
+  S.roof.type = 'gable'; S.roof.sec = {};
+  const w0 = S.walls[0], mk = (a, b, h) => ({ ...w0, a, b, h, o: [], rt: true });
+  const knee = mk([4, 3], [26, 3], 30), cross = mk([15, 1], [15, 19], 30), low = mk([4, 6], [12, 6], 4);
+  S.walls.push(knee, cross, low); c.rebuild(); c.setGclip();
+  const s = c.rs()[0], top = w => { const k = S.walls.indexOf(w); let y = -Infinity; c.root.traverse(o => { if (o.isMesh && o.userData.wi === k && o.geometry.attributes.position) { o.geometry.computeBoundingBox(); y = Math.max(y, o.geometry.boundingBox.max.y); } }); return y; };
+  const under = z => s.ye1 + (z - s.e1) * s.p1 - 7.25 / 12;
+  const tops = { knee: top(knee), cross: top(cross), low: top(low) };
+  const room = { name: 'Great room', floor: 'hardwood', pts: [[1, 1], [29, 1], [29, 19], [1, 19]], vault: true, ch: 12 };
+  S.rooms = [room]; c.rebuild(); c.setGclip();
+  const atRidge = c.ceilAt(room, 15, 10, 8), atEdge = c.ceilAt(room, 15, 2, 8);
+  delete room.ch; const open = c.ceilAt(room, 15, 10, 8);
+  room.ch = 12; const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
+  const back = c.S.rooms[0], bw = c.S.walls.filter(w => w.rt).length;
+  return { knee: tops.knee, kneeExp: under(3), cross: tops.cross, crossExp: s.yt - 7.25 / 12, low: tops.low, atRidge, atEdge, edgeExp: under(2), open, openExp: s.yt - 7.25 / 12,
+    back: back.vault === true && back.ch === 12, bw, same: j === JSON.stringify(c.toJSON()) };
+});
+check(near(r.knee, r.kneeExp), 'a knee wall parallel to the eave is cut to the rafter underside', `top ${(r.knee * 12).toFixed(3)}" (expected ${(r.kneeExp * 12).toFixed(3)}")`);
+check(near(r.cross, r.crossExp), 'a wall across the ridge peaks exactly at the underside of the ridge', `peak ${(r.cross * 12).toFixed(3)}"`);
+check(near(r.low, 4), 'a wall lower than the roof keeps its own height');
+check(near(r.open, r.openExp) && near(r.atRidge, 12) && near(r.atEdge, r.edgeExp), 'a vaulted ceiling follows the rafters, capped by its own height when it has one', `open vault ${(r.open * 12).toFixed(2)}" at the ridge (expected ${(r.openExp * 12).toFixed(2)}"), capped ${(r.atRidge*12).toFixed(2)}", edge ${(r.atEdge*12).toFixed(2)}" vs ${(r.edgeExp*12).toFixed(2)}"`);
+check(r.back && r.bw === 3 && r.same, 'vaulted ceilings and roof-following walls save and reopen unchanged');
 
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });

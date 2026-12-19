@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Shed roofs, including lean-tos on an addition | Done, tested | this commit |
+| 2026-12-19 | Vaulted ceilings, ceiling heights per room, walls whose top follows the roof (knee walls) | Done, tested | this commit |
+| 2026-12-19 | Shed roofs, including lean-tos on an addition | Done, tested | 2c1dba7 |
 | 2026-12-19 | Guards around stairwells and open-to-below areas on an upper level | Done, tested | 2110537 |
 | 2026-12-19 | L-shaped stairs turning left or right at a square landing | Done, tested | 7474aff |
 | 2026-12-19 | Stair handrails and guards with IRC range checks | Done, tested | 21c1aff |
@@ -23,6 +24,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- Ceilings: drawn only while walking through (so views from above are not blocked); not in the takeoff (no ceiling drywall or insulation area yet); a vault follows the rafter underside with no allowance for insulation depth or a ceiling joist/collar tie, except a flat cap at the room's ceiling height. Walls that follow the roof are not reduced in the takeoff.
 - Shed roofs: a lean-to's high side meets the house wall at its plate; nothing tucks it under the house's eave or trims the house fascia over it. The high-side infill and a too-tall high wall are not trimmed to the rafters. A shed whose end butts into a larger roof uses the gable valley approximation.
 - Opening guards: a per-level on/off setting (off for older files), not per opening; posts at a corner are doubled rather than shared; an edge partly along a wall gets a full guard; not in the takeoff.
 - L stairs: the landing is a square as wide as the stair; rails and guards run along each flight but not around the landing's open edges, and do not turn the corner as one rail. U stairs (two landings or one wide landing) and winders are not done. Nothing checks that the second flight stays inside the walls.
@@ -35,7 +37,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Dormers, vaulted ceilings and knee walls.
-2. U stairs (later).
+1. Dormers.
+2. Foundations, footings, decks and porches.
+3. U stairs (later).
 3. Foundations, footings, decks and porches.
 4. Framing view (studs, plates, headers, joists, rafters).

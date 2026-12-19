@@ -215,6 +215,9 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="rmn">Name</label><input id="rmn" type="text" maxlength="40" style="width:100%">
     <label for="rmf">Floor finish</label><select id="rmf"></select>
     <label for="rmsc">Scope</label><select id="rmsc" class="scope"></select>
+    <label for="rmch">Ceiling height (blank: the lowest wall)</label><input id="rmch" type="text" autocomplete="off" spellcheck="false">
+    <label class="chk"><input id="rmvt" type="checkbox"> Vaulted: the ceiling follows the roof</label>
+    <p class="note" id="rmci" style="margin:2px 0 0">Ceilings show while walking through. A vault follows the rafter underside on the top level; a ceiling height with it gives a flat-topped vault.</p>
     <h3 class="libh">Move or copy</h3>
     <div class="pair"><div><label for="rmdx">Right (− for left)</label><input id="rmdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="rmdz">Down the plan (− for up)</label><input id="rmdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
     <div class="row"><button id="rmmv">Move</button><button id="rmcp">Copy</button></div>
@@ -237,6 +240,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="swi">Interior finish</label><select id="swi"></select>
     <label for="swe">Exterior finish</label><select id="swe"></select>
     <label for="swsc">Scope</label><select id="swsc" class="scope"></select>
+    <label class="chk"><input id="swrt" type="checkbox"> Top follows the roof (knee walls, walls under a vault)</label>
     <label for="swt">Thickness override (inches)</label><input id="swt" type="text" autocomplete="off" spellcheck="false" placeholder="From framing and finishes">
     <p class="note" id="wasm" style="margin:4px 0 0"></p>
     <h3 class="libh">Move or copy</h3>
@@ -529,7 +533,22 @@ const trimOpMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xf3f1ec:0xeef2
 /* the roof line over a wall that stands under an open gable end: the top of the wall follows the two roof planes, so a wall taller
    than the eave on the low side (a saltbox's front and back walls) ends at the roof instead of standing through it. null when not under a gable */
 let GCLIP=[];
-function gableTop(w){for(const s of GCLIP){const k=s.along==='x'?0:1;
+/* the underside of the rafters over a plan point on the roof level (the highest section there), or -Infinity outside the roof */
+function roofUnder(x,z){let y=-Infinity;for(const s of GCLIP)y=Math.max(y,secH(s,x,z)-FASCIA);return y}
+/* a wall whose top follows the roof (knee walls, partitions under a vault): its top is cut to the rafter underside wherever that is
+   lower than the wall's height. The underside is sampled every 1/4 in along the wall; each kink (ridge, hip, valley, or where the roof
+   crosses the wall top) is then placed exactly where the straight pieces on either side of it meet */
+function roofTop(w){if(!w.rt||!GCLIP.length)return null;const t=wallT(w),len=wlen(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len;
+  const y=d=>{const u=roofUnder(w.a[0]+dx*d,w.a[1]+dz*d);return u===-Infinity?w.h:Math.max(.25,Math.min(w.h,u))};
+  const n=Math.max(2,Math.ceil((len+t)*48)),D=[],Y=[];for(let i=0;i<=n;i++){const d=-t/2+(len+t)*i/n;D.push(d);Y.push(y(d))}
+  if(Y.every(v=>v>=w.h-1e-9))return null;
+  const kink=i=>Math.abs(Y[i-1]-2*Y[i]+Y[i+1])>1e-7,out=[];
+  for(let i=1;i<n;i++){if(!kink(i))continue;let j=i;while(j+1<n&&kink(j+1))j++;
+    if(i>=2&&j<=n-2){const s1=(Y[i]-Y[i-1])/(D[i]-D[i-1]),s2=(Y[j+1]-Y[j])/(D[j+1]-D[j]);
+      if(Math.abs(s1-s2)>1e-9){const d=(Y[j]-Y[i]+s1*D[i]-s2*D[j])/(s1-s2);if(d>=D[i-1]&&d<=D[j+1]){out.push(d);i=j;continue}}}
+    for(let k=i;k<=j;k++)out.push(D[k]);i=j}
+  return{y,d:out}}
+function gableTop(w){const rt=roofTop(w);if(rt)return rt;for(const s of GCLIP){const k=s.along==='x'?0:1;
     for(const [open,u] of [[!s.hip0&&!s.bur0,s.ru0],[!s.hip1&&!s.bur1,s.ru1]]){if(!open||Math.abs(w.a[k]-u)>.05||Math.abs(w.b[k]-u)>.05)continue;
       const va=w.a[1-k],vb=w.b[1-k],len=Math.abs(vb-va),dir=vb>=va?1:-1;if(len<1e-6)continue;
       const prof=v=>v<=s.vr?s.H1+(v-s.w1)*s.p1:s.H2+(s.w2-v)*s.p2,y=d=>Math.max(.25,Math.min(w.h,prof(va+dir*d)));
@@ -1032,12 +1051,27 @@ function deckHoles(i){const H=S.levels[i].holes.map(h=>h.pts),B=S.levels[i-1];if
 let NLIGHT=0;
 function buildInterior(i){if(i===0)NLIGHT=0;const wantL=S.lights&&S.real,rooms=S.rooms.filter(m=>shown(m));if(!rooms.length||!(wantL||S.walk))return null;
   const g=new THREE.Group(),hs=S.walls.filter(w=>shown(w)).map(w=>w.h),ch=hs.length?Math.min(...hs):S.def.h;
-  rooms.forEach(m=>{const P=rnet(m);if(Math.abs(parea(P))<1)return;
-    if(S.walk){const c=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.01,ch),new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.95,side:THREE.DoubleSide,envMapIntensity:.4,emissive:0xf3f1ec,emissiveIntensity:.32}));c.raycast=()=>{};g.add(c)}
+  rooms.forEach(m=>{const P=rnet(m);if(Math.abs(parea(P))<1)return;const mc=labelPt(P),cy=ceilAt(m,mc[0],mc[1],ch);
+    if(S.walk&&m.vault&&GCLIP.length){const c=new THREE.Mesh(vaultGeo(m,P,ch),new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.95,side:THREE.DoubleSide,envMapIntensity:.4,emissive:0xf3f1ec,emissiveIntensity:.32}));c.raycast=()=>{};c.userData.ceil='vault';g.add(c)}
+    else if(S.walk){const c=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.01,m.ch||ch),new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.95,side:THREE.DoubleSide,envMapIntensity:.4,emissive:0xf3f1ec,emissiveIntensity:.32}));c.raycast=()=>{};g.add(c)}
     if(!wantL||NLIGHT>=16)return;NLIGHT++;const c=labelPt(P),x=P.map(p=>p[0]),z=P.map(p=>p[1]),span=Math.max(Math.max(...x)-Math.min(...x),Math.max(...z)-Math.min(...z));
-    const l=new THREE.PointLight(0xffd2a1,1.1,span*1.6+6,2);l.position.set(c[0],ch-.35,c[1]);g.add(l);
-    if(S.walk){const d=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.08,24),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffe7c4,emissiveIntensity:1}));d.position.set(c[0],ch-.04,c[1]);d.raycast=()=>{};g.add(d)}});
+    const l=new THREE.PointLight(0xffd2a1,1.1,span*1.6+6,2);l.position.set(c[0],cy-.35,c[1]);g.add(l);
+    if(S.walk){const d=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,.08,24),new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffe7c4,emissiveIntensity:1}));d.position.set(c[0],cy-.04,c[1]);d.raycast=()=>{};g.add(d)}});
   return g}
+/* a room's ceiling height at a plan point: flat at its own height (else the lowest wall on the level), or, when vaulted on the roof
+   level, the rafter underside, capped by its own height when it has one (a flat-topped vault) */
+function ceilAt(m,x,z,def){const flat=m.ch||def;if(!m.vault||!GCLIP.length)return flat;const u=roofUnder(x,z);return u===-Infinity?flat:m.ch?Math.min(u,m.ch):u}
+/* a vaulted ceiling: the room outline cut into 6 in cells, split again along ridges, each piece triangulated and lifted to the ceiling */
+function vaultGeo(m,P,def){const xs0=P.map(p=>p[0]),zs0=P.map(p=>p[1]),X0=Math.min(...xs0),X1=Math.max(...xs0),Z0=Math.min(...zs0),Z1=Math.max(...zs0);
+  const lines=(a,b,extra)=>{const v=[];for(let q=a;q<b;q+=.5)v.push(q);v.push(b);extra.forEach(e=>{if(e>a&&e<b)v.push(e)});return[...new Set(v)].sort((p,q)=>p-q)};
+  const xs=lines(X0,X1,GCLIP.filter(s=>s.along==='z').map(s=>s.vr)),zs=lines(Z0,Z1,GCLIP.filter(s=>s.along==='x').map(s=>s.vr)),pos=[];
+  const clip=(Q,k,c,keep)=>{const o=[];Q.forEach((a,i)=>{const b=Q[(i+1)%Q.length],ia=keep(a[k]-c),ib=keep(b[k]-c);if(ia)o.push(a);
+      if(ia!==ib){const t=(c-a[k])/(b[k]-a[k]);o.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}});return o};
+  for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){let Q=P;
+    Q=clip(Q,0,xs[i],d=>d>=0);if(Q.length>2)Q=clip(Q,0,xs[i+1],d=>d<=0);if(Q.length>2)Q=clip(Q,1,zs[j],d=>d>=0);if(Q.length>2)Q=clip(Q,1,zs[j+1],d=>d<=0);
+    if(Q.length<3||Math.abs(parea(Q))<1e-8)continue;const V=Q.map(q=>new THREE.Vector2(q[0],q[1]));
+    THREE.ShapeUtils.triangulateShape(V,[]).forEach(tr=>tr.forEach(k=>{const q=Q[k];pos.push(q[0],ceilAt(m,q[0],q[1],def),q[1])}))}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g}
 function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.map(slabPoly).filter(Q=>Math.abs(parea(Q))>=1);
   S.rooms.forEach(m=>{const c=labelPt(m.pts);if(!polys.some(Q=>inPoly(c[0],c[1],Q)))polys.push(m.pts)});
   if(!polys.length||L.fd<=0)return null;const g=new THREE.Group(),H=deckHoles(i);
@@ -1511,7 +1545,8 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
   $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
-  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk}
+  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk;$('swrt').checked=!!w.rt}
+$('swrt').onchange=e=>{if(!S.wsel)return;if(e.target.checked)S.wsel.rt=true;else delete S.wsel.rt;rebuild();showWall()};
 const wset=(k,v)=>{if(!S.wsel)return;S.wsel[k]=v;rebuild();showWall()};
 $('swh').onchange=e=>{const v=parseLen(e.target.value),w=S.wsel;if(!w)return;if(v===null){msg('Enter a height like 8\'-1 1/8" or 97 1/8".');showWall();return}
   const hi=w.o.reduce((a,o)=>Math.max(a,o.sill+o.h),0);if(!(v>=6&&v<=20)){msg('Wall height must be 6 to 20 ft.');showWall();return}
@@ -1692,7 +1727,9 @@ function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]
 $('rreset').onclick=()=>{S.rates={...DEFAULT_RATES};showRates();takeoff();autosave();msg('Rates reset to the defaults.')};
 showRates();
 $('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
-function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmsc').value=scopeOf(m)}rebuild()}
+function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmsc').value=scopeOf(m);$('rmch').value=m.ch?fmt(m.ch):'';$('rmvt').checked=!!m.vault}rebuild()}
+$('rmch').onchange=e=>{const m=S.rsel;if(!m)return;const t=e.target.value.trim();if(!t){delete m.ch;rebuild();return}const v=parseLen(t);if(v===null||v<6||v>40){msg('Enter a ceiling height from 6 to 40 ft, or leave it blank.');$('rmch').value=m.ch?fmt(m.ch):'';return}m.ch=v;$('rmch').value=fmt(v);rebuild()};
+$('rmvt').onchange=e=>{const m=S.rsel;if(!m)return;if(e.target.checked)m.vault=true;else delete m.vault;rebuild()};
 $('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();buildLabels();autosave()}};
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 document.querySelectorAll('select.scope').forEach(el=>el.innerHTML=Object.keys(SCOPES).map(k=>`<option value="${k}">${SCOPES[k]}</option>`).join(''));
@@ -2027,8 +2064,8 @@ $('aoc').checked=S.ao;$('aoc').onchange=e=>{S.ao=e.target.checked;if(!S.ao)aoDro
 let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const now=performance.now();walkStep(Math.min(.1,(now-lastT)/1000));lastT=now;ctl.update();renderer.render(scene,cam);aoRender();placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
-const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,style:o.style||undefined,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
-const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
+const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,topFollowsRoof:w.rt||undefined,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,style:o.style||undefined,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
+const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,ceilingHeight:m.ch||undefined,ceiling:m.vault?'vaulted':undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
@@ -2057,7 +2094,7 @@ function fromJSON(d){
     legacyT=st.wallThickness!=null?num(st.wallThickness,.2,2):null,legacyFrame=legacyT==null?'2x6':legacyT*12<=6?'2x4':legacyT*12<=8?'2x6':'2x8';
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const parseWalls=A=>{if(!Array.isArray(A))throw new Error('a level has no wall list');return A.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
-    scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
+    scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,...(w.topFollowsRoof===true?{rt:true}:{}),chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
     if(o.style!=null&&o.style!=='slide')throw new Error('a door has an unknown type ('+o.style+')');
     return{type:o.type,...(o.type==='door'&&o.style?{style:o.style}:{}),x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined}})}))};
   const roof=d.roof&&{type:d.roof.type==='hip'||d.roof.type==='shed'?d.roof.type:'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
@@ -2071,7 +2108,7 @@ function fromJSON(d){
   const parseRooms=A=>(A||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
     let P;if(Array.isArray(m.points)){P=m.points.map(pt);if(P.length<3)throw new Error('a room has fewer than 3 corners');if(parea(P)<0)P.reverse()}
     else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
-    if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P,scope:scp(m.scope)}});
+    if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P,scope:scp(m.scope),...(m.ceilingHeight!=null?{ch:num(m.ceilingHeight,6,40)}:{}),...(m.ceiling==='vaulted'?{vault:true}:{})}});
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
   const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),...(i&&q.openingGuards===true?{gd:true}:{}),
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
@@ -2768,7 +2805,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
