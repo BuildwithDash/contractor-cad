@@ -37,3 +37,11 @@ _Status: waiting for review._
 - Look closely at: whether defaults and checks match residential practice (IRC R403.1 footings, R312.1.1 deck guards, R507 decks, R602.7 headers); concrete and lumber quantities; anything presented as more exact than it is. All of these are layout geometry, not engineered designs.
 
 _Status: waiting for review._
+
+### Request 4: deck stairs, porch tie-ins, face-snapped dimensions, plan wall layers
+- Commits on branch `claude/wizardly-pasteur-2ab4kx`, oldest first: [9fb65ff](https://github.com/BuildwithDash/contractor-cad/commit/9fb65ff) deck stairs to grade; [3221681](https://github.com/BuildwithDash/contractor-cad/commit/3221681) porch roofs that tie into the house roof; [21577f4](https://github.com/BuildwithDash/contractor-cad/commit/21577f4) dimensions that snap to wall faces; [4856e2b](https://github.com/BuildwithDash/contractor-cad/commit/4856e2b) wall layers on the plan.
+- What changed (all in `contractor-cad.html`): `deckStair()` sizes stairs from a deck edge to grade (equal risers at most 7 3/4 in, 10 in treads), drawn with cut 2×12 stringers and handrails, and opens the deck guard for them; `porchGeo()` finds where a porch roof that reaches the wall above the house rafters meets the house roof (`houseRoof()`), every 6 in across the porch; `dimPt()`/`refPt()`/`faceZ()`/`dimRefs()` snap dimension ends to finished faces, framing faces and centerlines and keep them on those faces; `wallLayers()` draws framing faces, the sheathing line and the batt insulation symbol in plan view.
+- Tested: `node tests/regression.mjs` (80 checks, all passing), smoke test 6/6, a render of the deck stair, the porch tie-in and the plan layers.
+- Look closely at: stair and handrail rules (IRC R311.7.5, R311.7.8, R312.1); whether an over-framed porch tie-in is drawn and priced sensibly; the clear width between finished faces of the sample house (352 11/16 in for 30 ft on centerlines with 2×6, 1/2 in drywall, 7/16 in OSB and 7/8 in stucco).
+
+_Status: waiting for review._
