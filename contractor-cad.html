@@ -2310,9 +2310,10 @@ function sheetShot(labels){const r=view.getBoundingClientRect();renderer.render(
    picture is at one scale. North is up the plan (-z). Each picture gets a ground line, a title and a scale bar drawn at the scale of
    the picture itself, so the bar stays true however large the page prints it */
 const ECAM=new THREE.OrthographicCamera(-1,1,1,-1,.1,4000),ELEV={north:{d:[0,-1],r:[-1,0]},south:{d:[0,1],r:[1,0]},east:{d:[1,0],r:[0,-1]},west:{d:[-1,0],r:[0,1]}};
+/* 11 ft each side: the level marks at the right and the opening heads at the left take about 5 ft of leader plus their text */
 function elevCam(dir,aspect){const B=new THREE.Box3(),E=ELEV[dir];root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return null;
   const c=B.getCenter(new THREE.Vector3()),ext=Math.abs(E.r[0])*(B.max.x-B.min.x)+Math.abs(E.r[1])*(B.max.z-B.min.z),y0=Math.min(B.min.y,ground.position.y),y1=B.max.y;
-  let hw=ext/2*1.08+1,hh=(y1-y0)/2*1.12+1;if(hw/hh<aspect)hw=hh*aspect;else hh=hw/aspect;const cy=(y0+y1)/2;
+  let hw=ext/2+11,hh=(y1-y0)/2*1.12+1;if(hw/hh<aspect)hw=hh*aspect;else hh=hw/aspect;const cy=(y0+y1)/2;
   ECAM.left=-hw;ECAM.right=hw;ECAM.top=hh;ECAM.bottom=-hh;const far=Math.max(B.max.x-B.min.x,B.max.z-B.min.z)+200;
   ECAM.position.set(c.x+E.d[0]*far/2,cy,c.z+E.d[1]*far/2);ECAM.up.set(0,1,0);ECAM.lookAt(c.x,cy,c.z);ECAM.near=1;ECAM.far=far*2;ECAM.updateProjectionMatrix();ECAM.updateMatrixWorld();
   return{hw,hh,cy,c,ext,B}}
@@ -2334,7 +2335,11 @@ function elevShot(dir,sec){const W=1800,H=1000,q=elevCam(dir,W/H);if(!q)return n
     g.beginPath();g.moveTo(x0,y);g.lineTo(x0-.35*ppf,y-.5*ppf);g.lineTo(x0+.35*ppf,y-.5*ppf);g.closePath();g.fill();g.textAlign='left';g.textBaseline='bottom';const t=m.label+' '+fmt(m.y);g.fillText(t,x0+.6*ppf,y-2*k);tw=Math.max(tw,g.measureText(t).width)});
   if(M.width){const a=ux(M.width[0]),b=ux(M.width[1]),x0=Math.min(a,b),x1=Math.max(a,b),y=gy+1.4*ppf;g.beginPath();g.moveTo(x0,y);g.lineTo(x1,y);[x0,x1].forEach(x=>{g.moveTo(x,y-.5*ppf);g.lineTo(x,y+.5*ppf);g.moveTo(x-.25*ppf,y+.25*ppf);g.lineTo(x+.25*ppf,y-.25*ppf)});g.stroke();
     g.textAlign='center';g.textBaseline='bottom';g.fillText(fmt(M.width[2]),(x0+x1)/2,y-2*k)}
-  const box=[lo-1.5*ppf,H/2-(B.max.y-q.cy)*ppf-1.5*ppf,Math.max(hi+1.5*ppf,hi+5*ppf+tw),gy+4*ppf];
+  // opening heads at the left, each height once (above its level's floor), and each opening's schedule mark just over its head
+  let lw=0;if(!sec){const mul=S.levels.length>1;M.heads.forEach(h=>{const y=Y(h.y),x0=lo-.4*ppf;g.setLineDash([6*k,4*k]);g.beginPath();g.moveTo(lo-4.5*ppf,y);g.lineTo(lo+.2*ppf,y);g.stroke();g.setLineDash([]);
+      g.beginPath();g.moveTo(x0,y);g.lineTo(x0-.35*ppf,y-.5*ppf);g.lineTo(x0+.35*ppf,y-.5*ppf);g.closePath();g.fill();g.textAlign='right';g.textBaseline='bottom';const t='Head '+fmt(h.head)+(mul?' above '+S.levels[h.lv].name:'');g.fillText(t,x0-.6*ppf,y-2*k);lw=Math.max(lw,g.measureText(t).width)});
+    g.textAlign='center';g.textBaseline='bottom';M.opens.forEach(q=>{const x=ux(q.p),y=Y(q.y1)-3*k;g.fillStyle='#fff';const tw2=g.measureText(q.mark).width;g.fillRect(x-tw2/2-3*k,y-fs,tw2+6*k,fs);g.fillStyle='#1c2a31';g.fillText(q.mark,x,y)})}
+  const box=[Math.min(lo-1.5*ppf,lw?Math.min(lo-4.7*ppf,lo-1.2*ppf-lw-6*k):Infinity),H/2-(B.max.y-q.cy)*ppf-1.5*ppf,Math.max(hi+1.5*ppf,hi+5*ppf+tw),gy+4*ppf];
   return finishDrawing(out,ppf,box,sec?'Section A–A':dir[0].toUpperCase()+dir.slice(1)+' elevation')}
 /* heights to mark on an elevation or section: each level's floor and top of plate, and the ridge (the top of the roof); and the
    outside width of the first level's outline seen from that side, as two plan points and the length between them */
@@ -2345,7 +2350,13 @@ function elevMarks(dir){const E=ELEV[dir],out=[];S.levels.forEach((L,i)=>{if(!L.
   const lv=out.sort((a,b)=>a.y-b.y).filter((m,i,A)=>!i||m.y-A[i-1].y>.25);
   const keep=S.lv;let width=null;try{S.lv=0;PLAN=planGraph();const P=PLAN.outlines.map(slabPoly).flat();if(P.length){const pr=p=>p[0]*E.r[0]+p[1]*E.r[1];let a=P[0],b=P[0];P.forEach(p=>{if(pr(p)<pr(a))a=p;if(pr(p)>pr(b))b=p});
     width=[new THREE.Vector3(a[0],0,a[1]),new THREE.Vector3(b[0],0,b[1]),pr(b)-pr(a)]}}finally{S.lv=keep;PLAN=planGraph()}
-  return{levels:lv,width}}
+  // the doors and windows seen from this side: those in outside walls whose outside face looks this way, with their schedule marks,
+  // and the distinct head heights (rough opening head above each level's floor) to mark at the left
+  const mk=new Map(openSchedule().map(q=>[q.o,q.mark])),opens=[];try{S.levels.forEach((L,li)=>{S.lv=li;PLAN=planGraph();L.walls.forEach(w=>{const s=extSide(w);if(!s||scopeOf(w)==='demo')return;
+    const len=wlen(w)||1,u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1]*s,u[0]*s];if(n[0]*E.d[0]+n[1]*E.d[1]<.5)return;
+    w.o.forEach(o=>{if(!shown(o)||!mk.has(o))return;opens.push({mark:mk.get(o),o,lv:li,p:new THREE.Vector3(w.a[0]+u[0]*o.x,0,w.a[1]+u[1]*o.x),w:o.w,y0:L.elev+o.sill,y1:L.elev+o.sill+o.h,head:o.sill+o.h})})})})}finally{S.lv=keep;PLAN=planGraph()}
+  const heads=[];opens.forEach(q=>{if(!heads.some(h=>h.lv===q.lv&&Math.abs(h.head-q.head)<1/192))heads.push({lv:q.lv,head:q.head,y:q.y1})});
+  return{levels:lv,width,opens,heads}}
 /* a drawing cut out of its picture (white beyond the picture), with its title at the top left and a scale bar under it at the bottom
    left: a round length near a fifth of the width. `wft`/`hft` are its size in feet, for printing it at a named scale */
 function finishDrawing(src,ppf,box,title){const w=Math.max(1,Math.round(box[2]-box[0])),h=Math.max(1,Math.round(box[3]-box[1])),out=document.createElement('canvas');out.width=w;out.height=h;

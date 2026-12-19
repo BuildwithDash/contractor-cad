@@ -650,6 +650,20 @@ r = await page.evaluate(() => {
 check(r.atCorner === 2 && r.walls === r.wallsExp, 'DXF walls: faces meet at mitred corners, break at openings, and have no end lines where walls join', `${r.walls} wall lines (expected ${r.wallsExp})`);
 check(r.patt && r.insl && r.cntr && r.marks.length === 7 && r.marks.includes('D1') && r.dimText && r.eof, 'DXF export carries wall layers, insulation, centerlines, door and window marks and placed dimensions', r.marks.join(' '));
 
+// ---- opening heads and marks on elevations ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  const dirs = ['north', 'south', 'east', 'west'], M = dirs.map(d => c.elevMarks(d)), sch = c.openSchedule();
+  const ext = sch.filter(q => S.levels[q.lv].walls.indexOf(q.wall) >= 0 && (S.lv = q.lv, true) && c.extSide(q.wall));
+  const seen = M.flatMap(m => m.opens.map(q => q.mark)).sort(), want = ext.map(q => q.mark).sort();
+  const east = M[2], headOk = M.every(m => m.opens.every(q => m.heads.some(h => Math.abs(h.head - (q.o.sill + q.o.h)) < 1e-9)) && m.heads.every((h, i, A) => A.findIndex(k => Math.abs(k.head - h.head) < 1 / 192) === i));
+  // the east window seen from the east: its plan point lies on the east wall (x = 30)
+  const e = east.opens[0], shot = c.elevShot('east');
+  return { seen, want, east: east.opens.map(q => q.mark), ex: e && e.p.x, headOk, img: !!shot && shot.url.length > 1000, h: east.heads.map(h => h.head) };
+});
+check(JSON.stringify(r.seen) === JSON.stringify(r.want) && r.want.length > 0, 'each outside door and window appears on exactly one elevation, with its schedule mark', r.seen.join(' '));
+check(r.east.length === 1 && Math.abs(r.ex - 30) < 1e-9 && r.headOk && r.img, 'opening heads are marked once per height, above the level floor', `east ${r.east} heads ${r.h.map(h => (h * 12).toFixed(2) + '"')}`);
+
 // ---- level marks and dimensions on elevations ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();

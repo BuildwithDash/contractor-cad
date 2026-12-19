@@ -24,7 +24,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Level marks and overall width dimension on elevations and sections | Done, tested | 635122d |
 | 2026-12-19 | Exterior dimension strings (corners and opening centerlines) on plan, print and DXF | Done, tested | 2ebc607 |
 | 2026-12-19 | Wall tool snaps to midpoints and along walls; extend and trim wall ends | Done, tested | 3ffdea2 |
-| 2026-12-19 | Offset wall copies by a distance, clear or on centers | Done, tested (106 checks) | this commit |
+| 2026-12-19 | Offset wall copies by a distance, clear or on centers | Done, tested (106 checks) | f05a389 |
+| 2026-12-19 | Elevations tag doors and windows with schedule marks and mark head heights; elevation margins widened so side labels are no longer clipped | Done, tested (108 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -74,6 +75,6 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
 
 Phase 3, in order:
-1. Opening dimensions on elevations (window head heights); interior dimension strings (room clear widths, partition locations).
+1. Interior dimension strings (room clear widths, partition locations).
 2. Snap to openings and room corners.
 3. Then Phase 4 (PDF reconstruction) improvements.
