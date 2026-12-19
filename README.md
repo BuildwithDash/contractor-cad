@@ -94,7 +94,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Move the drawing by clicking a point on it and where it should go (wall corners snap)
    - [x] Calibration and placement saved in the project per file and page; the drawing itself is not saved
    - [x] Flat (orthographic) plan view for tracing, with drafting-style wall outlines and no shadows, so walls do not hide the drawing
-   - [ ] Rotate or deskew a page
+   - [x] Turn a page (any angle, or a quarter turn) and straighten a tilted scan automatically (the tilt is found to 0.02° within ±5°); recognition then works on the squared page, and the turn saves with the page (tests/regression.mjs)
    - [ ] Tag each page as floor plan, elevation, section, photos or other
 2. Assisted recognition
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)

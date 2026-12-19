@@ -857,9 +857,40 @@ check(r.nr === r.nrExp && r.rh <= 7.75 / 12 + 1e-9 && near(r.sum, r.rise) && nea
 check(r.treads === r.nr - 1 && near(r.lowTread - r.grade, r.rh) && r.st >= 3 && r.rl === 2 && near(r.southGuard, 9) && r.take, 'deck stairs: treads, stringers and handrails are drawn, the guard opens for the stair, and the takeoff lists it', `${r.treads} treads, ${r.st} stringers, ${r.southGuard} ft of guard on that edge`);
 check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs save and reopen unchanged');
 
+// ---- turning and straightening a PDF page ----
+{
+  // a one-page PDF drawn tilted 2 degrees counterclockwise: a 6 x 4 in rectangle with a cross wall, as on a crooked scan
+  const th = 2 * Math.PI / 180, cs = Math.cos(th).toFixed(6), sn = Math.sin(th).toFixed(6);
+  const body = `q ${cs} ${sn} ${-sn} ${cs} 306 396 cm 4 w 0 0 0 RG -216 -144 432 288 re S -216 0 m 216 0 l S 0 -144 m 0 144 l S Q`;
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
+  let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.evaluate(() => document.getElementById('sample').click());
+  await page.setInputFiles('#fpdf', { name: 'tilt.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'latin1') });
+  let ok = true; try { await page.waitForFunction(() => window.__cad.UL.page === 1 && window.__cad.UL.canvas, null, { timeout: 30000 }); } catch { ok = false; }
+  if (!ok) check(false, 'a PDF page can be turned and straightened', 'the PDF did not open (PDF.js not reachable?)');
+  else {
+    r = await page.evaluate(async () => {
+      const U = window.__cad.UL, out = { w0: U.ptW, h0: U.ptH };
+      document.getElementById('pdfr90').click(); await new Promise(f => { const t = setInterval(() => { if (U.rot === 90 && Math.abs(U.ptW - out.h0) < 1) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 10000); });
+      out.r90 = U.rot; out.w90 = U.ptW; out.h90 = U.ptH;
+      const ed = document.getElementById('pdfrot'); ed.value = '0'; ed.dispatchEvent(new Event('change'));
+      await new Promise(f => { const t = setInterval(() => { if (U.rot === 0 && Math.abs(U.ptW - out.w0) < 1) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 10000); });
+      out.back = U.rot === 0 && Math.abs(U.ptW - out.w0) < 1e-6;
+      const c0 = U.canvas; document.getElementById('pdfstr').click(); await new Promise(f => { const t = setInterval(() => { if (U.rot && U.canvas !== c0) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 15000); });
+      out.str = U.rot; out.saved = window.__cad.toJSON().drawing.pages[1].rot;
+      // straightening again finds nothing left to turn
+      const before = U.rot; document.getElementById('pdfstr').click(); await new Promise(f => setTimeout(f, 1500)); out.again = U.rot === before;
+      return out;
+    });
+    check(r.r90 === 90 && Math.abs(r.w90 - r.h0) < 1e-6 && Math.abs(r.h90 - r.w0) < 1e-6 && r.back, 'a PDF page turns a quarter turn (width and height swap at the same scale) and back', `${r.w0.toFixed(0)} × ${r.h0.toFixed(0)} pt, turned ${r.w90.toFixed(0)} × ${r.h90.toFixed(0)} pt`);
+    check(Math.abs(r.str - 2) <= 0.06 && r.saved === r.str && r.again, 'Straighten finds a 2° tilt and turns the page square; the turn saves with the page', `turned ${r.str}° clockwise`);
+  }
+}
+
 // ---- general ----
-r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
-check(r, 'sample project saves and reopens identically');
+r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
+check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);
 check(errors.length === 0, 'no page or console errors', errors.slice(0, 3).join(' | '));
 
 await browser.close();

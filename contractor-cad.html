@@ -183,6 +183,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div id="pdfpages" class="thumbs"></div>
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
+    <label for="pdfrot">Turn page (degrees clockwise)</label><input id="pdfrot" type="text" inputmode="decimal" autocomplete="off" value="0">
+    <div class="row"><button id="pdfr90" title="Turn the page a quarter turn clockwise">Turn 90°</button><button id="pdfstr" title="Find how far a scanned page is tilted and turn it square">Straighten</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
     <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimlist" class="dimlist"></div>
@@ -1465,7 +1467,7 @@ const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
 /* PDF underlay state, the calibration line and detected-wall proposals */
 let PROP=null;const propObj=new THREE.Group();scene.add(propObj);let DIMS=null;const dimObj=new THREE.Group();scene.add(dimObj);
-const UL={doc:null,name:'',page:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
+const UL={doc:null,name:'',page:0,rot:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
 const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
 calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
 const prevG=new THREE.Group();scene.add(prevG);[ring,rect,line,calLine,propObj,dimObj].forEach(o=>prevG.add(o));
@@ -2685,7 +2687,7 @@ function fromJSON(d){
     joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:'',...(k.stairs&&['x0','x1','z0','z1'].includes(k.stairs.edge)?{st:{edge:k.stairs.edge,w:num(k.stairs.width??3,3,20),...(k.stairs.middle!=null?{c:num(k.stairs.middle,0,1e4)}:{})}}:{}),...(k.roof==='shed'?{roof:'shed',rp:num(k.roofPitch??4,1,12),ph:num(k.postHeight??8,6,16),...(k.screened===true?{screen:true}:{})}:{})}));
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
-    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
+    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...(Number.isFinite(+q.rot)&&+q.rot?{rot:Math.max(-180,Math.min(180,+q.rot))}:{})}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showSec();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
@@ -2862,7 +2864,7 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textCont
   const inPerFt=1/(UL.ftPerPt*72);
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
-  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
+  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;$('pdfrot').value=UL.rot;
   document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page))};
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,LV().elev+.06,UL.z+h/2);
   m.material.opacity=UL.opacity;m.visible=UL.visible;if(DIMS)dimDraw()}
@@ -2870,18 +2872,37 @@ function ulDrop(){if(UL.mesh){scene.remove(UL.mesh);UL.mesh.geometry.dispose();U
 async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport({scale:1}),k=Math.min(4,3000/Math.max(v1.width,v1.height)),v=page.getViewport({scale:k});
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:v}).promise;
-  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
-  const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n];
+  const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n],rot=sv&&Number.isFinite(sv.rot)?sv.rot:0,c2=rot?ulTurned(c,rot):c,ppt=k*c2.width/(rot?c2.sw:c.width);
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.rot=rot;UL.ptW=c2.width/ppt;UL.ptH=c2.height/ppt;UL.canvas=c2;
   // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
-  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
+  const t=new THREE.CanvasTexture(c2);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}));
   m.renderOrder=5;m.userData.underlay=true;UL.mesh=m;scene.add(m);ulPlace();ulPanel();ulRemember();ulFrame()}
 /* top view fitted to the drawing */
 const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
 /* calibration and placement are remembered per file and page, in the project, without the drawing itself */
-function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,pages:{}});
-  s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal};autosave()}
+function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,page:UL.page,opacity:UL.opacity,pages:{}});
+  s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal,...(UL.rot?{rot:UL.rot}:{})};autosave()}
+/* turning a page: the page is drawn again turned about its center onto a canvas just large enough (white in the corners), at most
+   3000 px across. Everything read from the page afterwards (calibration, wall and dimension recognition) works on the turned picture,
+   so a scan straightened here gives square walls to the recognizer. Turning keeps the scale; the drawing's top-left corner stays put */
+function ulTurned(c,deg){const r=deg*Math.PI/180,cs=Math.abs(Math.cos(r)),sn=Math.abs(Math.sin(r)),W=c.width*cs+c.height*sn,H=c.width*sn+c.height*cs,f=Math.min(1,3000/Math.max(W,H));
+  const o=document.createElement('canvas');o.width=Math.max(1,Math.round(W*f));o.height=Math.max(1,Math.round(H*f));o.sw=W;const g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);
+  g.translate(o.width/2,o.height/2);g.scale(o.width/W,o.height/H);g.rotate(r);g.imageSmoothingQuality='high';g.drawImage(c,-c.width/2,-c.height/2);return o}
+/* how far a page's linework is tilted from square, in degrees (positive: lines run down to the right): the angle at which the dark
+   pixels, projected on both axes, bunch into the fewest rows and columns. Searched over ±5 degrees, to 0.02 degree */
+function ulSkew(c){const s=Math.min(1,900/Math.max(c.width,c.height)),w=Math.max(1,Math.round(c.width*s)),h=Math.max(1,Math.round(c.height*s)),t=document.createElement('canvas');t.width=w;t.height=h;
+  const g=t.getContext('2d');g.drawImage(c,0,0,w,h);const d=g.getImageData(0,0,w,h).data,X=[],Y=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(d[i]+d[i+1]+d[i+2]<384){X.push(x-w/2);Y.push(y-h/2)}}
+  if(X.length<50)return 0;const st=Math.max(1,Math.floor(X.length/60000)),D=Math.ceil(Math.hypot(w,h))+4,hx=new Float64Array(D),hy=new Float64Array(D);
+  const score=a=>{const cs=Math.cos(a),sn=Math.sin(a);hx.fill(0);hy.fill(0);for(let i=0;i<X.length;i+=st){const x=X[i],y=Y[i];hx[Math.round(x*cs+y*sn+D/2)]++;hy[Math.round(-x*sn+y*cs+D/2)]++}let v=0;for(let i=0;i<D;i++)v+=hx[i]*hx[i]+hy[i]*hy[i];return v};
+  let best=0,bs=-1;const run=(a0,a1,da)=>{for(let a=a0;a<=a1+1e-9;a+=da){const v=score(a*Math.PI/180);if(v>bs+1e-9||(Math.abs(v-bs)<=1e-9&&Math.abs(a)<Math.abs(best))){bs=v;best=a}}};
+  run(-5,5,.1);const b0=best;run(b0-.1,b0+.1,.02);return Math.round(best*100)/100}
+async function ulTurn(deg){if(!UL.doc||!UL.page||UL.turning)return;UL.turning=true;try{let r=((deg%360)+360)%360;if(r>180)r-=360;UL.rot=Math.round(r*100)/100;ulRemember();await ulShow(UL.page)}finally{UL.turning=false}
+  msg(UL.rot?'Page turned '+Math.abs(UL.rot)+'° '+(UL.rot>0?'clockwise':'counterclockwise')+'. Calibration and position are kept; detect walls again if you had.':'Page shown as drawn.')}
+$('pdfr90').onclick=()=>ulTurn(UL.rot+90);
+$('pdfrot').onchange=()=>{const v=parseFloat($('pdfrot').value);if(Number.isFinite(v))ulTurn(v);else $('pdfrot').value=UL.rot};
+$('pdfstr').onclick=async()=>{if(!UL.canvas||UL.turning)return;const a=ulSkew(UL.canvas);if(Math.abs(a)<.05){msg('The page is already square (within 0.05°).');return}await ulTurn(UL.rot-a)};
 $('ipdf').onclick=()=>$('fpdf').click();
 $('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;msg('Reading '+f.name+'…');
   try{const L=await needPdf(),doc=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
