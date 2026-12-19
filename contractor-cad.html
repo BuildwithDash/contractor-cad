@@ -905,11 +905,13 @@ const simplify=P=>P.filter((p,i)=>{const a=P[(i-1+P.length)%P.length],c=P[(i+1)%
 function rdims(m){const P=simplify(rnet(m));if(P.length!==4||!P.every((p,i)=>{const q=P[(i+1)%4];return Math.abs(p[0]-q[0])<1e-6||Math.abs(p[1]-q[1])<1e-6}))return null;
   const xs=P.map(p=>p[0]),zs=P.map(p=>p[1]);return[Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs)]}
 /* flat slab from a counter-clockwise plan polygon, top at y=top */
-function slabGeo(P,depth,top){const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,top-depth,0);return g}
+function slabGeo(P,depth,top,holes){const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));(holes||[]).forEach(h=>sh.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],-p[1])))));const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,top-depth,0);return g}
 function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<.25)return null;
   const mat=S.real?pbr(F.tex,1/F.tile):new THREE.MeshStandardMaterial({color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel||S.ms.r.has(m)){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
-  const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001),mat);f.receiveShadow=true;f.userData.ri=i;return f}
+  // the finish floor is cut where the deck is: open-to-below areas and stairwells from the level below that lie inside the room
+  const H=S.lv>0?deckHoles(S.lv).filter(h=>h.every(q=>inPoly(q[0],q[1],P))):[];
+  const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
 /* the slab follows each closed building outline, out to the outside face of its exterior walls */
 const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)));
 function buildFloor(){

@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Roof cut open under skylights and around chimneys | Done, tested | this commit |
+| 2026-12-19 | Finish floors cut around stairwells and open-to-below | Done, tested | this commit |
+| 2026-12-19 | Roof cut open under skylights and around chimneys | Done, tested | 6bf9f90 |
 | 2026-12-19 | Mitred wall corners, flush runs, T walls stopping at the face | Done, tested | cc31ab0 |
 | 2026-12-19 | Walls at T-junctions follow a moved wall | Done, tested | a720199 |
 | 2026-12-19 | Associative dimensions and rooms (follow moved, stretched or turned walls) | Done, tested | 2ea5dd8 |
@@ -18,6 +19,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- Finish floor openings: room areas and flooring quantities do not deduct them; openings crossing a room edge are not cut.
 - Roof openings: only items wholly on one roof face are cut; no skylight shaft or ceiling opening below.
 - Wall joins: three or more walls meeting at one point keep square ends; siding courses do not line up across corners.
 - Associative dimensions: ends on a wall face (not the centerline), at an opening or at a fixture do not follow.
@@ -26,8 +28,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Finish floors cut around stairwells and open-to-below.
-2. Stair landings, railings and guards.
-3. Shed roofs, then dormers, vaulted ceilings and knee walls.
-4. Foundations, footings, decks and porches.
-5. Framing view (studs, plates, headers, joists, rafters).
+1. Stair landings, railings and guards.
+2. Shed roofs, then dormers, vaulted ceilings and knee walls.
+3. Foundations, footings, decks and porches.
+4. Framing view (studs, plates, headers, joists, rafters).

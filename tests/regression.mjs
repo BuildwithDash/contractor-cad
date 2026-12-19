@@ -154,6 +154,21 @@ check(r.skyEdge && r.beside, 'the roof is still there next to the openings');
 r = await page.evaluate(() => { const c = window.__cad; const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'a project with skylights and a chimney saves and reopens identically');
 
+// ---- finish floors around openings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  document.getElementById('lvadd').click(); // second level, made the active one
+  const L = S.levels[S.lv];
+  if (!L.walls.length) S.levels[0].walls.forEach(w => L.walls.push({ ...w, a: w.a.slice(), b: w.b.slice(), o: [] }));
+  L.rooms = [{ name: 'Upper', floor: 'hardwood', pts: [[0, 0], [30, 0], [30, 20], [0, 20]] }];
+  L.holes = [{ pts: [[5, 5], [9, 5], [9, 9], [5, 9]] }];
+  c.rebuild();
+  const ray = new THREE.Raycaster(), floorAt = (x, z) => { ray.set(new THREE.Vector3(x, 80, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(c.root.children, true).some(h => h.object.userData.ri !== undefined); };
+  return { lv: S.lv, hole: floorAt(7, 7), beside: floorAt(12, 7) };
+});
+check(r.lv > 0 && !r.hole && r.beside, 'an upper room\'s finish floor is cut where the floor is open to below');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
