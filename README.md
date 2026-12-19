@@ -51,6 +51,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Walls at T-junctions follow a moved wall, keeping their direction and their openings' positions (tests/regression.mjs)
 - [x] Associative dimensions and rooms: placed dimensions and room corners follow the walls they were drawn on when a wall is moved, stretched or turned (tests/regression.mjs)
 - [x] Dimensions that snap to wall faces: the Dimension tool snaps to the corners of finished faces and faces of framing at wall ends, and to points on those faces; a snapped end follows its face when the wall moves or its assembly changes, and the references are saved (tests/regression.mjs)
+- [x] Wall assemblies layer by layer on the plan: lines at both faces of the framing and between the exterior finish and the sheathing, and the batt insulation symbol in exterior wall cavities, stopping at mitred ends and breaking at openings; a setting turns them off (tests/regression.mjs)
 - [x] Glass sliding patio doors: a door can be set to "Sliding glass door", drawn as a framed unit with two glass panels in offset tracks; saved with the project
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting

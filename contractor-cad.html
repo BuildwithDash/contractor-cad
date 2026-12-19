@@ -330,6 +330,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
   <label for="dref">Wall lengths measured on</label><select id="dref"></select>
+  <label class="chk"><input id="lyr" type="checkbox" checked> Wall layers on the plan (framing, sheathing, insulation)</label>
   <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
@@ -652,6 +653,18 @@ function sectionRafters(s){const g=new THREE.Group(),F=FASCIA,ax=s.along==='x',W
   sides.forEach(([v,ye,p,c])=>{const hp=F/Math.hypot(1,p),ytop=ye+Math.abs(c-v)*p;us.forEach(u=>beam(Wp(u,v,ye-F/2),Wp(u,c,ytop-F/2),hp,'rafter'))});
   if(!s.shed){const yt=s.yt,d=(9.25)/12;const o=new THREE.Mesh(new THREE.BoxGeometry(...(ax?[s.r1-s.r0,d,T15]:[T15,d,s.r1-s.r0])),mat);const c=Wp((s.r0+s.r1)/2,s.vr,yt-F/2);o.position.copy(c);o.userData.frame='ridge';o.userData.rs=s.k;g.add(o)}
   return g}
+/* the wall's layers on the plan, as on a drawing: a line at each face of the framing and between the exterior finish and the
+   sheathing, and the batt insulation symbol in the stud cavity of an exterior wall. Lines stop at the mitred wall ends and break
+   at doors and windows. Drawn over everything on the level being edited, plan view only */
+let ACTLV=0;
+function wallLayers(w,len){if(len<1e-6)return null;const t=wallT(w),E=wallEnds(w),s=extSide(w),xAt=(k,z)=>E[k][0]+(E[k][1]-E[k][0])*(z+t/2)/t,gaps=w.o.filter(shown).map(o=>[o.x-o.w/2,o.x+o.w/2]).sort((a,b)=>a[0]-b[0]);
+  const runs=(x0,x1)=>{const R=[];let a=x0;for(const [g0,g1] of gaps){if(g1<=a||g0>=x1)continue;if(g0>a)R.push([a,g0]);a=Math.max(a,g1)}if(a<x1)R.push([a,x1]);return R},pos=[];
+  const zs=[faceZ(w,'fp'),faceZ(w,'fn')];if(s)zs.push(s*(t/2-EXTERIOR[w.ext].th/12));
+  zs.forEach(z=>runs(xAt('a',z),xAt('b',z)).forEach(([a,b])=>pos.push(a,w.h,z,b,w.h,z)));
+  if(s){const z0=faceZ(w,'fn'),z1=faceZ(w,'fp'),d=z1-z0,st=d/2,x0=Math.max(xAt('a',z0),xAt('a',z1)),x1=Math.min(xAt('b',z0),xAt('b',z1));
+    runs(x0,x1).forEach(([a,b])=>{let up=0;for(let x=a;x+st<=b+1e-9;x+=st){pos.push(x,w.h,up?z1-d*.12:z0+d*.12,x+st,w.h,up?z0+d*.12:z1-d*.12);up^=1}})}
+  if(!pos.length)return null;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  const L=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x55636b,depthTest:false,transparent:true,opacity:.85}));L.renderOrder=6;L.raycast=()=>{};L.userData.layers=true;return L}
 function buildWall(w,i){if(S.frm)return buildFraming(w,i);
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w),gt=gableTop(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);
@@ -668,6 +681,7 @@ function buildWall(w,i){if(S.frm)return buildFraming(w,i);
   const grp=new THREE.Group();grp.add(m);
   // plan view outlines the wall, as on a drawing; they are not pickable
   const e=new THREE.LineSegments(new THREE.EdgesGeometry(g,30),new THREE.LineBasicMaterial({color:hl?0xd97706:w.chk?0xea580c:dm?0xc62828:scopeOf(w)==='new'?0x1f2a30:0x78868f}));e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};grp.add(e);
+  if(S.lyr!==false&&S.lv===ACTLV&&w.t==null&&!dm){const L=wallLayers(w,len);if(L){L.userData.planOnly=true;L.visible=cam===ocam;grp.add(L)}}
   w.o.forEach((o,k)=>{if(!shown(o))return;unitFill(o);const d=o.type==='door',sel=o===S.sel,fw=1.5/12,dep=Math.min(t,4.5/12),fm=(dm||S.phase==='all'&&scopeOf(o)==='demo')?demoMat(false):trimOpMat();
     // the unit sits in the rough opening: a door on the floor, a window shimmed evenly
     const y0=o.sill+(d?0:(o.h-o.uh)/2),cy=y0+o.uh/2,add=(m,gw,gh,gd,x,y)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(gw,gh,gd),m);b.position.set(x,y,0);
@@ -1294,7 +1308,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
   if(S.ssel&&!LV().stairs.includes(S.ssel)){S.ssel=null;$('stp').hidden=true}
   if(S.fsel&&!LV().fx.includes(S.fsel)){S.fsel=null;$('fxs').hidden=true}
   if(S.dsel&&!LV().dl.includes(S.dsel)){S.dsel=null;$('dmp').hidden=true}
-  const act=S.lv,rl=roofLevel();RS=[];PEN=[];ground.position.y=S.fdn?-S.fdn.rev:-.3;grid.position.y=ground.position.y+.01;
+  const act=S.lv,rl=roofLevel();ACTLV=act;RS=[];PEN=[];ground.position.y=S.fdn?-S.fdn.rev:-.3;grid.position.y=ground.position.y+.01;
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
   eachLevel((L,i)=>{dimRefs(L);const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
@@ -2328,7 +2342,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
-$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};
+$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};
 $('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
@@ -2382,7 +2396,7 @@ const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.fr
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,ceilingHeight:m.ch||undefined,ceiling:m.vault?'vaulted':undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
-  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
+  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,wallLayers:S.lyr===false?false:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
     view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
@@ -2453,7 +2467,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
@@ -3190,7 +3204,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

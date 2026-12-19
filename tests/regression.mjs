@@ -509,6 +509,30 @@ r = await page.evaluate(async () => {
 });
 check(r.n === 1 && r.ra && r.rb && near(r.a[0], r.A[0]) && near(r.a[1], r.A[1]) && near(r.b[0], r.inside[0]), 'clicking near a wall corner or face with the dimension tool snaps to the face', JSON.stringify(r));
 
+// ---- wall layers on the plan ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  const w = S.walls.find(q => q.a[1] === 0 && q.b[1] === 0) || S.walls[0], len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const L = c.wallLayers(w, len), P = L.geometry.attributes.position, zs = new Set();
+  for (let i = 0; i < P.count; i += 2) if (Math.abs(P.getZ(i) - P.getZ(i + 1)) < 1e-9) zs.add(+(P.getZ(i) * 12).toFixed(4));
+  const t = c.wallT(w) * 12, s = c.extSide(w);
+  // expected, in inches from the centerline: both faces of the 5 1/2 in studs, and the line between 7/8 in stucco and 7/16 in OSB
+  const ext = s * (t / 2 - 0.875), fp = c.faceZ(w, 'fp') * 12, fn = c.faceZ(w, 'fn') * 12;
+  out.zs = [...zs].sort((a, b) => a - b); out.exp = [fp, fn, ext].map(v => +v.toFixed(4)).sort((a, b) => a - b); out.stud = Math.abs(fp - fn);
+  // the zigzag fills the cavity
+  let zig = 0; for (let i = 0; i < P.count; i += 2) if (Math.abs(P.getZ(i) - P.getZ(i + 1)) > 1e-6) zig++; out.zig = zig;
+  // an interior 2x4 wall: two framing lines, no insulation
+  const iw = S.walls.find(q => !c.extSide(q)); if (iw) { const Q = c.wallLayers(iw, Math.hypot(iw.b[0] - iw.a[0], iw.b[1] - iw.a[1])).geometry.attributes.position; let z = 0; for (let i = 0; i < Q.count; i += 2) if (Math.abs(Q.getZ(i) - Q.getZ(i + 1)) > 1e-6) z++; out.intZig = z; }
+  let n = 0; c.root.traverse(o => { if (o.userData.layers) n++; }); out.drawn = n;
+  const cb = document.getElementById('lyr'); cb.checked = false; cb.dispatchEvent(new Event('change')); let m = 0; c.root.traverse(o => { if (o.userData.layers) m++; }); out.off = m;
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.saved = c.toJSON().settings.wallLayers === false && !document.getElementById('lyr').checked;
+  cb.checked = true; cb.dispatchEvent(new Event('change'));
+  return out;
+});
+check(r.zs.length === 3 && r.zs.every((z, i) => Math.abs(z - r.exp[i]) < 1e-3) && Math.abs(r.stud - 5.5) < 1e-9 && r.zig > 10 && r.intZig === 0, 'plan wall layers: lines at both faces of the studs and between finish and sheathing, insulation in exterior walls only', `${JSON.stringify(r.zs)} vs ${JSON.stringify(r.exp)} in from the centerline, ${r.zig} insulation strokes, interior ${r.intZig}`);
+check(r.drawn >= 5 && r.off === 0 && r.saved, 'wall layers draw for every wall, turn off, and the setting saves');
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};
