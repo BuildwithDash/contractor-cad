@@ -3152,7 +3152,20 @@ function dimRef(){const L=DIMS.list,W=UL.canvas.width,fpp=UL.ftPerPt*UL.ptW/W;L.
   let best=[0,0];for(let i=0;i<r.length;i++){let j=i;while(j+1<r.length&&r[j+1]<=r[i]*1.015)j++;if(j-i>best[1]-best[0])best=[i,j]}
   const g=r.slice(best[0],best[1]+1);return g.length>=2?{fpp:g[g.length>>1],from:'agree',n:g.length}:{fpp:null}}
 const dimTol=v=>Math.max(.5/12,.015*v);
-function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHTML='';let ok=0,bad=0,na=0;
+/* dimension chains: written dimensions whose lines run end to end along one line on the page (a string of room or opening
+   widths), and the overall dimension in another string that spans the same two ends. The written parts should add up to the
+   written overall; a chain that does not (by more than 1/8 in) has a misread or a mistake on the drawing. Pixel tolerance: the
+   larger of 4 px and 0.4 % of the page width */
+function dimChains(L,W){const tol=Math.max(4,.004*W),out=[];['h','v'].forEach(o=>{const S0=L.filter(d=>d.v&&d.m&&((Math.abs(d.m.b[0]-d.m.a[0])>=Math.abs(d.m.b[1]-d.m.a[1]))===(o==='h'))).map(d=>{
+      const i=o==='h'?0:1,j=1-i,a=Math.min(d.m.a[i],d.m.b[i]),b=Math.max(d.m.a[i],d.m.b[i]);return{d,a,b,y:(d.m.a[j]+d.m.b[j])/2}});
+    const rows=[];S0.slice().sort((p,q)=>p.y-q.y).forEach(q=>{const r=rows.find(r=>Math.abs(r.y-q.y)<=tol);if(r){r.m.push(q);r.y=(r.y*(r.m.length-1)+q.y)/r.m.length}else rows.push({y:q.y,m:[q]})});
+    rows.forEach(r=>{const m=r.m.sort((p,q)=>p.a-q.a);let ch=[m[0]];const flush=()=>{if(ch.length>=2){const a=ch[0].a,b=ch[ch.length-1].b,sum=ch.reduce((s,q)=>s+q.d.v,0);
+        const ov=S0.filter(q=>!r.m.includes(q)&&Math.abs(q.a-a)<=2*tol&&Math.abs(q.b-b)<=2*tol).sort((p,q)=>Math.abs(p.y-r.y)-Math.abs(q.y-r.y))[0];
+        if(ov)out.push({dir:o,parts:ch.map(q=>q.d),overall:ov.d,sum,ok:Math.abs(sum-ov.d.v)<=1/96+1e-9})}};
+      for(let k=1;k<m.length;k++){if(Math.abs(m[k].a-ch[ch.length-1].b)<=tol)ch.push(m[k]);else{flush();ch=[m[k]]}}flush()})});
+  // an overall that is itself a chain member elsewhere is fine; drop exact duplicates
+  return out.filter((c,i)=>out.findIndex(q=>q.overall===c.overall&&q.parts.length===c.parts.length&&q.parts.every((d,k)=>d===c.parts[k]))===i)}
+function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHTML='';let ok=0,bad=0,na=0;const CH=dimChains(DIMS.list,UL.canvas.width),cbad=CH.filter(c=>!c.ok);DIMS.chains=CH;
   DIMS.list.forEach(d=>{d.st='na';d.drawn=d.m&&R.fpp?d.m.len*R.fpp:null;
     if(d.v===null)d.st='unread';else if(d.drawn!==null)d.st=Math.abs(d.drawn-d.v)<=dimTol(d.v)?'ok':'bad';
     d.alt=d.st==='bad'||d.st==='unread'?dimAlts(d.text).find(a=>{const v=dimParse(a);return v&&d.drawn!==null&&Math.abs(d.drawn-v)<=dimTol(v)})||null:null;
@@ -3165,16 +3178,19 @@ function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHT
     else if(d.drawn===null)say('na',fmt(d.v)+'. Not checked yet: calibrate the scale, or read at least two dimensions that agree.');
     else if(d.st==='ok')say('ok',fmt(d.v)+' matches the drawing ('+fmt(d.drawn)+' drawn).');
     else say('bad',fmt(d.v)+' conflicts with the drawing: its line measures '+fmt(d.drawn)+(R.from==='cal'?' at the calibrated scale.':' at the scale the other dimensions agree on.'));
+    cbad.forEach(c=>{if(c.overall===d||c.parts.includes(d))say('bad',(info.childNodes.length?' ':'')+'Its chain adds to '+fmt(c.sum)+' ('+c.parts.map(q=>fmt(q.v)).join(' + ')+') but the overall reads '+fmt(c.overall.v)+'.')});
     if(d.alt){const b=document.createElement('button');b.textContent='Use '+d.alt;b.title='The line measures this, so the text may have been misread';b.onclick=()=>{d.text=d.alt;d.fixed=true;dimList();dimDraw()};info.appendChild(document.createElement('br'));info.appendChild(b)}
     if(d.m&&d.v){const b=document.createElement('button');b.textContent='Scale from this';b.title='Calibrate the page from this dimension';b.onclick=()=>dimScale([d]);if(!d.alt)info.appendChild(document.createElement('br'));info.appendChild(b)}
     row.append(inp,info);box.appendChild(row)});
   const n=DIMS.list.length;$('dimn').textContent=n?n+' dimension'+(n===1?'':'s')+' read: '+ok+' match, '+bad+' to check (orange), '+na+' not checked. '+
     (R.from==='cal'?'Checked against the calibrated scale.':R.fpp?'Checked against the scale '+R.n+' of them agree on; the page is not calibrated.':'The page is not calibrated and its dimensions do not agree on one scale: it may not be drawn to scale, so rely on its written dimensions.')+
+    (CH.length?' '+CH.length+' chain'+(CH.length===1?'':'s')+' checked against '+(CH.length===1?'its':'their')+' overall: '+(cbad.length?cbad.length+' do'+(cbad.length===1?'es':'')+' not add up (marked below).':'all add up.'):'')+
     ' Text is read automatically: correct any entry by typing.':'No dimensions were read.';
   $('dimscale').hidden=!(R.from==='agree');$('dimw').hidden=false;dimDraw()}
 function dimDraw(){dimObj.children.slice().forEach(o=>{dimObj.remove(o);o.geometry.dispose();o.material.dispose()});if(!DIMS||!UL.canvas)return;
   const W=UL.canvas.width,f=UL.ftPerPt*UL.ptW/W,P=q=>[UL.x+q[0]*f,UL.z+q[1]*f],col={ok:0x16a34a,bad:0xea580c,unread:0xea580c,na:0x64748b},by={};
-  DIMS.list.forEach(d=>{const v=by[d.st]||(by[d.st]=[]),b=d.box,q=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]].map(P);
+  const cb=new Set();(DIMS.chains||[]).forEach(c=>{if(!c.ok){cb.add(c.overall);c.parts.forEach(d=>cb.add(d))}});
+  DIMS.list.forEach(d=>{const st=cb.has(d)?'bad':d.st,v=by[st]||(by[st]=[]),b=d.box,q=[[b.x0,b.y0],[b.x1,b.y0],[b.x1,b.y1],[b.x0,b.y1]].map(P);
     for(let i=0;i<4;i++){const a=q[i],z=q[(i+1)%4];v.push(a[0],.34,a[1],z[0],.34,z[1])}
     if(d.m){const a=P(d.m.a),z=P(d.m.b);v.push(a[0],.34,a[1],z[0],.34,z[1])}});
   Object.keys(by).forEach(k=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(by[k],3));
@@ -3477,7 +3493,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

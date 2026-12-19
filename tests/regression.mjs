@@ -895,6 +895,24 @@ check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs
   }
 }
 
+// ---- dimension chains on a PDF page ----
+r = await page.evaluate(() => {
+  const c = window.__cad, D = (v, a, b) => ({ v, m: { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) } });
+  // across: 10' + 15' + 10' under a 35' overall (adds up); down: 12' + 8'-6" beside a 20'-0" overall (off by 6 in); a loose 4'
+  const h = [D(10, [0, 100], [200, 100]), D(15, [201, 101], [500, 101]), D(10, [500, 100], [700, 99]), D(35, [1, 60], [700, 60])];
+  const v = [D(12, [50, 0], [50, 300]), D(8.5, [50, 300], [51, 500]), D(20, [20, 0], [20, 500])], loose = D(4, [800, 800], [880, 800]);
+  const C = c.dimChains([...h, ...v, loose], 1000);
+  const H = C.find(q => q.dir === 'h'), V = C.find(q => q.dir === 'v');
+  // the list on the Drawing panel says which chain does not add up (needs a page open: the PDF test above leaves one)
+  let note = '', marked = 0;
+  if (c.UL.canvas) { const T = (t, a, b) => ({ text: t, box: { x0: a[0], y0: a[1] - 10, x1: b[0], y1: a[1] }, up: false, conf: 90, m: { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) } });
+    c.setDims([T("12'-0\"", [50, 0], [50, 300]), T("8'-6\"", [50, 300], [50, 500]), T("20'-0\"", [20, 0], [20, 500])]);
+    note = document.getElementById('dimn').textContent; marked = [...document.querySelectorAll('#dimlist .bad')].filter(e => /chain adds to 20'-6"/.test(e.textContent)).length;
+    document.getElementById('dimclose').click(); }
+  return { n: C.length, hOk: H && H.ok && H.parts.length === 3 && H.overall === h[3] && Math.abs(H.sum - 35) < 1e-9, vBad: V && !V.ok && Math.abs(V.sum - 20.5) < 1e-9 && V.overall === v[2], note, marked, open: !!c.UL.canvas };
+});
+check(r.n === 2 && r.hOk && r.vBad && (!r.open || (/1 chain checked against its overall: 1 does not add up/.test(r.note) && r.marked === 3)), 'written dimension chains are checked against the overall dimension that spans them', `${r.n} chains; across adds up, down is 6 in over; ${r.open ? r.marked + " entries marked in the list" : "list not checked (no page open)"}`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);

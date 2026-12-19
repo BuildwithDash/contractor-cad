@@ -95,14 +95,15 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Calibration and placement saved in the project per file and page; the drawing itself is not saved
    - [x] Flat (orthographic) plan view for tracing, with drafting-style wall outlines and no shadows, so walls do not hide the drawing
    - [x] Turn a page (any angle, or a quarter turn) and straighten a tilted scan automatically (the tilt is found to 0.02° within ±5°); recognition then works on the squared page, and the turn saves with the page (tests/regression.mjs)
-   - [x] Tag each page as floor plan, elevation, section, photos or other; the tag shows on the page's thumbnail and saves with the project, and wall recognition runs only on pages that are not tagged as something other than a floor plan (tests/regression.mjs)
+   - [x] Tag each page as floor plan, elevation, section, photos or other; the tag shows on the page's thumbnail and saves with the project, and wall recognition is refused on pages tagged elevation, section, photos or other (tests/regression.mjs)
 2. Assisted recognition
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)
    - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"
    - [x] Detect straight stairs (five or more evenly spaced tread lines of one length) and propose them with their width and tread depth; the direction is not known from a plan, so each detected stair is marked to check
    - [x] Add rooms in every enclosed space on a level, named from room labels read on the drawing (common room words such as KITCHEN or BEDROOM)
    - [x] Read dimension text (Tesseract.js OCR, free, loaded on demand) and measure each dimension's line on the page; flag dimensions that conflict with the calibrated scale, or, on an uncalibrated page, with the scale most dimensions agree on (and say when they agree on none, as on drawings that are not to scale); suggest likely misreadings; every entry is editable; calibrate from one dimension or from all that agree
-   - [ ] Check dimension chains against their overall dimension, and flag walls with no dimension
+   - [x] Check dimension chains against their overall dimension: written dimensions running end to end along one line are added up and compared with the overall dimension spanning the same ends; a chain off by more than 1/8 in is marked on the page and in the list (tests/regression.mjs)
+   - [ ] Flag walls with no dimension
 3. Multi-level buildings
    - [x] Levels with their own name, floor elevation (following the walls below, or set by hand) and floor framing depth; each level's walls, rooms, stairs and openings are edited on that level, with levels above hidden unless shown
    - [x] Upper floor framing under the outside walls and under rooms drawn outside them (lofts), with subfloor and framing in the takeoff
