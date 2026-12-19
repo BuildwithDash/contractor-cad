@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contractor CAD — review bridge</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#222;--mut:#6b6b6b;--line:#e2e0da;--acc:#2f5d8a;--ok:#2e7d4f;--warn:#b26a00;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#18191b;--card:#222326;--ink:#e8e6e1;--mut:#9a9893;--line:#34353a;--acc:#7fb0e0;--ok:#6cc08f;--warn:#e0a54a;--bad:#ef7b72}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0}
+h1{font-size:16px;margin:0 12px 0 0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 8px}
+button{font:inherit;padding:5px 11px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}button.bad{color:var(--bad)}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;padding:16px 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}.wide{grid-column:1/-1}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid currentColor}
+.PASS,.ok{color:var(--ok)}.REVISE,.warn{color:var(--warn)}.BLOCKED,.bad,.needs-human{color:var(--bad)}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:500}
+.mut{color:var(--mut)}pre{white-space:pre-wrap;font-size:12px;max-height:220px;overflow:auto;background:var(--bg);padding:8px;border-radius:6px;margin:6px 0 0}
+input,textarea,select{font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}input[type=number]{width:80px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0}.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+#msg{margin-left:auto}
+</style></head><body>
+<header><h1>Contractor CAD review bridge</h1>
+<button class="pri" data-a="start">Start</button><button data-a="pause">Pause</button><button data-a="resume">Resume</button><button data-a="review">Request review</button><button class="bad" data-a="stop">Stop all</button>
+<span id="msg" class="mut"></span></header>
+<main>
+<section class="card"><h2>Current task</h2><div id="cur"></div></section>
+<section class="card"><h2>Latest review</h2><div id="rev"></div></section>
+<section class="card"><h2>Spending</h2><div id="cost"></div></section>
+<section class="card"><h2>Tests and GitHub</h2><div id="tests"></div></section>
+<section class="card wide"><h2>Tasks <span id="pct" class="mut"></span></h2><div class="bar"><i id="pbar"></i></div><div id="tasks"></div>
+<div class="row"><input id="ntitle" placeholder="New task" style="flex:1;min-width:200px"><input id="nprio" type="number" value="5" min="1" max="99" title="priority, 1 is highest"><label><input id="nappr" type="checkbox"> approved</label><button data-a="add">Add</button></div>
+<textarea id="ndetail" placeholder="Detail (optional)" rows="2" style="width:100%"></textarea></section>
+<section class="card"><h2>Open findings</h2><div id="find"></div></section>
+<section class="card"><h2>Limits and approval</h2><div id="lim"></div></section>
+<section class="card wide"><h2>Recent communication</h2><div id="hist"></div></section>
+</main>
+<script>
+const TOKEN='__TOKEN__';const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>'$'+(+n||0).toFixed(4);
+async function post(a,b={}){const r=await fetch('/api/'+a,{method:'POST',headers:{'Content-Type':'application/json','X-Bridge-Token':TOKEN},body:JSON.stringify(b)});const j=await r.json();$('msg').textContent=j.error?('Error: '+j.error):(a+' done');refresh();return j}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const a=t.dataset.a;if(!a)return;
+ if(a==='stop'&&!confirm('Stop the bridge after the current step?'))return;
+ if(a==='add')return post('add',{title:$('ntitle').value,detail:$('ndetail').value,priority:$('nprio').value,approved:$('nappr').checked}).then(()=>{$('ntitle').value='';$('ndetail').value=''});
+ if(a==='limits'){const b={};for(const k of['daily','session','claudeRun','claudeDaily','maxIter'])b[k]=$('l_'+k).value;b.budgetApproved=$('l_appr').checked;
+   if(b.budgetApproved&&!LAST.config.approved&&!confirm('Approve paid OpenAI review requests up to $'+b.daily+' a day?'))return;return post('limits',b)}
+ if(a==='prio')return post('priority',{id:t.dataset.id,priority:prompt('Priority (1 is highest)',t.dataset.p)});
+ if(['approve','reject'].includes(a))return post(a,{id:t.dataset.id});
+ if(a==='abandon'&&!confirm('Stop this task? The working tree is left as it is.'))return;
+ post(a)});
+let LAST=null;
+function render(d){LAST=d;const s=d.state,c=d.config;
+ $('cur').innerHTML=s.phase==='idle'?`<p><span class="pill">idle</span> ${d.control.paused?'<span class="pill warn">paused</span>':''}${d.control.run?'':' <span class="mut">not started</span>'}</p>${s.last?`<p class="mut">Last: ${esc(s.last.task)} ${s.last.commit?'— '+esc(s.last.commit.slice(0,9)):''}${s.last.abandoned?' (stopped)':''}</p>`:''}`
+  :`<p><b>${esc(s.task?.title)}</b></p><p><span class="pill ${esc(s.phase)}">${esc(s.phase)}</span> review round ${s.iteration} of ${c.maxIter} · ${esc(s.mode)}${d.control.paused?' · <span class="warn">paused</span>':''}</p>`
+   +(s.blocker?`<p class="bad"><b>Needs you:</b> ${esc(s.blocker.why)}</p><div class="row"><button data-a="retry">Retry / one more round</button>${s.lastReview?'<button data-a="accept">Accept as is and commit</button>':''}<button class="bad" data-a="abandon">Stop task</button></div>`:'')
+   +(s.claude?.length?`<p class="mut">Claude: ${esc(s.claude.at(-1).summary).slice(0,600)}</p>`:'');
+ const v=s.lastReview;$('rev').innerHTML=v?`<p><span class="pill ${v.status}">${v.status}</span> ${esc(v.summary)}</p><ol>${v.findings.map(f=>`<li><b>${esc(f.title)}</b> <span class="mut">${esc(f.severity)} · ${esc(f.category)} · ${f.basis==='source_analysis'?'from reading the code':'from test output'}</span><br>${esc(f.description)}</li>`).join('')}</ol><p class="mut">Next: ${v.next_actions.map(esc).join(' · ')}</p>`:'<p class="mut">No review in this cycle yet.</p>';
+ const t=d.usage.today||{},se=d.usage.session||{};
+ $('cost').innerHTML=`<table><tr><th></th><th>OpenAI</th><th>Claude Code</th></tr><tr><td>Today</td><td>${usd(t.openaiUsd)} of $${c.daily}</td><td>${usd(t.claudeUsd)} of $${c.claudeDaily}</td></tr><tr><td>This session</td><td>${usd(se.openaiUsd)} of $${c.session}</td><td>${usd(se.claudeUsd)}</td></tr><tr><td>Tokens today</td><td colspan=2>${t.inTok||0} in · ${t.outTok||0} out · ${t.reviews||0} reviews · ${t.claudeRuns||0} Claude runs</td></tr></table>
+  <p class="mut">Reviewer: ${esc(c.model||'not set')} · key ${c.keySet?'set':'<b class="bad">missing</b>'} · prices ${c.pricesSet?'set':'<b class="bad">missing</b>'} · budget ${c.approved?'<span class="ok">approved</span>':'<b class="bad">not approved</b>'}</p>`;
+ const lt=s.lastTests,g=d.git;
+ $('tests').innerHTML=(lt?`<p>Tests <span class="pill ${lt.code===0?'ok':'bad'}">${lt.code===0?'passed':'failed ('+lt.code+')'}</span> <span class="mut">${esc(lt.command)} · ${esc(lt.at||'')}</span></p><pre>${esc(lt.output)}</pre>`:'<p class="mut">No tests in this cycle yet.</p>')
+  +(g.error?`<p class="bad">${esc(g.error)}</p>`:`<p>Branch <b>${esc(g.branch)}</b> ${g.upstream?`· ${g.ahead} ahead, ${g.behind} behind ${esc(g.upstream)}`:'· no upstream'} · ${g.dirty} changed files<br><span class="mut">${esc(g.head)} ${esc(g.lastCommit)}</span><br><span class="mut">Auto-commit ${c.autoCommit?'on':'off'} · auto-push ${c.autoPush?'on':'off'}</span></p>`);
+ $('pct').textContent=d.roadmapPct+'% of tracked tasks done';$('pbar').style.width=d.roadmapPct+'%';
+ const tasks=[...d.tasks].sort((a,b)=>(a.priority??99)-(b.priority??99));
+ $('tasks').innerHTML=`<table><tr><th>P</th><th>Task</th><th>State</th><th></th></tr>${tasks.map(t=>`<tr><td><button data-a="prio" data-id="${esc(t.id)}" data-p="${t.priority}">${t.priority}</button></td><td>${esc(t.title)}${t.detail?`<br><span class="mut">${esc(t.detail).slice(0,200)}</span>`:''}</td><td>${esc(t.state)}${t.approved?'':' <span class="warn">· awaiting approval</span>'}</td><td>${t.approved?'':`<button data-a="approve" data-id="${esc(t.id)}">Approve</button>`}${t.state!=='rejected'&&t.state!=='done'?` <button class="bad" data-a="reject" data-id="${esc(t.id)}">Reject</button>`:''}</td></tr>`).join('')}</table>`;
+ $('find').innerHTML=d.openFindings.length?'<ul>'+d.openFindings.map(f=>`<li><b>${esc(f.title)}</b> <span class="mut">${esc(f.severity)} · ${esc(f.category)}</span></li>`).join('')+'</ul>':'<p class="mut">None open.</p>';
+ if(!document.activeElement||!document.activeElement.id?.startsWith('l_'))$('lim').innerHTML=`<div class="row">OpenAI per day $<input id="l_daily" type="number" step="0.5" value="${c.daily}"> per session $<input id="l_session" type="number" step="0.5" value="${c.session}"></div>
+  <div class="row">Claude per run $<input id="l_claudeRun" type="number" step="0.5" value="${c.claudeRun}"> per day $<input id="l_claudeDaily" type="number" step="1" value="${c.claudeDaily}"></div>
+  <div class="row">Review rounds per task <input id="l_maxIter" type="number" min="1" max="10" value="${c.maxIter}"></div>
+  <div class="row"><label><input id="l_appr" type="checkbox" ${c.approved?'checked':''}> I approve paid review requests within these limits</label></div><button class="pri" data-a="limits">Save limits</button>`;
+ $('hist').innerHTML='<table>'+[...d.history].reverse().map(h=>`<tr><td class="mut" style="white-space:nowrap">${esc((h.at||'').slice(5,19).replace('T',' '))}</td><td>${esc(h.type)}</td><td>${h.type==='review'?`<span class="pill ${h.review.status}">${h.review.status}</span> ${esc(h.review.summary)} <span class="mut">${h.review.findings} findings · ${usd(h.usage?.usd)} · ${esc(h.model)}</span>`:h.type==='claude'?esc((h.summary||'').slice(0,400))+` <span class="mut">${usd(h.usd)}</span>`:h.type==='tests'?`exit ${h.code}`:esc(h.why||h.title||h.commit||'')}</td></tr>`).join('')+'</table>';
+}
+async function refresh(){try{render(await (await fetch('/api/state')).json())}catch(e){$('msg').textContent='Bridge not reachable'}}
+refresh();setInterval(refresh,3000);
+</script></body></html>
