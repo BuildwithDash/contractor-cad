@@ -169,6 +169,28 @@ r = await page.evaluate(() => {
 });
 check(r.lv > 0 && !r.hole && r.beside, 'an upper room\'s finish floor is cut where the floor is open to below');
 
+// ---- stair handrails and guards ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  document.getElementById('lvadd').click();
+  S.lv = 0;
+  const st = { x: 5, z: 10, dir: 0, w: 3, tread: 10, maxr: 7.75, rl: 'rail', rr: 'guard', rht: 36 };
+  S.levels[0].stairs = [st]; c.rebuild();
+  const G = c.stairGeo(0, st), meshes = [];
+  c.root.traverse(o => { if (o.isMesh && o.userData.rail) meshes.push(o); });
+  const rail = meshes.find(o => o.userData.rail === 'handrail'), bal = meshes.filter(o => o.userData.rail === 'baluster');
+  const u1 = (G.n - 1) * G.t, nose = u => G.rh + u * G.rh / G.t, expect = (nose(0) + nose(u1)) / 2 + 3;
+  // clear gaps between balusters along the slope, measured horizontally between neighbours on the same tread line
+  const xs = bal.map(o => (o.position.x - st.x) * G.d[0] + (o.position.z - st.z) * G.d[1]).sort((a, b) => a - b), gaps = xs.slice(1).map((x, i) => (x - xs[i]) * 12 - 1.5);
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
+  const back = c.S.levels[0].stairs[0];
+  return { n: G.n, railY: rail && rail.position.y, expect, balusters: bal.length, maxGap: Math.max(...gaps), back: { rl: back.rl, rr: back.rr, rht: back.rht }, same: j === JSON.stringify(c.toJSON()) };
+});
+check(r.n > 2 && Math.abs(r.railY - r.expect) < 1e-6, 'the handrail runs 36" plumb above the nosing line', `${r.n} risers`);
+check(r.balusters > 0 && r.maxGap < 4, 'guard balusters leave less than 4" clear', `${r.balusters} balusters, widest gap ${r.maxGap.toFixed(2)}"`);
+check(r.back.rl === 'rail' && r.back.rr === 'guard' && r.back.rht === 36 && r.same, 'handrail and guard settings save and reopen unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');

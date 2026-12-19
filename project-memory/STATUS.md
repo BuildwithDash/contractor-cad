@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Finish floors cut around stairwells and open-to-below | Done, tested | this commit |
+| 2026-12-19 | Stair handrails and guards with IRC range checks | Done, tested | this commit |
+| 2026-12-19 | Finish floors cut around stairwells and open-to-below | Done, tested | af9897d |
 | 2026-12-19 | Roof cut open under skylights and around chimneys | Done, tested | 6bf9f90 |
 | 2026-12-19 | Mitred wall corners, flush runs, T walls stopping at the face | Done, tested | cc31ab0 |
 | 2026-12-19 | Walls at T-junctions follow a moved wall | Done, tested | a720199 |
@@ -28,7 +29,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Stair landings, railings and guards.
+1. Stair landings (L and U stairs) and guards around stairwell openings.
 2. Shed roofs, then dormers, vaulted ceilings and knee walls.
 3. Foundations, footings, decks and porches.
 4. Framing view (studs, plates, headers, joists, rafters).
