@@ -1296,7 +1296,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
   if(S.dsel&&!LV().dl.includes(S.dsel)){S.dsel=null;$('dmp').hidden=true}
   const act=S.lv,rl=roofLevel();RS=[];PEN=[];ground.position.y=S.fdn?-S.fdn.rev:-.3;grid.position.y=ground.position.y+.01;
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
-  eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
+  eachLevel((L,i)=>{dimRefs(L);const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
     const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);if(i===0){const fd=buildFdn();fd&&g.add(fd);const dk=buildDecks();dk&&g.add(dk)}
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
@@ -1672,7 +1672,7 @@ cv.addEventListener('pointermove',e=>{
   if(S.tool==='room'||S.tool==='hole'||S.tool==='deck'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.rstart){const a=rg.attributes.position,q=S.rstart;a.setXYZ(0,q[0],.06,q[1]);a.setXYZ(1,p[0],.06,q[1]);a.setXYZ(2,p[0],.06,p[1]);a.setXYZ(3,q[0],.06,p[1]);a.needsUpdate=true;rect.visible=true;
       msg((S.tool==='hole'?'Opening ':S.tool==='deck'?'Deck ':'Room ')+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
-  if(S.tool==='wall'||S.tool==='dim'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+  if(S.tool==='wall'||S.tool==='dim'){const p=S.tool==='dim'?(dimPt(e)||{}).p:groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
 });
@@ -1718,11 +1718,11 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push(newWall(S.start,p));S.start=p;rebuild()}}
-  else if(S.tool==='dim'){const p=groundPt(e);if(!p)return;
+  else if(S.tool==='dim'){const sp=dimPt(e);if(!sp)return;const p=sp.p;
     if(!S.start){const h=dimHit();if(h){S.dsel=h;showDim();rebuild();msg('Dimension selected. Change its offset or delete it on the left.');return}
-      if(S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.start=p;msg('Click the second point. Esc to cancel.');return}
+      if(S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.start=p;S.dref0=sp.r;msg((sp.r?'Started on the '+DFACE[sp.r.f]+'. ':'')+'Click the second point. Esc to cancel.');return}
     if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.25){S.start=null;line.visible=false;msg(hints.dim);return}
-    const d={a:S.start.slice(),b:p.slice(),off:2};LV().dl.push(d);S.start=null;line.visible=false;S.dsel=d;rebuild();showDim();msg('Dimension placed: '+fmt(dimLen(d))+'.')}
+    const d={a:S.start.slice(),b:p.slice(),off:2};if(S.dref0)d.ra=S.dref0;if(sp.r)d.rb=sp.r;S.dref0=null;LV().dl.push(d);S.start=null;line.visible=false;S.dsel=d;rebuild();showDim();msg('Dimension placed: '+fmt(dimLen(d))+'.')}
   else if(S.tool==='wsel'){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.wi!==undefined);
     if(!h){if(S.wsel){setWall(null);msg(hints.wsel)}return}setWall(S.walls[h.object.userData.wi]);msg('Wall selected. Change it on the left.')}
   else if(S.tool==='room'){
@@ -2291,7 +2291,26 @@ function buildDims(L){const y=.08,v=[],sel=[];L.dl.forEach(d=>{const {u,n,pa,pb}
 /* the dimension nearest the pointer, along its dimension line, within a distance that grows with zoom */
 function dimHit(){const tol=Math.max(.5,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10:cam.position.distanceTo(pt)*.015);let best=null,bd=tol;
   LV().dl.forEach(d=>{const {pa,pb}=dimGeo(d),dx=pb[0]-pa[0],dz=pb[1]-pa[1],L2=dx*dx+dz*dz,t=Math.max(0,Math.min(1,((pt.x-pa[0])*dx+(pt.z-pa[1])*dz)/L2)),dd=Math.hypot(pa[0]+dx*t-pt.x,pa[1]+dz*t-pt.z);if(dd<bd){bd=dd;best=d}});return best}
-function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;$('dml').textContent='Measures '+fmt(dimLen(d))+' between the two points you clicked.';$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
+/* dimension snaps: wall face corners and points on wall faces, finished or framing, plus centerlines. A snapped end keeps a
+   reference {w,f,e|x}: the wall, the face (c centerline; p or n the finished face on the wall's +n or -n side; fp or fn the face of
+   the framing there) and either the wall end it sits on or its distance from the wall's first point. Each rebuild puts the end back
+   on that face, so the dimension follows the wall when it moves or its assembly changes */
+const DFACE={c:'centerline',p:'finished face',n:'finished face',fp:'face of framing',fn:'face of framing'};
+function faceZ(w,f){if(f==='c')return 0;const t=wallT(w),sd=f.endsWith('p')?1:-1;if(f.length===1)return sd*t/2;const s=extSide(w),th=s&&sd===s?(SHEATH+EXTERIOR[w.ext].th)/12:INTERIOR[w.int].th/12;return sd*(t/2-th)}
+function refPt(w,r){const len=wlen(w);if(len<1e-9)return w.a.slice();const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1],u[0]],z=faceZ(w,r.f),t=wallT(w);
+  let x=r.x;if(r.e){const E=wallEnds(w)[r.e];x=E[0]+(E[1]-E[0])*(z+t/2)/t}return[w.a[0]+u[0]*x+n[0]*z,w.a[1]+u[1]*x+n[1]*z]}
+function dimRefs(L){L.dl.forEach(d=>[['ra','a'],['rb','b']].forEach(([k,e])=>{const r=d[k];if(!r)return;if(!L.walls.includes(r.w)){delete d[k];return}const p=refPt(r.w,r);d[e][0]=p[0];d[e][1]=p[1]}))}
+function dimPt(e){const g=groundPt(e);if(!g)return null;const tol=Math.max(.35,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*12:cam.position.distanceTo(pt)*.012),P=[pt.x,pt.z];
+  let best=null,bd=tol;const FS=['p','n','fp','fn'];
+  // face corners at the wall ends first
+  S.walls.forEach(w=>{if(!shown(w))return;['a','b'].forEach(en=>FS.forEach(f=>{const r={w,f,e:en},q=refPt(w,r),d=Math.hypot(q[0]-P[0],q[1]-P[1]);if(d<bd){bd=d;best={p:q,r}}}))});
+  if(best)return best;
+  // a wall corner or grid point from the ordinary snap, unless the pointer is right on a wall face
+  bd=Math.min(tol,.25);S.walls.forEach(w=>{if(!shown(w))return;const len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1],u[0]],x=(P[0]-w.a[0])*u[0]+(P[1]-w.a[1])*u[1],zp=(P[0]-w.a[0])*n[0]+(P[1]-w.a[1])*n[1];
+    if(x<-wallT(w)/2||x>len+wallT(w)/2)return;FS.forEach(f=>{const d=Math.abs(zp-faceZ(w,f));if(d<bd){bd=d;const xs=q16(Math.round(x*PER_FT)/PER_FT),r={w,f,x:xs};best={p:refPt(w,r),r}}})});
+  return best||{p:g,r:null}}
+function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;const rt=r=>r?'the '+DFACE[r.f]+(r.e?' at the wall\'s end':'')+' of a wall':'a point';
+  $('dml').textContent='Measures '+fmt(dimLen(d))+' from '+rt(d.ra)+' to '+rt(d.rb)+'.'+(d.ra||d.rb?' Ends on a wall follow it when it moves.':'');$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y+LV().elev,z),el,cls,text})};
   S.walls.forEach(w=>{const l=fmt(wallLenAt(w,S.dref));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
@@ -2369,7 +2388,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),openingGuards:L.gd||undefined,
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
-    dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
+    dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
@@ -2414,9 +2433,12 @@ function fromJSON(d){
         const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,im?.05:.5,im?60:20),d:num(f.depth,im?.05:.5,im?60:10),h:num(f.height,im?.05:.25,im?40:10),m:num(f.bottom??0,0,im?40:10),
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
-      dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
+      dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2,...(d.from?{_ra:d.from}:{}),...(d.to?{_rb:d.to}:{})})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(t.turn==='l'||t.turn==='r'?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
+  // dimension ends snapped to a wall face: the saved wall index becomes the wall itself
+  levels.forEach(L=>L.dl.forEach(dm=>[['_ra','ra'],['_rb','rb']].forEach(([k,r])=>{const q=dm[k];delete dm[k];if(!q||typeof q!=='object')return;const w=L.walls[q.wall];
+    if(!w||!DFACE[q.face])return;dm[r]={w,f:q.face,...(q.end==='a'||q.end==='b'?{e:q.end}:{x:num(q.along??0,-1e4,1e4)})}})));
   const ip=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a photo point is not a pair of numbers');return[num(q[0],-1e5,1e5),num(q[1],-1e5,1e5)]};
   const photos=(Array.isArray(d.photos)?d.photos:[]).slice(0,60).map(f=>{if(!f||typeof f.id!=='string'||!/^p[a-z0-9]{3,40}$/.test(f.id))throw new Error('a photo has no id');
     const r=f.reference,q=r&&{q:(Array.isArray(r.corners)&&r.corners.length===4?r.corners:[]).map(ip),W:num(r.width,.01,1000),H:num(r.height,.01,1000)};if(q&&q.q.length!==4)throw new Error('a photo reference needs 4 corners');
@@ -3168,7 +3190,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

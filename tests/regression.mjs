@@ -462,6 +462,53 @@ r = await page.evaluate(() => {
 check(r.posts === 5 && near(r.rise, r.riseExp) && Math.abs(r.area - r.areaExp) < 1e-6, 'a porch roof rises toward the house at its pitch on posts at most 8 ft apart', `${r.posts} posts, rises ${(r.rise * 12).toFixed(2)}", ${r.area.toFixed(1)} sq ft`);
 check(r.roof === 1 && r.scr === 4 && r.take && r.same && r.back, 'screened porch: roof, screens between posts, takeoff, and save and reopen', `${r.scr} screen panels`);
 
+// ---- dimensions snapped to wall faces ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  const W = S.walls, west = W.find(w => w.a[0] === 0 && w.b[0] === 0), east = W.find(w => w.a[0] === 30 && w.b[0] === 30);
+  // the inside face of each exterior wall is on the side away from the exterior
+  const inF = w => Math.abs(c.refPt(w, { f: 'p', x: 5 })[0] - 15) < Math.abs(c.refPt(w, { f: 'n', x: 5 })[0] - 15) ? 'p' : 'n';
+  const fw = inF(west), fe = inF(east), t = c.wallT(west);
+  out.inFaceX = [c.refPt(west, { f: fw, x: 5 })[0], c.refPt(east, { f: fe, x: 5 })[0]];
+  const d = { a: [0, 0], b: [0, 0], off: 2, ra: { w: west, f: fw, x: 10 }, rb: { w: east, f: fe, x: 10 } }; S.levels[0].dl.push(d); c.rebuild();
+  out.len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]); out.lenExp = 30 - t;
+  // framing faces: 1/2 in drywall in from the finished face on each side
+  const d2 = { a: [0, 0], b: [0, 0], off: 3, ra: { w: west, f: 'f' + fw, x: 10 }, rb: { w: east, f: 'f' + fe, x: 10 } }; S.levels[0].dl.push(d2); c.rebuild();
+  out.frm = Math.hypot(d2.b[0] - d2.a[0], d2.b[1] - d2.a[1]); out.frmExp = 30 - t + 2 * 0.5 / 12;
+  // move the east wall 2 ft east, with the ends of the walls that meet it: the dimension follows the face
+  const mv = q => { if (Math.abs(q[0] - 30) < 1e-9) q[0] = 32; }; W.forEach(w => { mv(w.a); mv(w.b); }); c.rebuild();
+  out.moved = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+  // a thinner wall (2x4) moves its inside face out by 1 in
+  const before = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]); east.frame = '2x4'; c.rebuild(); const tE = c.wallT(east);
+  out.thin = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) - before; out.thinExp = (t - tE) / 2;
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON());
+  const D = c.S.levels[0].dl; out.back = D.length === 2 && D[0].ra && D[0].ra.w === c.S.walls.find(w => w.a[0] === 0 && w.b[0] === 0) && D[0].rb.f === fe;
+  // deleting the wall drops the reference and keeps the point where it was
+  const e2 = c.S.walls.find(w => w.a[0] === 32 && w.b[0] === 32), keepB = D[0].b.slice(); c.S.walls.splice(c.S.walls.indexOf(e2), 1); c.rebuild();
+  out.dropped = !D[0].rb && D[0].b[0] === keepB[0] && D[0].b[1] === keepB[1];
+  return out;
+});
+check(Math.abs(r.len - r.lenExp) < 1e-9 && Math.abs(r.frm - r.frmExp) < 1e-9, 'dimensions to the inside finished faces and to the framing of two walls measure the clear width', `finished ${(r.len * 12).toFixed(3)}" (expected ${(r.lenExp * 12).toFixed(3)}"), framing ${(r.frm * 12).toFixed(3)}"`);
+check(near(r.moved, r.lenExp + 2) && near(r.thin, r.thinExp), 'a dimension on a wall face follows the wall when it moves and when its thickness changes', `after the move ${(r.moved * 12).toFixed(3)}", thinner wall adds ${(r.thin * 12).toFixed(3)}"`);
+check(r.same && r.back && r.dropped, 'face references save and reopen; deleting the wall leaves the end where it was');
+// clicking with the dimension tool near a face corner snaps to it
+r = await page.evaluate(async () => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  document.querySelector('[data-t="dim"]').click();
+  const west = S.walls.find(w => w.a[0] === 0 && w.b[0] === 0), east = S.walls.find(w => w.a[0] === 30 && w.b[0] === 30);
+  const cv = document.querySelector('canvas'), R = cv.getBoundingClientRect();
+  const scr = (x, z) => { const v = new c.cam.position.constructor(x, 0, z).project(c.cam); return [R.left + (v.x + 1) / 2 * R.width, R.top + (1 - v.y) / 2 * R.height]; };
+  const fire = (x, z) => { const [cx, cy] = scr(x, z); for (const t of ['pointermove', 'pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(t, { clientX: cx, clientY: cy, button: 0, bubbles: true })); cv.dispatchEvent(new MouseEvent('click', { clientX: cx, clientY: cy, button: 0, bubbles: true })); };
+  // aim a little off the outside corner of the west wall's south end, then a point beside the east wall's inside face
+  const A = c.refPt(west, { f: 'p', e: west.b[1] > west.a[1] ? 'b' : 'a' }), Ain = c.refPt(east, { f: 'p', x: 8 }), Bin = c.refPt(east, { f: 'n', x: 8 });
+  const inside = Math.abs(Ain[0] - 15) < Math.abs(Bin[0] - 15) ? Ain : Bin;
+  fire(A[0] + .05, A[1] - .05); fire(inside[0] - .08, inside[1] + .02);
+  const D = S.levels[0].dl, d = D[D.length - 1];
+  return { n: D.length, a: d && d.a, A, b: d && d.b, inside, ra: !!(d && d.ra), rb: !!(d && d.rb), rbF: d && d.rb && d.rb.f };
+});
+check(r.n === 1 && r.ra && r.rb && near(r.a[0], r.A[0]) && near(r.a[1], r.A[1]) && near(r.b[0], r.inside[0]), 'clicking near a wall corner or face with the dimension tool snaps to the face', JSON.stringify(r));
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};
