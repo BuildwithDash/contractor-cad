@@ -904,7 +904,29 @@ const roofLevel=()=>{for(let i=S.levels.length-1;i>0;i--)if(S.levels[i].walls.le
 const lvTop=L=>L.walls.length?Math.max(...L.walls.map(w=>w.h)):S.def.h;
 /* a level set to follow sits on the tallest wall of the level below plus its own floor framing */
 function lvElevs(){for(let i=1;i<S.levels.length;i++){const L=S.levels[i],B=S.levels[i-1];if(L.auto)L.elev=q16(B.elev+lvTop(B)+L.fd)}}
-function rebuild(){lvElevs();msPrune();
+/* associative geometry: placed dimensions and room corners follow the walls they were drawn on. Each rebuild compares every
+   wall's ends with where they were at the last rebuild. A point at a wall corner moves with that corner when every wall end
+   that met there moved to the same place; a point along a wall keeps its fraction of the wall's length. Undo, loading a file
+   and new walls start fresh (new wall objects have no previous position), so nothing is moved by them */
+const WPREV=new WeakMap(),FOLLOW_EPS=1e-3;
+function followWalls(){S.levels.forEach(L=>{
+    const moved=[],ends=new Map(),key=q=>Math.round(q[0]*1e3)+','+Math.round(q[1]*1e3);
+    L.walls.forEach(w=>{const o=WPREV.get(w);if(!o)return;
+      [['a',o.a],['b',o.b]].forEach(([k,p])=>{const K=key(p);if(!ends.has(K))ends.set(K,[]);ends.get(K).push(w[k])});
+      if(Math.hypot(o.a[0]-w.a[0],o.a[1]-w.a[1])>1e-9||Math.hypot(o.b[0]-w.b[0],o.b[1]-w.b[1])>1e-9)moved.push([w,o])});
+    if(!moved.length)return;
+    const follow=q=>{const E=ends.get(key(q));
+      if(E){const n=E[0];if(E.every(r=>Math.abs(r[0]-n[0])<1e-9&&Math.abs(r[1]-n[1])<1e-9)&&Math.hypot(n[0]-q[0],n[1]-q[1])>1e-9){q[0]=n[0];q[1]=n[1]}return}
+      for(const [w,o] of moved){const dx=o.b[0]-o.a[0],dz=o.b[1]-o.a[1],l2=dx*dx+dz*dz;if(l2<1e-12)continue;
+        const t=((q[0]-o.a[0])*dx+(q[1]-o.a[1])*dz)/l2;if(t<=1e-6||t>=1-1e-6)continue;
+        if(Math.hypot(o.a[0]+t*dx-q[0],o.a[1]+t*dz-q[1])>FOLLOW_EPS)continue;
+        // one end fixed: keep the distance from that end; both ends moved: keep the fraction
+        const fa=Math.hypot(o.a[0]-w.a[0],o.a[1]-w.a[1])<1e-9,fb=Math.hypot(o.b[0]-w.b[0],o.b[1]-w.b[1])<1e-9,L0=Math.sqrt(l2),nx=w.b[0]-w.a[0],nz=w.b[1]-w.a[1],L1=Math.hypot(nx,nz)||1;
+        if(fa){const d=t*L0;q[0]=w.a[0]+nx/L1*d;q[1]=w.a[1]+nz/L1*d}else if(fb){const d=(1-t)*L0;q[0]=w.b[0]-nx/L1*d;q[1]=w.b[1]-nz/L1*d}
+        else{q[0]=w.a[0]+t*nx;q[1]=w.a[1]+t*nz}return}};
+    L.dl.forEach(d=>{follow(d.a);follow(d.b)});L.rooms.forEach(m=>m.pts.forEach(follow))});
+  S.levels.forEach(L=>L.walls.forEach(w=>WPREV.set(w,{a:w.a.slice(),b:w.b.slice()})))}
+function rebuild(){followWalls();lvElevs();msPrune();
   root.children.slice().forEach(c=>{root.remove(c);disposeTree(c)});
   if(S.sel&&!ownerOf(S.sel)){S.sel=null;$('selp').hidden=true}
   if(S.wsel&&!S.walls.includes(S.wsel)){S.wsel=null;$('wallp').hidden=true}

@@ -1,0 +1,89 @@
+// Regression tests for contractor-cad.html, run in headless Chromium through the page's window.__cad test hook.
+// Run: node tests/regression.mjs   (exit code 0 means every check passed)
+// Environment: CHROMIUM_PATH to use a particular browser; CDN_MODULES=/path/to/node_modules to serve three.js from disk
+// when the CDN is unreachable (npm install three@0.128.0 there).
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const req = createRequire(import.meta.url);
+let chromium;
+for (const p of [path.join(ROOT, 'tools/review-bridge'), process.cwd(), '/usr/lib/node_modules', '/usr/local/lib/node_modules', '/opt/node22/lib/node_modules']) {
+  try { ({ chromium } = req(req.resolve('playwright', { paths: [p] }))); break; } catch {}
+}
+if (!chromium) { console.log('FAIL: Playwright is not installed. Run: (cd tools/review-bridge && npm install && npx playwright install chromium)'); process.exit(1); }
+
+const results = [];
+const check = (ok, name, info = '') => { results.push(!!ok); console.log(`${ok ? 'pass' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`); };
+const near = (a, b, tol = 1 / 192) => Math.abs(a - b) <= tol; // 1/16 in in feet
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+if (process.env.CDN_MODULES) await page.route('**/cdn.jsdelivr.net/**', r => {
+  const m = r.request().url().split('?')[0].match(/npm\/((?:@[^/]+\/)?[^@/]+)@[^/]+\/(.*)$/), f = m && path.join(process.env.CDN_MODULES, m[1], m[2]);
+  if (!f || !fs.existsSync(f)) return r.fulfill({ status: 404, body: '' });
+  r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith('.wasm') ? 'application/wasm' : 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' } });
+});
+await page.route('**/fonts.googleapis.com/**', r => r.fulfill({ body: '', contentType: 'text/css' }));
+await page.goto(pathToFileURL(path.join(ROOT, 'contractor-cad.html')).href);
+await page.waitForFunction(() => window.__cad, null, { timeout: 30000 });
+
+// a fresh 30 x 20 ft sample house before each group of checks
+const sample = () => page.evaluate(() => { document.getElementById('sample').click(); });
+
+// ---- associative dimensions and rooms ----
+await sample();
+let r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, L = S.levels[0];
+  // dimensions: corner to corner along the south wall, and a point along the wall to the far corner
+  L.dl.length = 0;
+  L.dl.push({ a: [0, 0], b: [30, 0], off: 2 }, { a: [10, 0], b: [30, 20], off: 2 }, { a: [5, 5], b: [8, 5], off: 1 });
+  c.rebuild();
+  // move the east wall 2'-3 1/16" east, as a drag does: the wall and the ends of the walls that meet it
+  const dx = 2 + 3 / 12 + 1 / 192, E = S.walls.find(w => w.a[0] === 30 && w.b[0] === 30);
+  S.walls.forEach(w => ['a', 'b'].forEach(k => { if (w[k][0] === 30) w[k][0] += dx; }));
+  c.rebuild();
+  const bed = S.rooms.find(m => m.name === 'Bedroom'), liv = S.rooms.find(m => m.name === 'Living');
+  return { dx, d0: L.dl[0], d1: L.dl[1], d2: L.dl[2], bedX: Math.max(...bed.pts.map(p => p[0])), livX: Math.max(...liv.pts.map(p => p[0])), E: !!E };
+});
+check(near(r.d0.b[0], 30 + r.dx) && near(r.d0.a[0], 0), 'a dimension between wall corners follows a moved wall', `now ${(r.d0.b[0] - r.d0.a[0]).toFixed(4)} ft`);
+check(near(r.d1.a[0], 10) && near(r.d1.b[0], 30 + r.dx), 'a point along a stretched wall keeps its distance from the fixed end; the far corner follows');
+check(near(r.d2.a[0], 5) && near(r.d2.b[0], 8), 'a dimension not touching any wall stays where it was');
+check(near(r.bedX, 30 + r.dx) && near(r.livX, 18), 'room corners at the moved corners follow; other rooms are untouched', `bedroom east edge ${r.bedX.toFixed(4)}`);
+
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, L = S.levels[0];
+  // translate the whole south wall 1 ft south together with its corners: a point along it keeps its fraction
+  L.dl.length = 0; L.dl.push({ a: [15, 0], b: [15, 20], off: 2 }); c.rebuild();
+  S.walls.forEach(w => ['a', 'b'].forEach(k => { if (w[k][1] === 0) w[k][1] -= 1; }));
+  c.rebuild();
+  const j = c.toJSON(); c.fromJSON(JSON.parse(JSON.stringify(j)));
+  return { a: L.dl[0].a, after: c.S.levels[0].dl[0].a };
+});
+check(near(r.a[1], -1), 'a point along a wall moves with the wall when the whole wall moves');
+check(near(r.after[0], r.a[0]) && near(r.after[1], r.a[1]), 'followed dimensions save and reopen unchanged');
+
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, L = S.levels[0];
+  // a corner shared by two walls where only one of them moves away: the dimension stays put (the walls disagree)
+  document.getElementById('sample').click();
+  L.dl.length = 0; S.levels[0].dl.push({ a: [0, 0], b: [0, 20], off: 2 }); c.rebuild();
+  const w = S.walls.find(q => q.a[0] === 0 && q.a[1] === 0 && q.b[0] === 30); w.a[0] = 1; c.rebuild();
+  return S.levels[0].dl[0].a;
+});
+check(near(r[0], 0) && near(r[1], 0), 'a point stays when the walls that met there move apart');
+
+// ---- general ----
+r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
+check(r, 'sample project saves and reopens identically');
+check(errors.length === 0, 'no page or console errors', errors.slice(0, 3).join(' | '));
+
+await browser.close();
+const failed = results.filter(x => !x).length;
+console.log(failed ? `${failed} of ${results.length} checks failed` : `all ${results.length} checks passed`);
+process.exit(failed ? 1 : 0);

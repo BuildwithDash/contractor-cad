@@ -1,23 +1,21 @@
 # Contractor CAD — Development Instructions
 
-## Current direction (owner decision, 2026-12-19) — overrides the older priority list below
+## Current direction (owner decision, 2026-12-19, second update) — overrides everything below
 
-Goal: a usable, realistic architectural rendering application as quickly as possible. Priorities, in order:
+Goal: a professional construction modeling, estimating and rendering application that can eventually replace SketchUp for residential contractors. Build on what exists; never restart, redesign or remove working features.
 
-1. Photorealistic rendering: realistic lighting, shadows, reflections, glass and physically based materials.
-2. Accurate construction dimensions down to 1/16 inch.
-3. Easily editable walls, floors, roofs, windows and doors.
-4. Real manufacturer dimensions and rough openings, starting with Andersen 400 Series (published data only, with its source).
-5. Realistic cedar shakes, clapboards, AZEK trim, hardwood flooring, cabinetry and roofing.
-6. Floor plans imported as scaled backgrounds for manual tracing.
-7. Save and reopen projects.
-8. High-resolution rendering exports for homeowner presentations.
+Work through these phases in order, one milestone at a time: inspect, implement the smallest complete improvement, run `node tests/regression.mjs` and `node tools/review-bridge/smoke-test.mjs` and add regression tests, verify against known construction measurements, update `README.md` and `project-memory/STATUS.md`, then commit and push.
 
-**Benchmark:** the Vanderlin project in Wellfleet. A convincing, dimensionally accurate rendering of it comes before expanding the application. Its plan set and project file are customer documents and stay out of the repository.
+1. Construction accuracy (associative dimensions, wall joins, dependent rooms/floors/roofs, framing vs finished vs centerline vs rough opening, real assemblies, roof intersections, shed roofs, dormers, vaults, knee walls, real roof openings, stairwell openings, landings, railings, foundations, decks, porches, framing view; modeled geometry is not an engineered design).
+2. Manufacturer product libraries from official documentation only (Andersen 400 first, then 200/A/E, AZEK, Therma-Tru, Kohler, Marvin, Pella, cabinets), with source URL and verification date; mulled units; pick a product before placing.
+3. Professional CAD: plans, elevations, sections, framing plans, dimension strings, schedules, scales, sheets, title blocks, snapping and editing tools, measurement tools, layers, DXF/glTF.
+4. PDF plan reconstruction: angled walls, better recognition and fractional OCR, written dimensions over pixels, conflicts flagged, overlays, user confirmation.
+5. Photorealistic rendering.
+6. Estimating and takeoffs.
+7. Site measurement and intelligent modeling.
+8. Performance, reliability and code quality.
 
-**Paused:** the review bridge, automated takeoffs, automatic PDF recognition, advanced CAD documentation and other secondary features. Keep what exists working; do not extend it.
-
-Use free, commercially permitted open-source libraries, rendering engines, textures and models (for example three.js add-ons, CC0 textures and HDRIs from Poly Haven or ambientCG) rather than building them. Keep the single HTML file. Test each feature before moving on, commit working improvements regularly, and spend little time on dashboards, infrastructure or documentation.
+Ask the owner only before spending money, adding a paid service, changing the architecture or using unverified manufacturer information. When a task is blocked, record why in `project-memory/STATUS.md` and move on. The Vanderlin (Wellfleet) plan set remains a real-world benchmark; it and its project file are customer documents and stay out of the repository.
 
 ## Earlier brief
 
