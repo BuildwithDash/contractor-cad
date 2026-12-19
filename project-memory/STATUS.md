@@ -25,7 +25,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Exterior dimension strings (corners and opening centerlines) on plan, print and DXF | Done, tested | 2ebc607 |
 | 2026-12-19 | Wall tool snaps to midpoints and along walls; extend and trim wall ends | Done, tested | 3ffdea2 |
 | 2026-12-19 | Offset wall copies by a distance, clear or on centers | Done, tested (106 checks) | f05a389 |
-| 2026-12-19 | Elevations tag doors and windows with schedule marks and mark head heights; elevation margins widened so side labels are no longer clipped | Done, tested (108 checks) | this commit |
+| 2026-12-19 | Elevations tag doors and windows with schedule marks and mark head heights; elevation margins widened so side labels are no longer clipped | Done, tested (108 checks) | 5a943af |
+| 2026-12-19 | Interior dimension strings: room clear widths across each partition | Done, tested (109 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -53,7 +54,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - DXF export: the level being edited only, all as LINE, ARC and TEXT entities (R12, no blocks, no true DIMENSION entities, no hatches); door swings always open toward the wall's +n side from the first jamb; a wall face continues straight through a T junction. Checked with ezdxf 1.x (0 audit errors), not yet opened in AutoCAD itself.
 - Drawing set: the scale holds only when printed at 100 % (browsers may default to fit-to-page; the scale bar is there to check); elevations go two to a sheet only when both fit at the shared scale; the 3D view sheet is not to scale; the schedule and takeoff pages have no title block. Verified by printing to PDF in headless Chromium and measuring the plan (30 ft 7 5/16 in at 3/16" = 5.74 in); Safari's print engine not yet checked.
 - Exterior dimension strings: one string per exterior wall (not a single overall string per side when a side has several walls, no second string for jogs); openings are dimensioned to centerlines only (not rough-opening edges); door and window marks can sit on an extension line.
-- Snaps and extend/trim: midpoint and along-wall snaps are for the wall tool only (the dimension tool has its own face snaps); extend and trim move a free end only (a shared corner is refused) and land on the other wall's centerline, not its face. An offset copy keeps the wall's assembly and height but no openings, and is not joined to the walls around it: extend or trim its ends.
+- Snaps and extend/trim: midpoint and along-wall snaps are for the wall tool only (the dimension tool has its own face snaps); extend and trim move a free end only (a shared corner is refused) and land on the other wall's centerline, not its face. Interior strings: one per partition, placed a third of the way along it; they need a wall on both sides within the ray (a partition that ends in open space gets none) and can overlap room labels in small rooms. An offset copy keeps the wall's assembly and height but no openings, and is not joined to the walls around it: extend or trim its ends.
 - Framing view: walls and common rafters only. No floor joists, ceiling joists, hip, valley or jack rafters, gable-end studs above the wall plate, dormer or skylight framing, blocking, corner or T-junction backing studs; studs on a raked wall top are not cut to the slope (the top plate steps). Header depth is a rule of thumb by span. The stud count in the takeoff still uses its own estimate, not this layout.
 - Porches: a shed roof over a deck only (no gable or hip porch roofs, a porch roof that rises above the house's rafters is over-framed onto the house roof and stops at the line where the two roof tops meet; the house roofing under it is not deducted, valley rafters are not drawn, and a porch too high to meet the roof below its ridge is flagged); posts are plain 6×6 boxes; screens are generic panels; the porch roof is not in the main roof's quantities (it has its own takeoff row).
 - Decks: rectangles on the first level only; deck stairs run straight to grade only (no landings or bottom pads; stair guards are 36 in handrails, not a full baluster guard), no multi-level or angled decks, cantilevers, blocking, or ledger flashing and lateral load connectors; spans are not checked against IRC R507 tables (the panel says to check them); composite boards are generic. Porches (a deck with a roof) and screened porches are not done yet.
@@ -66,7 +67,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Finish floor openings: room areas and flooring quantities do not deduct them; openings crossing a room edge are not cut.
 - Roof openings: only items wholly on one roof face are cut; no skylight shaft or ceiling opening below.
 - Wall joins: three or more walls meeting at one point keep square ends; siding courses do not line up across corners.
-- Associative dimensions: ends on a wall face (not the centerline), at an opening or at a fixture do not follow.
+- Associative dimensions: ends snapped to a wall face or centerline follow the wall; ends at an opening or a fixture do not.
 
 ## Blocked
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
@@ -75,6 +76,5 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
 
 Phase 3, in order:
-1. Interior dimension strings (room clear widths, partition locations).
-2. Snap to openings and room corners.
-3. Then Phase 4 (PDF reconstruction) improvements.
+1. Snap to openings and room corners.
+2. Then Phase 4 (PDF reconstruction) improvements.

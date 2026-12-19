@@ -62,6 +62,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Level marks and an overall width dimension on elevations and the section: each level's floor and top of plate and the ridge, and the outside width of the building from that side (tests/regression.mjs)
 - [x] Doors and windows on elevations: each outside opening tagged with its schedule mark, and each distinct rough-opening head height marked once at the left (above its level's floor) (tests/regression.mjs)
 - [x] Exterior dimension strings on the plan, printed plan and DXF: corner to corner through every door and window centerline, 3 ft outside each exterior wall; a setting turns them off (tests/regression.mjs)
+- [x] Interior dimension strings: across each partition, finished face of the nearest wall to the partition's faces and on to the next wall, so room clear widths and the partition's location read together; same setting (tests/regression.mjs)
 - [x] Wall tool snaps to wall midpoints and to points along walls (1/16 in), so a new wall meets an existing one at a T; the hint names the snap (tests/regression.mjs)
 - [x] Extend and trim: a free wall end runs out to the next wall ahead or back to the wall it crosses (tests/regression.mjs)
 - [x] Offset copy: a selected wall copied parallel at a typed distance, clear (finished face to finished face) or on centers, to the side named by compass direction (tests/regression.mjs)

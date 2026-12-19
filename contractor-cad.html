@@ -338,7 +338,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
   <label for="dref">Wall lengths measured on</label><select id="dref"></select>
   <label class="chk"><input id="lyr" type="checkbox" checked> Wall layers on the plan (framing, sheathing, insulation)</label>
-  <label class="chk"><input id="dstr" type="checkbox" checked> Exterior dimension strings on the plan (corners and opening centerlines)</label>
+  <label class="chk"><input id="dstr" type="checkbox" checked> Dimension strings on the plan (outside: corners and opening centerlines; inside: room clear widths across each partition)</label>
   <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
@@ -2501,7 +2501,16 @@ function buildDims(L){const y=.08,v=[],sel=[];L.dl.forEach(d=>{const {u,n,pa,pb}
 function dimStrings(){const out=[];S.walls.forEach(w=>{const s=extSide(w);if(!s||!shown(w))return;const len=wlen(w);if(len<1e-6)return;const T=wallT(w),t=T/2,E=wallEnds(w),zf=s*t,zl=s*(t+3);
   const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],P=(x,z)=>[w.a[0]+d[0]*x+n[0]*z,w.a[1]+d[1]*x+n[1]*z],xAt=k=>E[k][0]+(E[k][1]-E[k][0])*(zf+t)/T;
   const xs=[xAt('a'),...w.o.filter(shown).map(o=>o.x).sort((a,b)=>a-b),xAt('b')];
-  out.push({w,s,face:xs.map(x=>P(x,zf)),line:xs.map(x=>P(x,zl)),text:xs.slice(1).map((x,i)=>({p:P((x+xs[i])/2,s*(t+3.5)),len:x-xs[i]})),n:[n[0]*s,n[1]*s],d})});return out}
+  out.push({w,s,face:xs.map(x=>P(x,zf)),line:xs.map(x=>P(x,zl)),text:xs.slice(1).map((x,i)=>({p:P((x+xs[i])/2,s*(t+3.5)),len:x-xs[i]})),n:[n[0]*s,n[1]*s],d})});
+  // interior strings: across each partition, a third of the way along it, from the finished face of the nearest wall on one side
+  // to the partition's faces and on to the nearest wall on the other side, so the room clear widths and the partition's place read
+  // off together. Only the clear widths are labelled (the partition's own thickness is ticked but not written)
+  S.walls.forEach(w=>{if(extSide(w)||!shown(w))return;const len=wlen(w);if(len<1e-6)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1],u[0]],t=wallT(w)/2,m=[w.a[0]+u[0]*len/3,w.a[1]+u[1]*len/3];
+    const hit=sg=>{const r=[n[0]*sg,n[1]*sg];let best=null;S.walls.forEach(v=>{if(v===w||!shown(v))return;const L=wlen(v);if(L<1e-6)return;const e=[(v.b[0]-v.a[0])/L,(v.b[1]-v.a[1])/L],den=r[0]*e[1]-r[1]*e[0];if(Math.abs(den)<.3)return;
+      const q=[v.a[0]-m[0],v.a[1]-m[1]],k=(q[0]*e[1]-q[1]*e[0])/den,j=(q[0]*r[1]-q[1]*r[0])/den;if(k<=t+1e-6||j<-1e-6||j>L+1e-6)return;const f=k-wallT(v)/2/Math.abs(den);if(f>t+1e-6&&(best==null||f<best))best=f});return best};
+    const lo=hit(-1),hi=hit(1);if(lo==null||hi==null)return;const ks=[-lo,-t,t,hi],P=k=>[m[0]+n[0]*k,m[1]+n[1]*k],line=ks.map(P);
+    out.push({w,s:0,interior:true,face:line.map(p=>[p[0]-u[0]*.5,p[1]-u[1]*.5]),line,text:[[0,1],[2,3]].map(([i,j])=>({p:P((ks[i]+ks[j])/2).map((c,a)=>c+u[a]*.45),len:ks[j]-ks[i]})),n:u,d:n})});
+  return out}
 function buildStrings(){const v=[],y=.08,A=(p,q)=>v.push(p[0],y,p[1],q[0],y,q[1]);dimStrings().forEach(q=>{const [nx,nz]=q.n,t=[(q.d[0]+nx)*.25,(q.d[1]+nz)*.25];A(q.line[0],q.line[q.line.length-1]);
     q.face.forEach((f,i)=>{const l=q.line[i];A([f[0]+nx*.25,f[1]+nz*.25],[l[0]+nx*.4,l[1]+nz*.4]);A([l[0]-t[0],l[1]-t[1]],[l[0]+t[0],l[1]+t[1]])})});
   if(!v.length)return null;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));const m=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0x1c2a31,depthTest:false}));

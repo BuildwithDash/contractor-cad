@@ -677,7 +677,10 @@ check(Math.abs(r.ws - (30 + r.t)) < 1e-9 && Math.abs(r.we - (20 + r.t)) < 1e-9, 
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
   const t = c.wallT(S.walls[0]), D = c.dimStrings(), south = D.find(q => q.w.a[1] === 20 && q.w.b[1] === 20) || D.find(q => Math.abs(q.face[0][1] - (20 + t / 2)) < 1e-9);
-  out.n = D.length; out.ext = S.walls.filter(w => c.extSide(w)).length;
+  out.n = D.filter(q => !q.interior).length; out.ext = S.walls.filter(w => c.extSide(w)).length;
+  // interior: across the 2x4 partition at x = 18, inside finished face to partition face on each side
+  const I = D.filter(q => q.interior), pw = S.walls.find(w => !c.extSide(w)), ti = c.wallT(pw); out.ni = I.length; out.il = I[0] && I[0].text.map(x => x.len).sort((a, b) => a - b);
+  out.ilExp = [12 - t / 2 - ti / 2, 18 - t / 2 - ti / 2]; out.idxf = c.toDXF().includes(c.fmt(out.ilExp[1]));
   const w = south.w, ops = w.o.map(o => o.x).sort((a, b) => a - b), L = south.text.map(x => x.len);
   out.sum = L.reduce((a, b) => a + b, 0); out.sumExp = 30 + t; out.segs = L.length; out.segsExp = w.o.length + 1;
   // the first segment runs from the outside corner to the first opening's centerline
@@ -690,6 +693,7 @@ r = await page.evaluate(() => {
 });
 check(r.n === r.ext && Math.abs(r.sum - r.sumExp) < 1e-9 && r.segs === r.segsExp && Math.abs(r.first - r.firstExp) < 1e-9 && Math.abs(r.offset - 3) < 1e-9, 'exterior dimension strings run corner to corner through each opening centerline, 3 ft outside the wall', `south wall: ${r.segs} segments adding to ${(r.sum * 12).toFixed(3)}"`);
 check(r.dxf && r.lines === 1 && r.off === 0 && r.saved, 'dimension strings show in plan view and the DXF, and can be turned off');
+check(r.ni === 1 && r.il && r.il.every((v, i) => Math.abs(v - r.ilExp[i]) < 1e-9) && r.idxf, 'an interior string gives the room clear widths on both sides of a partition, finished face to finished face', r.il && r.il.map(v => (v * 12).toFixed(4) + '"').join(' | '));
 
 // ---- wall tool snaps: midpoints and points along walls ----
 r = await page.evaluate(() => {
