@@ -325,6 +325,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
+  <label for="dref">Wall lengths measured on</label><select id="dref"></select>
   <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
@@ -530,6 +531,13 @@ function extSide(w){if(!isExt(w))return 0;const len=wlen(w)||1,n=[-(w.b[1]-w.a[1
   const plus=inFootprint(m[0]+n[0]*k,m[1]+n[1]*k),minus=inFootprint(m[0]-n[0]*k,m[1]-n[1]*k);let s;
   if(plus!==minus)s=plus?-1:1;else{const [x0,x1,z0,z1]=bbox();s=n[0]*(m[0]-(x0+x1)/2)+n[1]*(m[1]-(z0+z1)/2)>=0?1:-1}
   return s*(w.flip?-1:1)}
+/* a wall's length measured on its centerline, its finished faces or the faces of its framing. Each end is cut straight across the
+   wall (mitred, square or stopped at a face), so the length at any depth is a straight blend of the two face lengths */
+const DREF={center:'Centerline',out:'Outside, finished',in:'Inside, finished',fout:'Outside of framing',fin:'Inside of framing'};
+function wallLenAt(w,ref){if(ref==='center'||!ref)return wlen(w);const E=wallEnds(w),t=wallT(w),Ln=E.b[0]-E.a[0],Lp=E.b[1]-E.a[1],at=z=>Ln+(Lp-Ln)*(z+t/2)/t;
+  const s=extSide(w),ext=s?(SHEATH+EXTERIOR[w.ext].th)/12:INTERIOR[w.int].th/12,int=INTERIOR[w.int].th/12;
+  // which face is outside: the exterior side, or for an interior wall the longer face
+  const o=s?s:(Lp>=Ln?1:-1);if(ref==='out')return at(o*t/2);if(ref==='in')return at(-o*t/2);if(ref==='fout')return at(o*(t/2-ext));return at(-o*(t/2-int))}
 function extMat(key,hl){const m=S.real?pbr(EXTERIOR[key].tex,.25):new THREE.MeshStandardMaterial({color:0xd3dce0,roughness:1});return hl?glow(m):m}
 function intMat(hl){const m=new THREE.MeshStandardMaterial({color:S.real?0xece7dd:0xdde3e6,roughness:.95});return hl?glow(m):m}
 const glow=m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.2;return m};
@@ -1744,7 +1752,7 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
   rebuild();showWall();msg(hit.length?'Applied the new-wall settings to '+hit.length+' '+(ext?'exterior':'interior')+' wall'+(hit.length===1?'':'s')+'.':'There are no '+(ext?'exterior':'interior')+' walls to apply these settings to.')};
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
-  $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
+  $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · outside '+fmt(wallLenAt(w,'out'))+', inside '+fmt(wallLenAt(w,'in'))+' finished · framing '+fmt(wallLenAt(w,'fout'))+' outside, '+fmt(wallLenAt(w,'fin'))+' inside · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
   $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk;$('swrt').checked=!!w.rt}
 $('swrt').onchange=e=>{if(!S.wsel)return;if(e.target.checked)S.wsel.rt=true;else delete S.wsel.rt;rebuild();showWall()};
 const wset=(k,v)=>{if(!S.wsel)return;S.wsel[k]=v;rebuild();showWall()};
@@ -2201,7 +2209,7 @@ function dimHit(){const tol=Math.max(.5,cam===ocam?(ocam.top-ocam.bottom)/ocam.z
 function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;$('dml').textContent='Measures '+fmt(dimLen(d))+' between the two points you clicked.';$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y+LV().elev,z),el,cls,text})};
-  S.walls.forEach(w=>{const l=fmt(wlen(w));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
+  S.walls.forEach(w=>{const l=fmt(wallLenAt(w,S.dref));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
   LV().dl.forEach(d=>{const q=dimGeo(d),l=fmt(dimLen(d));add((q.pa[0]+q.pb[0])/2,.06,(q.pa[1]+q.pb[1])/2,'',l,[l])});
   S.rooms.forEach(m=>{const k=rdims(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft',c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
 const v3=new THREE.Vector3();
@@ -2216,6 +2224,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
+$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};
 $('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
@@ -2269,7 +2278,7 @@ const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.fr
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,ceilingHeight:m.ch||undefined,ceiling:m.vault?'vaulted':undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
-  settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
+  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
     view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
@@ -2337,7 +2346,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
@@ -3061,7 +3070,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

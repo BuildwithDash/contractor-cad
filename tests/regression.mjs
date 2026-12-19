@@ -425,6 +425,25 @@ check(JSON.stringify(r.headers) === JSON.stringify(r.headerExp) && r.jacks && r.
 check(r.maxGap <= 16 + 1e-6, 'studs are no more than 16 in apart on center', `widest ${r.maxGap.toFixed(3)}"`);
 check(r.view.st > 0 && r.view.raf > 0 && r.view.ridge === 1 && r.view.roofMesh === 0 && r.off === 0, 'the framing view shows studs, rafters and a ridge board in place of finished walls and roof, and turns off cleanly', `${r.view.st} studs, ${r.view.raf} rafters`);
 
+// ---- wall lengths on centerline, finished faces and framing ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  // south wall (0,0)-(30,0): 2x6 with stucco, mitred to the east and west walls of the same build
+  const w = S.walls[0], T = c.wallT(w), out = {};
+  ['center', 'out', 'in', 'fout', 'fin'].forEach(k => out[k] = c.wallLenAt(w, k));
+  out.T = T;
+  const sel = document.getElementById('dref'); sel.value = 'out'; sel.dispatchEvent(new Event('change'));
+  out.label = [...document.querySelectorAll('#labels .lbl')].map(e => e.textContent).includes(c.fmt(out.out));
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.back = c.S.dref === 'out';
+  sel.value = 'center'; sel.dispatchEvent(new Event('change'));
+  return out;
+});
+{ const ext = (7 / 16 + 7 / 8) / 12, int = 0.5 / 12; // OSB plus 7/8 in stucco outside, 1/2 in drywall inside (the app's assembly)
+  check(near(r.center, 30) && near(r.out, 30 + r.T) && near(r.in, 30 - r.T), 'a wall mitred at both corners measures its thickness longer outside and shorter inside', `outside ${(r.out * 12).toFixed(3)}", inside ${(r.in * 12).toFixed(3)}"`);
+  check(near(r.fout, 30 + r.T - 2 * ext, 1 / 96) && near(r.fin, 30 - r.T + 2 * int, 1 / 96), 'framing faces measure inside the finish layers', `framing outside ${(r.fout * 12).toFixed(3)}", inside ${(r.fin * 12).toFixed(3)}"`);
+  check(r.label && r.back, 'wall labels follow the chosen reference, which saves with the project'); }
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');

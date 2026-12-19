@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | this commit |
+| 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | this commit |
+| 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
 | 2026-12-19 | Foundations: slab on grade, crawlspace, full basement, with footings and a concrete takeoff | Done, tested | 0e39aa9 |
 | 2026-12-19 | Gable and shed dormers, with the main roof cut under them | Done, tested | 1c2d8a8 |
@@ -28,6 +29,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- Wall length references: apply to wall labels and the wall panel; placed dimensions still measure between the points clicked, and their ends do not snap to a chosen face.
 - Framing view: walls and common rafters only. No floor joists, ceiling joists, hip, valley or jack rafters, gable-end studs above the wall plate, dormer or skylight framing, blocking, corner or T-junction backing studs; studs on a raked wall top are not cut to the slope (the top plate steps). Header depth is a rule of thumb by span. The stud count in the takeoff still uses its own estimate, not this layout.
 - Decks: rectangles on the first level only; no deck stairs, multi-level or angled decks, cantilevers, blocking, or ledger flashing and lateral load connectors; spans are not checked against IRC R507 tables (the panel says to check them); composite boards are generic. Porches (a deck with a roof) and screened porches are not done yet.
 - Foundations: one type for the whole building, under closed outlines on the first level only; no interior footings, piers, girders, steps in the footing, garage slabs, frost-protected shallow foundations, waterproofing, drainage or insulation; basement walls have no windows or doors; the basement is not a level you can draw on. Rates are placeholders.
@@ -46,7 +48,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 
 ## Next, in order (Phase 1)
 1. Porches (deck with a roof), deck stairs.
-2. Framing vs finished vs centerline dimensions.
+2. Placed dimensions that snap to wall faces (framing or finished); assemblies (sheathing, insulation, finishes) shown layer by layer.
 3. U stairs (later).
 3. Foundations, footings, decks and porches.
 4. Framing view (studs, plates, headers, joists, rafters).
