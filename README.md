@@ -95,7 +95,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Calibration and placement saved in the project per file and page; the drawing itself is not saved
    - [x] Flat (orthographic) plan view for tracing, with drafting-style wall outlines and no shadows, so walls do not hide the drawing
    - [x] Turn a page (any angle, or a quarter turn) and straighten a tilted scan automatically (the tilt is found to 0.02° within ±5°); recognition then works on the squared page, and the turn saves with the page (tests/regression.mjs)
-   - [ ] Tag each page as floor plan, elevation, section, photos or other
+   - [x] Tag each page as floor plan, elevation, section, photos or other; the tag shows on the page's thumbnail and saves with the project, and wall recognition runs only on pages that are not tagged as something other than a floor plan (tests/regression.mjs)
 2. Assisted recognition
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)
    - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"

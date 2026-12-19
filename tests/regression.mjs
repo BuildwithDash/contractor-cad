@@ -881,9 +881,16 @@ check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs
       out.str = U.rot; out.saved = window.__cad.toJSON().drawing.pages[1].rot;
       // straightening again finds nothing left to turn
       const before = U.rot; document.getElementById('pdfstr').click(); await new Promise(f => setTimeout(f, 1500)); out.again = U.rot === before;
+      // tag the page: the tag shows on its thumbnail, saves, and keeps wall recognition off pages that are not plans
+      const tg = document.getElementById('pdftag'); tg.value = 'elev'; tg.dispatchEvent(new Event('change'));
+      out.thumb = document.querySelector('#pdfpages button .ptag').textContent; out.tagSaved = window.__cad.toJSON().drawing.pages[1].tag;
+      U.cal = true; document.getElementById('pdfdet').click(); out.refused = /tagged Elevation/.test(document.getElementById('status').textContent);
+      const j = JSON.stringify(window.__cad.toJSON()); window.__cad.fromJSON(JSON.parse(j)); out.tagBack = JSON.stringify(window.__cad.toJSON()) === j && window.__cad.UL.saved.pages[1].tag === 'elev';
+      tg.value = 'plan'; tg.dispatchEvent(new Event('change')); out.plan = window.__cad.toJSON().drawing.pages[1].tag;
       return out;
     });
     check(r.r90 === 90 && Math.abs(r.w90 - r.h0) < 1e-6 && Math.abs(r.h90 - r.w0) < 1e-6 && r.back, 'a PDF page turns a quarter turn (width and height swap at the same scale) and back', `${r.w0.toFixed(0)} × ${r.h0.toFixed(0)} pt, turned ${r.w90.toFixed(0)} × ${r.h90.toFixed(0)} pt`);
+    check(r.thumb === 'Page 1 · Elevation' && r.tagSaved === 'elev' && r.refused && r.tagBack && r.plan === 'plan', 'a page can be tagged (shown on its thumbnail, saved with the project); wall recognition refuses pages tagged other than floor plan', r.thumb);
     check(Math.abs(r.str - 2) <= 0.06 && r.saved === r.str && r.again, 'Straighten finds a 2° tilt and turns the page square; the turn saves with the page', `turned ${r.str}° clockwise`);
   }
 }

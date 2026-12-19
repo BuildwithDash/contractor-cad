@@ -183,6 +183,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div id="pdfpages" class="thumbs"></div>
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
+    <label for="pdftag">This page is</label><select id="pdftag"><option value="">Not tagged</option><option value="plan">Floor plan</option><option value="elev">Elevation</option><option value="sec">Section</option><option value="photo">Photos</option><option value="other">Other (details, notes, site)</option></select>
     <label for="pdfrot">Turn page (degrees clockwise)</label><input id="pdfrot" type="text" inputmode="decimal" autocomplete="off" value="0">
     <div class="row"><button id="pdfr90" title="Turn the page a quarter turn clockwise">Turn 90°</button><button id="pdfstr" title="Find how far a scanned page is tilted and turn it square">Straighten</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
@@ -1467,7 +1468,8 @@ const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE
 const line=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xf0b400,depthTest:false}));line.renderOrder=9;line.visible=false;line.frustumCulled=false;scene.add(line);
 /* PDF underlay state, the calibration line and detected-wall proposals */
 let PROP=null;const propObj=new THREE.Group();scene.add(propObj);let DIMS=null;const dimObj=new THREE.Group();scene.add(dimObj);
-const UL={doc:null,name:'',page:0,rot:0,pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
+const PTAG={plan:'Floor plan',elev:'Elevation',sec:'Section',photo:'Photos',other:'Other'};
+const UL={doc:null,name:'',page:0,rot:0,tag:'',pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
 const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
 calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
 const prevG=new THREE.Group();scene.add(prevG);[ring,rect,line,calLine,propObj,dimObj].forEach(o=>prevG.add(o));
@@ -2687,7 +2689,7 @@ function fromJSON(d){
     joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:'',...(k.stairs&&['x0','x1','z0','z1'].includes(k.stairs.edge)?{st:{edge:k.stairs.edge,w:num(k.stairs.width??3,3,20),...(k.stairs.middle!=null?{c:num(k.stairs.middle,0,1e4)}:{})}}:{}),...(k.roof==='shed'?{roof:'shed',rp:num(k.roofPitch??4,1,12),ph:num(k.postHeight??8,6,16),...(k.screened===true?{screen:true}:{})}:{})}));
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
-    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...(Number.isFinite(+q.rot)&&+q.rot?{rot:Math.max(-180,Math.min(180,+q.rot))}:{})}});
+    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...(Number.isFinite(+q.rot)&&+q.rot?{rot:Math.max(-180,Math.min(180,+q.rot))}:{}),...(PTAG[q.tag]?{tag:q.tag}:{})}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showSec();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
@@ -2864,7 +2866,7 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textCont
   const inPerFt=1/(UL.ftPerPt*72);
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
-  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;$('pdfrot').value=UL.rot;
+  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;$('pdfrot').value=UL.rot;$('pdftag').value=UL.tag;ulThumbs();
   document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page))};
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,LV().elev+.06,UL.z+h/2);
   m.material.opacity=UL.opacity;m.visible=UL.visible;if(DIMS)dimDraw()}
@@ -2873,7 +2875,7 @@ async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport(
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:v}).promise;
   const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n],rot=sv&&Number.isFinite(sv.rot)?sv.rot:0,c2=rot?ulTurned(c,rot):c,ppt=k*c2.width/(rot?c2.sw:c.width);
-  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.rot=rot;UL.ptW=c2.width/ppt;UL.ptH=c2.height/ppt;UL.canvas=c2;
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.rot=rot;UL.tag=sv&&PTAG[sv.tag]?sv.tag:'';UL.ptW=c2.width/ppt;UL.ptH=c2.height/ppt;UL.canvas=c2;
   // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
   const t=new THREE.CanvasTexture(c2);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
@@ -2883,7 +2885,11 @@ async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport(
 const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
 /* calibration and placement are remembered per file and page, in the project, without the drawing itself */
 function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,page:UL.page,opacity:UL.opacity,pages:{}});
-  s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal,...(UL.rot?{rot:UL.rot}:{})};autosave()}
+  s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal,...(UL.rot?{rot:UL.rot}:{}),...(UL.tag?{tag:UL.tag}:{})};ulThumbs();autosave()}
+/* page tags: what each sheet of the set shows. Wall, stair and dimension recognition read floor plans only */
+function ulThumbs(){const P=UL.saved&&UL.saved.file===UL.name?UL.saved.pages:{};document.querySelectorAll('#pdfpages button').forEach(b=>{const q=P[b.dataset.p],e=b.querySelector('.ptag');if(e)e.textContent='Page '+b.dataset.p+(q&&PTAG[q.tag]?' · '+PTAG[q.tag]:'')})}
+const ulNotPlan=()=>UL.tag&&UL.tag!=='plan'?'This page is tagged '+PTAG[UL.tag]+'. Recognition reads floor plans; tag the page Floor plan to use it here.':'';
+$('pdftag').onchange=e=>{UL.tag=PTAG[e.target.value]?e.target.value:'';ulRemember();msg(UL.tag?'Page '+UL.page+' tagged '+PTAG[UL.tag]+'.':'Tag removed from page '+UL.page+'.')};
 /* turning a page: the page is drawn again turned about its center onto a canvas just large enough (white in the corners), at most
    3000 px across. Everything read from the page afterwards (calibration, wall and dimension recognition) works on the turned picture,
    so a scan straightened here gives square walls to the recognizer. Turning keeps the scale; the drawing's top-left corner stays put */
@@ -2911,7 +2917,7 @@ $('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
     for(let i=1;i<=doc.numPages;i++){const b=document.createElement('button');b.dataset.p=i;b.title='Show page '+i+' under the plan';
       const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),v=pg.getViewport({scale:180/Math.max(v1.width,v1.height)}),c=document.createElement('canvas');
       c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:v}).promise;
-      b.append(c,'Page '+i);b.onclick=()=>{msg('Showing page '+i+'…');ulShow(i).then(()=>msg('Page '+i+' is under the plan.'+(UL.cal?'':' Calibrate the scale before tracing.')))};box.appendChild(b)}
+      const sp=document.createElement('span');sp.className='ptag';sp.textContent='Page '+i;b.append(c,sp);b.onclick=()=>{msg('Showing page '+i+'…');ulShow(i).then(()=>msg('Page '+i+' is under the plan.'+(UL.cal?'':' Calibrate the scale before tracing.')))};box.appendChild(b)}
     const start=UL.saved&&UL.saved.file===f.name&&UL.saved.page||1;UL.opacity=UL.saved&&UL.saved.file===f.name&&UL.saved.opacity||.6;
     await ulShow(Math.min(start,doc.numPages));
     msg('Opened '+f.name+', '+doc.numPages+' page'+(doc.numPages===1?'':'s')+'. Pick the page to trace, then calibrate its scale from a labeled dimension.')}
@@ -3047,7 +3053,7 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple): which end is the bottom is not known from the plan, so check its direction. ':'')+'Click a proposal to include or leave it out.';
   $('propw').hidden=false}
 function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
-$('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
+$('pdfdet').onclick=()=>{if(!UL.canvas)return;if(ulNotPlan()){msg(ulNotPlan());return}if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
   msg('Looking for walls…');setTimeout(()=>{const r=detectWalls();
     // leave out proposals that repeat walls already drawn
     r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
