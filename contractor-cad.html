@@ -345,7 +345,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
-const S={ms:{w:new Set(),r:new Set(),f:new Set()},photos:[],snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rsel:null,rstart:null,tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
+const S={ms:{w:new Set(),r:new Set(),f:new Set(),s:new Set()},photos:[],snap:.5,def:{h:8,frame:'2x6',int:'drywall',ext:'plaster'},wsel:null,dims:true,rsel:null,rstart:null,tool:'wall',start:null,real:false,hour:15,cur:null,roof:null,pitch:6,over:1};
 /* levels: each holds its own walls, rooms, floor openings and stairs. S.walls and S.rooms are the level being edited,
    so every tool works on that level; elev is the top of its subfloor, fd its floor framing depth (0 for the ground slab) */
 const newLevel=(name,elev,fd)=>({name,elev,fd:fd==null?1:fd,auto:true,walls:[],rooms:[],holes:[],stairs:[],fx:[],dl:[]});
@@ -899,7 +899,7 @@ function rebuild(){lvElevs();msPrune();
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
     const il=buildInterior(i);il&&g.add(il);
     if(i===act&&S.dims&&!document.body.classList.contains('pres')&&L.dl.length)g.add(buildDims(L));
-    L.stairs.forEach((s,j)=>{const o=buildStair(i,s);o.traverse(q=>{if(q.isMesh)q.userData.si=j});g.add(o)});
+    L.stairs.forEach((s,j)=>{const o=buildStair(i,s);o.traverse(q=>{if(q.isMesh){q.userData.si=j;q.userData.sl=i}});g.add(o)});
     if(i===rl){const rf=buildRoof();rf&&(shown(S.roof)?g.add(rf):disposeTree(rf));const pg=buildPens(L.elev);pg&&(S.phase!=='before'&&shown(S.roof)?g.add(pg):disposeTree(pg))}
     // only the level being edited answers clicks
     if(i!==act)g.traverse(o=>{delete o.userData.wi;delete o.userData.oi;delete o.userData.ri;delete o.userData.si;delete o.userData.fi});
@@ -938,7 +938,7 @@ const STAIR_DIRS=[[0,1],[1,0],[0,-1],[-1,0]];
 const stairRise=i=>S.levels[i+1]?S.levels[i+1].elev-S.levels[i].elev:null;
 function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math.ceil(rise/(s.maxr/12)-1e-9):0,rh=n?rise/n:0,t=s.tread/12,run=n?(n-1)*t:t,ac=[-d[1],d[0]],hw=s.w/2;
   const P=(u,v)=>[s.x+d[0]*u+ac[0]*v,s.z+d[1]*u+ac[1]*v],foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse()}}
-function buildStair(i,s){const G=stairGeo(i,s),g=new THREE.Group(),hl=s===S.ssel;
+function buildStair(i,s){const G=stairGeo(i,s),g=new THREE.Group(),hl=s===S.ssel||S.ms.s.has(s);
   const mat=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xcdb896,roughness:.8});if(hl){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
   const along=G.d[0]!==0,v=[];
   if(!G.n){const b=new THREE.Mesh(new THREE.BoxGeometry(along?G.t:s.w,.05,along?s.w:G.t),mat);const c=G.P(G.t/2,0);b.position.set(c[0],.025,c[1]);g.add(b)}
@@ -1129,7 +1129,7 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={msel:'Drag a box around walls, rooms and fixtures to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+const hints={msel:'Drag a box around walls, rooms, fixtures and stairs to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
 function setTool(t){endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();
@@ -1193,16 +1193,17 @@ cv.addEventListener('pointermove',e=>{
 /* drag the selected wall (Edit wall), room (Draw room) or fixture (Cabinets and fixtures) across the plan. The offset snaps to the
    snap setting; walls that meet a dragged wall stretch to follow it. Esc puts it back */
 let pdrag=null;
-function pdHit(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>{const u=x.object.userData;return u.wi!==undefined||u.ri!==undefined||u.fi!==undefined});if(!h)return null;const u=h.object.userData;
+const msHitU=u=>u.wi!==undefined||u.ri!==undefined||u.fi!==undefined||(S.tool==='msel'&&u.si!==undefined&&u.sl===S.lv);
+function pdHit(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>msHitU(x.object.userData));if(!h)return null;const u=h.object.userData;
   if(S.tool==='wsel'&&S.wsel&&u.wi!==undefined&&S.walls[u.wi]===S.wsel)return S.wsel;
   if(S.tool==='room'&&S.rsel&&!S.rstart&&u.ri!==undefined&&S.rooms[u.ri]===S.rsel)return S.rsel;
   if(S.tool==='fx'&&S.fsel&&u.fi!==undefined&&LV().fx[u.fi]===S.fsel)return S.fsel;
   if(S.tool==='msel'&&msItem(u)&&msHas(msItem(u)))return S.ms;return null}
 cv.addEventListener('pointerdown',e=>{if(e.button!==0||drag||pdrag||!['wsel','room','fx','msel'].includes(S.tool))return;if(S.tool==='msel'&&e.shiftKey)return;const it=pdHit(e),p=it&&rawPt(e);if(!p)return;
   pdrag={k:S.tool,it,p0:p,d:[0,0],moved:false,walls:S.walls.map(q=>[q,q.a.slice(),q.b.slice()]),pts:it.pts?it.pts.map(q=>q.slice()):null,x0:it.x,z0:it.z,
-    rooms:S.tool==='msel'?[...S.ms.r].map(m=>[m,m.pts.map(q=>q.slice())]):null,fx:S.tool==='msel'?[...S.ms.f].map(f=>[f,f.x,f.z]):null};
+    rooms:S.tool==='msel'?[...S.ms.r].map(m=>[m,m.pts.map(q=>q.slice())]):null,fx:S.tool==='msel'?[...S.ms.f].map(f=>[f,f.x,f.z]):null,st:S.tool==='msel'?[...S.ms.s].map(t=>[t,t.x,t.z]):null};
   ctl.enabled=false;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
-function pdPut(d,P=pdrag){if(P.k==='msel'){P.walls.forEach(([q,a,b])=>{q.a=a.slice();q.b=b.slice()});P.rooms.forEach(([m,pts])=>m.pts=pts.map(q=>q.slice()));P.fx.forEach(([f,x,z])=>{f.x=x;f.z=z});return d?msShift(d):{n:0}}
+function pdPut(d,P=pdrag){if(P.k==='msel'){P.walls.forEach(([q,a,b])=>{q.a=a.slice();q.b=b.slice()});P.rooms.forEach(([m,pts])=>m.pts=pts.map(q=>q.slice()));P.fx.forEach(([f,x,z])=>{f.x=x;f.z=z});P.st.forEach(([t,x,z])=>{t.x=x;t.z=z});return d?msShift(d):{n:0}}
   if(P.k==='wsel'){P.walls.forEach(([q,a,b])=>{q.a=a.slice();q.b=b.slice()});return d?wallShift(P.it,d):{n:0}}
   if(P.k==='room')P.it.pts=P.pts.map(q=>d?[clean(q[0]+d[0]),clean(q[1]+d[1])]:q.slice());else{P.it.x=d?clean(P.x0+d[0]):P.x0;P.it.z=d?clean(P.z0+d[1]):P.z0}return{n:0}}
 function pdMove(e){const P=pdrag,p=rawPt(e);if(!p)return;const sn=S.snap,d=[0,1].map(i=>q16(Math.round((p[i]-P.p0[i])/sn)*sn));if(d[0]===P.d[0]&&d[1]===P.d[1])return;
@@ -1280,24 +1281,25 @@ cv.addEventListener('pointerup',e=>{
     o.x=f.x;w.o.push(o);rebuild()}
 });
 cv.addEventListener('pointercancel',()=>{pdEnd(true);endDrag(true);if(mbox){mbox=null;rect.visible=false;ctl.enabled=true}});
-/* select several: a box on the plan picks walls with both ends inside, rooms with every corner inside and fixtures whose center is inside */
+/* select several: a box on the plan picks walls with both ends inside, rooms with every corner inside, fixtures whose center is inside
+   and stairs whose whole footprint is inside */
 let mbox=null;
-const msCount=()=>S.ms.w.size+S.ms.r.size+S.ms.f.size;
-const msHas=it=>S.ms.w.has(it)||S.ms.r.has(it)||S.ms.f.has(it);
-const msItem=u=>u.wi!==undefined?S.walls[u.wi]:u.ri!==undefined?S.rooms[u.ri]:u.fi!==undefined?LV().fx[u.fi]:null;
-function msClear(){S.ms.w.clear();S.ms.r.clear();S.ms.f.clear()}
-function msPrune(){const L=LV();S.ms.w.forEach(w=>{if(!L.walls.includes(w))S.ms.w.delete(w)});S.ms.r.forEach(m=>{if(!L.rooms.includes(m))S.ms.r.delete(m)});S.ms.f.forEach(f=>{if(!L.fx.includes(f))S.ms.f.delete(f)})}
-function msShow(){const n=msCount();$('msp').hidden=S.tool!=='msel'||!n;if(!n)return;const W=S.ms.w.size,R=S.ms.r.size,F=S.ms.f.size,pl=(k,t)=>k+' '+t+(k===1?'':'s');
-  const op=[...S.ms.w].reduce((a,w)=>a+w.o.length,0);$('msn').textContent=[W&&pl(W,'wall')+(op?' (with '+pl(op,'opening')+')':''),R&&pl(R,'room'),F&&pl(F,'fixture')].filter(Boolean).join(', ')+' selected.'}
+const msCount=()=>S.ms.w.size+S.ms.r.size+S.ms.f.size+S.ms.s.size;
+const msHas=it=>S.ms.w.has(it)||S.ms.r.has(it)||S.ms.f.has(it)||S.ms.s.has(it);
+const msItem=u=>u.wi!==undefined?S.walls[u.wi]:u.ri!==undefined?S.rooms[u.ri]:u.fi!==undefined?LV().fx[u.fi]:u.si!==undefined&&u.sl===S.lv?LV().stairs[u.si]:null;
+function msClear(){S.ms.w.clear();S.ms.r.clear();S.ms.f.clear();S.ms.s.clear()}
+function msPrune(){const L=LV();S.ms.w.forEach(w=>{if(!L.walls.includes(w))S.ms.w.delete(w)});S.ms.r.forEach(m=>{if(!L.rooms.includes(m))S.ms.r.delete(m)});S.ms.f.forEach(f=>{if(!L.fx.includes(f))S.ms.f.delete(f)});S.ms.s.forEach(t=>{if(!L.stairs.includes(t))S.ms.s.delete(t)})}
+function msShow(){const n=msCount();$('msp').hidden=S.tool!=='msel'||!n;if(!n)return;const W=S.ms.w.size,R=S.ms.r.size,F=S.ms.f.size,T=S.ms.s.size,pl=(k,t)=>k+' '+t+(k===1?'':'s');
+  const op=[...S.ms.w].reduce((a,w)=>a+w.o.length,0);$('msn').textContent=[W&&pl(W,'wall')+(op?' (with '+pl(op,'opening')+')':''),R&&pl(R,'room'),F&&pl(F,'fixture'),T&&pl(T,'stair')].filter(Boolean).join(', ')+' selected.'}
 cv.addEventListener('pointerdown',e=>{if(S.tool!=='msel'||e.button!==0||pdrag||drag)return;const p=rawPt(e);if(!p)return;mbox={p0:p,sx:e.clientX,sy:e.clientY,add:e.shiftKey};ctl.enabled=false;cv.setPointerCapture(e.pointerId)});
 function msBoxMove(e){const p=rawPt(e);if(!p)return;const q=mbox.p0,a=rg.attributes.position,y=LV().elev+.06;a.setXYZ(0,q[0],y,q[1]);a.setXYZ(1,p[0],y,q[1]);a.setXYZ(2,p[0],y,p[1]);a.setXYZ(3,q[0],y,p[1]);a.needsUpdate=true;rect.visible=true;
   msg('Box '+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Release to select what is inside.')}
 function msBoxEnd(e){const B=mbox;mbox=null;rect.visible=false;ctl.enabled=true;const add=B.add||e.shiftKey;
-  if(Math.hypot(e.clientX-B.sx,e.clientY-B.sy)<=4){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>{const u=x.object.userData;return u.wi!==undefined||u.ri!==undefined||u.fi!==undefined}),it=h&&msItem(h.object.userData);
-    if(!add)msClear();if(it){const set=S.ms.w.has(it)||S.walls.includes(it)?S.ms.w:S.ms.r.has(it)||S.rooms.includes(it)?S.ms.r:S.ms.f;if(add&&set.has(it))set.delete(it);else set.add(it)}
+  if(Math.hypot(e.clientX-B.sx,e.clientY-B.sy)<=4){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>msHitU(x.object.userData)),it=h&&msItem(h.object.userData);
+    if(!add)msClear();if(it){const set=S.walls.includes(it)?S.ms.w:S.rooms.includes(it)?S.ms.r:LV().stairs.includes(it)?S.ms.s:S.ms.f;if(add&&set.has(it))set.delete(it);else set.add(it)}
     rebuild();msShow();msg(msCount()?'Selected: '+$('msn').textContent.replace(/ selected\.$/,'')+'. Shift-click to add or remove.':hints.msel);return}
   const p=rawPt(e);if(!p){msg(hints.msel);return}const x0=Math.min(p[0],B.p0[0]),x1=Math.max(p[0],B.p0[0]),z0=Math.min(p[1],B.p0[1]),z1=Math.max(p[1],B.p0[1]),inn=q=>q[0]>=x0-1e-6&&q[0]<=x1+1e-6&&q[1]>=z0-1e-6&&q[1]<=z1+1e-6;
-  if(!add)msClear();S.walls.forEach(w=>{if(inn(w.a)&&inn(w.b))S.ms.w.add(w)});S.rooms.forEach(m=>{if(m.pts.every(inn))S.ms.r.add(m)});LV().fx.forEach(f=>{if(inn([f.x,f.z]))S.ms.f.add(f)});
+  if(!add)msClear();S.walls.forEach(w=>{if(inn(w.a)&&inn(w.b))S.ms.w.add(w)});S.rooms.forEach(m=>{if(m.pts.every(inn))S.ms.r.add(m)});LV().fx.forEach(f=>{if(inn([f.x,f.z]))S.ms.f.add(f)});LV().stairs.forEach(t=>{if(stairGeo(S.lv,t).foot.every(inn))S.ms.s.add(t)});
   rebuild();msShow();msg(msCount()?'Selected: '+$('msn').textContent.replace(/ selected\.$/,'')+'. Drag one of them to move them all, or use the panel.':'Nothing is entirely inside that box. Walls need both ends inside.')}
 /* move the selection by d: its walls, rooms and fixtures shift; other walls' ends that meet its walls' ends follow */
 function msShift(d){const mv=q=>[clean(q[0]+d[0]),clean(q[1]+d[1])],ends=[];S.ms.w.forEach(w=>ends.push(w.a.slice(),w.b.slice()));const moved=[];
@@ -1305,14 +1307,15 @@ function msShift(d){const mv=q=>[clean(q[0]+d[0]),clean(q[1]+d[1])],ends=[];S.ms
   moved.forEach(([q,k,o])=>q[k]=mv(o));
   const bad=moved.find(([q,k,o])=>{const f=k==='a'?q.b:q.a,ov=[(k==='a'?f[0]-o[0]:o[0]-f[0]),(k==='a'?f[1]-o[1]:o[1]-f[1])],nv=[q.b[0]-q.a[0],q.b[1]-q.a[1]];return wlen(q)<.5||ov[0]*nv[0]+ov[1]*nv[1]<=0||q.o.some(o=>o.x+o.w/2+.5>wlen(q))});
   if(bad){moved.forEach(([q,k,o])=>q[k]=o);return{bad:bad[0]}}
-  S.ms.w.forEach(w=>{w.a=mv(w.a);w.b=mv(w.b)});S.ms.r.forEach(m=>m.pts=m.pts.map(mv));S.ms.f.forEach(f=>{f.x=clean(f.x+d[0]);f.z=clean(f.z+d[1])});return{n:new Set(moved.map(m=>m[0])).size}}
+  S.ms.w.forEach(w=>{w.a=mv(w.a);w.b=mv(w.b)});S.ms.r.forEach(m=>m.pts=m.pts.map(mv));S.ms.f.forEach(f=>{f.x=clean(f.x+d[0]);f.z=clean(f.z+d[1])});S.ms.s.forEach(t=>{t.x=clean(t.x+d[0]);t.z=clean(t.z+d[1])});return{n:new Set(moved.map(m=>m[0])).size}}
 $('msmv').onclick=()=>{if(!msCount())return;const d=offsetIn('ms');if(!d)return;const r=msShift(d);if(r.bad){msg(shortMsg(r.bad));return}rebuild();msShow();
   msg('Selection moved '+offTxt(d)+(r.n?'; '+r.n+' connected wall'+(r.n===1?'':'s')+' stretched to follow.':'.'))};
-$('mscp').onclick=()=>{if(!msCount())return;const d=offsetIn('ms');if(!d)return;const mv=q=>[clean(q[0]+d[0]),clean(q[1]+d[1])],L=LV(),nw=[],nr=[],nf=[];
+$('mscp').onclick=()=>{if(!msCount())return;const d=offsetIn('ms');if(!d)return;const mv=q=>[clean(q[0]+d[0]),clean(q[1]+d[1])],L=LV(),nw=[],nr=[],nf=[],ns=[];
   S.ms.w.forEach(w=>{const c=JSON.parse(JSON.stringify(w));c.a=mv(w.a);c.b=mv(w.b);nw.push(c)});S.ms.r.forEach(m=>{const c=JSON.parse(JSON.stringify(m));c.pts=m.pts.map(mv);c.name=(m.name.replace(/ \(copy( \d+)?\)$/,'')+' (copy)').slice(0,40);nr.push(c)});
   S.ms.f.forEach(f=>{const c={...f,x:clean(f.x+d[0]),z:clean(f.z+d[1])};if(f.prod)c.prod=JSON.parse(JSON.stringify(f.prod));nf.push(c)});
-  L.walls.push(...nw);L.rooms.push(...nr);L.fx.push(...nf);msClear();nw.forEach(w=>S.ms.w.add(w));nr.forEach(m=>S.ms.r.add(m));nf.forEach(f=>S.ms.f.add(f));rebuild();msShow();msg('Selection copied '+offTxt(d)+'. The copy is selected.')};
-function msDelete(){if(!msCount())return;const L=LV(),t=$('msn').textContent.replace(/ selected\.$/,'');L.walls=L.walls.filter(w=>!S.ms.w.has(w));L.rooms=L.rooms.filter(m=>!S.ms.r.has(m));L.fx=L.fx.filter(f=>!S.ms.f.has(f));
+  S.ms.s.forEach(t=>ns.push({...t,x:clean(t.x+d[0]),z:clean(t.z+d[1])}));
+  L.walls.push(...nw);L.rooms.push(...nr);L.fx.push(...nf);L.stairs.push(...ns);msClear();nw.forEach(w=>S.ms.w.add(w));nr.forEach(m=>S.ms.r.add(m));nf.forEach(f=>S.ms.f.add(f));ns.forEach(t=>S.ms.s.add(t));rebuild();msShow();msg('Selection copied '+offTxt(d)+'. The copy is selected.')};
+function msDelete(){if(!msCount())return;const L=LV(),t=$('msn').textContent.replace(/ selected\.$/,'');L.walls=L.walls.filter(w=>!S.ms.w.has(w));L.rooms=L.rooms.filter(m=>!S.ms.r.has(m));L.fx=L.fx.filter(f=>!S.ms.f.has(f));L.stairs=L.stairs.filter(t=>!S.ms.s.has(t));
   msClear();rebuild();msShow();msg('Deleted '+t+'. Undo brings them back.')}
 $('msdel').onclick=msDelete;$('msnone').onclick=()=>{msClear();rebuild();msShow();msg(hints.msel)};
 addEventListener('keydown',e=>{if(S.tool!=='msel'||!msCount()||(e.key!=='Delete'&&e.key!=='Backspace'))return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;e.preventDefault();msDelete()});
@@ -1420,7 +1423,7 @@ function cmdRun(raw){let c=String(raw).toLowerCase().replace(/[\u2032\u2019]/g,"
   if(has(/\b(wall height|walls? (?:are |at )?)/)&&has(/\b(height|tall|high)\b/)){const m=c.match(new RegExp(CLEN)),v=m?cLen(m[0],'ft'):null;
     if(v===null||v<6||v>20){msg('Wall height must be 6\'-0" to 20\'-0", like wall height 9\'.');return}S.def.h=v;showDefaults();autosave();msg('New walls will be '+fmt(v)+' tall. Walls already drawn keep their height; change those with Edit wall.');return}
   const fm=c.match(/\b2 ?x ?([468])\b/);if(fm&&(has(/\b(framing|framed|studs?|walls?)\b/)||!pair.test(c))){S.def.frame='2x'+fm[1];showDefaults();autosave();msg('New walls will be framed with '+FRAMING[S.def.frame].name+'. Walls already drawn keep theirs; change those with Edit wall.');return}
-  if(/^select (all|everything)\b/.test(c)){if(S.tool!=='msel')setTool('msel');msClear();S.walls.forEach(w=>S.ms.w.add(w));S.rooms.forEach(r=>S.ms.r.add(r));LV().fx.forEach(f=>S.ms.f.add(f));rebuild();msShow();
+  if(/^select (all|everything)\b/.test(c)){if(S.tool!=='msel')setTool('msel');msClear();S.walls.forEach(w=>S.ms.w.add(w));S.rooms.forEach(r=>S.ms.r.add(r));LV().fx.forEach(f=>S.ms.f.add(f));LV().stairs.forEach(t=>S.ms.s.add(t));rebuild();msShow();
     msg(msCount()?'Selected '+$('msn').textContent.replace(/ selected\.$/,'')+' on '+LV().name+'.':'Nothing to select on '+LV().name+'.');return}
   if(/^(select none|deselect|clear (the )?selection)\b/.test(c)){msClear();rebuild();msShow();msg('Nothing selected.');return}
   const mc=c.match(/^(move|copy) (?:the )?(selection|selected|them|wall|room|it)?\b/);
