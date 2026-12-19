@@ -21,3 +21,11 @@ A feature counts as reviewed only after a PASS.
 - Known gap: the takeoff still counts the full rectangle of a trimmed wall (takeoffs are paused).
 
 _Status: waiting for review._
+
+### Request 2: Phase 1 construction accuracy (walls, roof openings, stairs, shed roofs)
+- Commits on branch `claude/wizardly-pasteur-2ab4kx`, oldest first: [2ea5dd8](https://github.com/BuildwithDash/contractor-cad/commit/2ea5dd8) associative dimensions and rooms; [a720199](https://github.com/BuildwithDash/contractor-cad/commit/a720199) T-junction walls follow; [cc31ab0](https://github.com/BuildwithDash/contractor-cad/commit/cc31ab0) mitred corners; [6bf9f90](https://github.com/BuildwithDash/contractor-cad/commit/6bf9f90) roof openings; [af9897d](https://github.com/BuildwithDash/contractor-cad/commit/af9897d) finish floors around openings; [21c1aff](https://github.com/BuildwithDash/contractor-cad/commit/21c1aff) handrails and guards; [7474aff](https://github.com/BuildwithDash/contractor-cad/commit/7474aff) L stairs; [2110537](https://github.com/BuildwithDash/contractor-cad/commit/2110537) stairwell and opening guards; [2c1dba7](https://github.com/BuildwithDash/contractor-cad/commit/2c1dba7) shed roofs.
+- What changed (all in `contractor-cad.html`): `followWalls()` keeps dimensions, rooms and T-junction walls attached when walls move; `wallEnds()` mitres corners; `roofHoles()` cuts roof faces; `deckHoles()` cuts finish floors; `stairGeo()` describes stairs as flights with an optional landing; `buildRails()`/`railFlight()`/`wellGuards()` draw handrails and guards; `roofSections()` has a `shed` style (`s.shed` = high side, `s.lean` when it leans on an earlier section).
+- Tested: `node tests/regression.mjs` (40 checks, all passing, with tolerances of 1/16"), smoke test 6/6, renders of each feature.
+- Look closely at: whether stair, guard and roof numbers match residential practice (IRC R311.7, R312.1; shed roofs at low pitch); older project files; edge cases listed under "Partly done" in `project-memory/STATUS.md`.
+
+_Status: waiting for review._
