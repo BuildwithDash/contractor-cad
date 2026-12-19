@@ -921,6 +921,22 @@ r = await page.evaluate(() => {
 });
 check(r.every(q => q.ok), 'written dimensions read with typographic marks, dashes, single-character and slash fractions, hyphenated inch fractions and O for zero', r.filter(q => !q.ok).map(q => q.t + ' → ' + q.g).join('; ') || `${r.length} cases`);
 
+// ---- walls checked against written dimensions on the page ----
+r = await page.evaluate(() => {
+  const c = window.__cad, U = c.UL, S = c.S; if (!U.canvas) return { open: false };
+  document.getElementById('sample').click(); const t = c.wallT(S.walls[0]), f = U.ftPerPt * U.ptW / U.canvas.width, px = (x, z) => [(x - U.x) / f, (z - U.z) / f];
+  const T = (text, A, B) => { const a = px(...A), b = px(...B); return { text, box: { x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]) - 8, x1: Math.max(a[0], b[0]), y1: Math.min(a[1], b[1]) }, up: false, conf: 90, m: { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) } }; };
+  // the north wall dimensioned outside face to outside face, as built (30'-7 5/16"); the west wall written 20'-6" outside to outside, 1 5/16 in less than modeled
+  c.setDims([T("30'-7 5/16\"", [-t / 2, -3], [30 + t / 2, -3]), T("20'-6\"", [-3, -t / 2], [-3, 20 + t / 2])]);
+  const R = c.wallDims(), north = R.find(q => q.w.a[1] === 0 && q.w.b[1] === 0), west = R.find(q => q.w.a[0] === 0 && q.w.b[0] === 0);
+  const out = { open: true, nOk: north.d && north.ok, wBad: west.d && !west.ok && Math.abs(west.modeled - (20 + t)) < 1e-9, none: R.filter(q => !q.d).length, note: document.querySelector('#dimwl .note').textContent };
+  // take the written figure: the west wall becomes 20'-6" outside to outside
+  [...document.querySelectorAll('#dimwl button')].find(b => /^Use /.test(b.textContent)).click();
+  const w2 = c.wallDims().find(q => q.w === west.w); out.after = w2.modeled; out.fixed = w2.ok; document.getElementById('dimclose').click(); return out;
+});
+if (r.open) check(r.nOk && r.wBad && r.none === 3 && Math.abs(r.after - 20.5) < 1e-9 && r.fixed, 'traced walls are checked against the written dimensions on the page; a wall that differs can take the written length', r.note);
+else check(false, 'traced walls are checked against the written dimensions on the page', 'no page open');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);
