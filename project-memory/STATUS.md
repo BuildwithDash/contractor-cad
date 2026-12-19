@@ -14,7 +14,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Deck stairs to grade (equal risers, cut stringers, handrails, guard opening, takeoff) | Done, tested | 9fb65ff |
 | 2026-12-19 | Porch roofs that tie into the house roof (over-framed, side infill, valley takeoff) | Done, tested | 3221681 |
 | 2026-12-19 | Placed dimensions that snap to wall faces (finished, framing, centerline) and follow them | Done, tested | 21577f4 |
-| 2026-12-19 | Wall assemblies layer by layer on the plan (framing faces, sheathing line, batt insulation symbol) | Done, tested | this commit |
+| 2026-12-19 | Wall assemblies layer by layer on the plan (framing faces, sheathing line, batt insulation symbol) | Done, tested | 4856e2b |
+| 2026-12-19 | U stairs (one landing as wide as both flights) | Done, tested | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -44,7 +45,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Ceilings: drawn only while walking through (so views from above are not blocked); not in the takeoff (no ceiling drywall or insulation area yet); a vault follows the rafter underside with no allowance for insulation depth or a ceiling joist/collar tie, except a flat cap at the room's ceiling height. Walls that follow the roof are not reduced in the takeoff.
 - Shed roofs: a lean-to's high side meets the house wall at its plate; nothing tucks it under the house's eave or trims the house fascia over it. The high-side infill and a too-tall high wall are not trimmed to the rafters. A shed whose end butts into a larger roof uses the gable valley approximation.
 - Opening guards: a per-level on/off setting (off for older files), not per opening; posts at a corner are doubled rather than shared; an edge partly along a wall gets a full guard; not in the takeoff.
-- L stairs: the landing is a square as wide as the stair; rails and guards run along each flight but not around the landing's open edges, and do not turn the corner as one rail. U stairs (two landings or one wide landing) and winders are not done. Nothing checks that the second flight stays inside the walls.
+- L and U stairs: a U stair's flights touch (no gap or center wall) and its landing has no rails; the L landing is a square as wide as the stair; rails and guards run along each flight but not around the landing's open edges, and do not turn the corner as one rail. U stairs (two landings or one wide landing) and winders are not done. Nothing checks that the second flight stays inside the walls.
 - Finish floor openings: room areas and flooring quantities do not deduct them; openings crossing a room edge are not cut.
 - Roof openings: only items wholly on one roof face are cut; no skylight shaft or ceiling opening below.
 - Wall joins: three or more walls meeting at one point keep square ends; siding courses do not line up across corners.
@@ -54,5 +55,5 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. U stairs; deck stairs with a landing.
+1. Deck stairs with a landing; winders (later).
 2. Then Phase 3 (plans, elevations, sections, schedules, sheets).

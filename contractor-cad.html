@@ -138,7 +138,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="stw">Width</label><input id="stw" type="text" autocomplete="off" spellcheck="false">
     <label for="stt">Tread depth</label><input id="stt" type="text" autocomplete="off" spellcheck="false">
     <label for="str">Maximum riser height</label><input id="str" type="text" autocomplete="off" spellcheck="false">
-    <label for="sts">Shape</label><select id="sts"><option value="">Straight run</option><option value="l">L, turning left at a landing</option><option value="r">L, turning right at a landing</option></select>
+    <label for="sts">Shape</label><select id="sts"><option value="">Straight run</option><option value="l">L, turning left at a landing</option><option value="r">L, turning right at a landing</option><option value="ul">U, turning back to the left at a landing</option><option value="ur">U, turning back to the right at a landing</option></select>
     <label for="sta">Risers up to the landing</label><input id="sta" type="text" autocomplete="off" spellcheck="false">
     <label for="stl">Left side going up</label><select id="stl"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
     <label for="srr">Right side going up</label><select id="srr"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
@@ -1375,9 +1375,15 @@ function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math
   /* a flight is a run of treads rising one riser each from `base`: u runs up the flight, v to the right of someone walking up.
      A straight stair is one flight. An L stair turns left or right at a square landing as wide as the stair, after `at` risers */
   const flight=(o,dd,base,m)=>{const r=[-dd[1],dd[0]];return{base,m,d:dd,P:(u,v)=>[o[0]+dd[0]*u+r[0]*v,o[1]+dd[1]*u+r[1]*v]}};
-  const sd=s.turn==='l'?-1:s.turn==='r'?1:0;
+  const U=s.turn==='ul'||s.turn==='ur',sd=s.turn==='l'||s.turn==='ul'?-1:s.turn==='r'||s.turn==='ur'?1:0;
   if(!sd||n<4){const foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse(),treads:n?n-1:0,flights:n?[flight([s.x,s.z],d,0,n-1)]:[]}}
   const k1=Math.min(Math.max(s.at|0||Math.floor(n/2),2),n-2),u1=(k1-1)*t,m2=n-1-k1,r2=m2*t,w=s.w,d2=[ac[0]*sd,ac[1]*sd];
+  /* a U stair turns back on itself at one landing as wide as both flights side by side (2w by w); the second flight runs back
+     beside the first, with no gap between them */
+  if(U){const f1=flight([s.x,s.z],d,0,k1-1),f2=flight(P(u1,sd*w),[-d[0],-d[1]],k1*rh,m2),v0=sd>0?-hw:-hw-w,v1=sd>0?hw+w:hw,ve=sd*(hw+w),vi=sd*hw;
+    const land=[P(u1,v0),P(u1+w,v0),P(u1+w,v1),P(u1,v1)];
+    const foot=[P(0,-sd*hw),P(u1+w,-sd*hw),P(u1+w,ve),P(u1-r2,ve),P(u1-r2,vi),P(0,vi)];
+    return{rise,n,rh,t,run:u1+w,d,ac,P,k1,land,landH:k1*rh,landW:2*w,u:true,foot:parea(foot)>0?foot:foot.reverse(),treads:n-2,flights:[f1,f2]}}
   const f1=flight([s.x,s.z],d,0,k1-1),O=P(u1+w/2,sd*hw),f2=flight(O,d2,k1*rh,m2);
   const land=[P(u1,-hw),P(u1+w,-hw),P(u1+w,hw),P(u1,hw)];
   // the stairwell: the first flight and landing, plus the second flight beside the landing
@@ -1567,7 +1573,7 @@ function takeoff(){
     if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*W('wSheet'));c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
       G.frame.push([esc(Lv.name)+' floor framing, '+fmt(Lv.fd)+' deep ('+Math.round(A)+' sq ft)',usd(c['deck'+li])],['¾ in subfloor ('+n+' sheets)',usd(c['sub'+li])])}
     Lv.stairs.forEach((s,k)=>{const Gs=stairGeo(li,s);if(!Gs.n)return;c['stair'+li+'_'+k]=R('stair');
-      G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+Gs.treads+' treads at '+ins(Gs.t)+(Gs.land?' and a '+fmt(s.w)+' square landing':'')+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
+      G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+Gs.treads+' treads at '+ins(Gs.t)+(Gs.land?Gs.u?' and a '+fmt(Gs.landW)+' × '+fmt(s.w)+' landing (U stair)':' and a '+fmt(s.w)+' square landing':'')+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   if(nr){c.paint=paint*R('paint');G.int.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
   const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
@@ -2448,7 +2454,7 @@ function fromJSON(d){
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2,...(d.from?{_ra:d.from}:{}),...(d.to?{_rb:d.to}:{})})),
-      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(t.turn==='l'||t.turn==='r'?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
+      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(['l','r','ul','ur'].includes(t.turn)?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   // dimension ends snapped to a wall face: the saved wall index becomes the wall itself
   levels.forEach(L=>L.dl.forEach(dm=>[['_ra','ra'],['_rb','rb']].forEach(([k,r])=>{const q=dm[k];delete dm[k];if(!q||typeof q!=='object')return;const w=L.walls[q.wall];
@@ -2967,7 +2973,7 @@ $('lvdel').onclick=()=>{const L=LV();if(S.lv===0)return;if(L.walls.length||L.roo
   S.levels.splice(S.lv,1);S.lv--;lvSync();rebuild();msg(L.name+' removed.')};
 /* ---------- stairs and floor openings ---------- */
 function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;const G0=stairGeo(S.lv,s);$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);$('sts').value=s.turn||'';$('sta').disabled=!s.turn;$('sta').value=s.turn?String(G0.k1||''):'';$('stl').value=s.rl||'';$('srr').value=s.rr||'';$('srh').value=ins((s.rht||36)/12);
-  const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+G.treads+' treads at '+ins(G.t)+(G.land?', turning '+(s.turn==='l'?'left':'right')+' at a landing after '+G.k1+' risers (landing '+fmt(G.landH)+' up)':'')+', total run '+fmt(G.run)+(G.land?' to the far side of the landing':'')+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'+railNote(s)
+  const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+G.treads+' treads at '+ins(G.t)+(G.land?', turning '+(G.u?'back ':'')+(s.turn==='l'||s.turn==='ul'?'left':'right')+' at a '+(G.u?fmt(G.landW)+' × '+fmt(s.w)+' ':'')+'landing after '+G.k1+' risers (landing '+fmt(G.landH)+' up)':'')+', total run '+fmt(G.run)+(G.land?' to the far side of the landing':'')+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'+railNote(s)
     :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.';
   $('stchk').hidden=!s.chk;if(s.chk)$('stchkn').textContent='Detected from the drawing: '+(s.drawn||'its')+' tread lines, '+ins(s.tread/12)+' apart, '+fmt(s.w)+' wide. The plan does not show which end is the bottom: check the direction'+(G.n&&s.drawn&&Math.abs(G.n-1-s.drawn)>1?', and note the drawing shows '+s.drawn+' tread lines where this rise needs '+(G.n-1)+' treads':'')+'.'}
 function railNote(s){if(!s.rl&&!s.rr)return' No handrail: the IRC asks for one on at least one side of a stair with four or more risers (R311.7.8), and a guard on open sides more than 30" above the floor (R312.1).';

@@ -221,6 +221,30 @@ check(Math.abs(r.area - r.expectArea) < 1e-9, 'the stairwell footprint covers bo
 check(Math.abs(r.top - r.expectTop) < 1e-6 && r.side > 3, 'the top tread is one riser below the floor above, on the turned side', `top ${(r.top * 12).toFixed(3)}"`);
 check(r.back.turn === 'r' && r.back.at === 7 && r.same, 'L stair settings save and reopen unchanged');
 
+// ---- U stairs ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  document.getElementById('lvadd').click();
+  S.lv = 0;
+  const U = { x: 5, z: 4, dir: 0, w: 3, tread: 10, maxr: 7.75, turn: 'ul' };
+  S.levels[0].stairs = [U]; c.rebuild();
+  const G = c.stairGeo(0, U), area = P => Math.abs(P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const f1 = (G.k1 - 1) * G.t, f2 = (G.n - 1 - G.k1) * G.t;
+  // stairwell: the first lane to the far side of the landing, plus the second lane as far back as its flight runs
+  const expectArea = (f1 + U.w) * U.w + (U.w + f2) * U.w;
+  const F2 = G.flights[1], dot = G.d[0] * F2.d[0] + G.d[1] * F2.d[1];
+  // the second flight's last tread: beside the first flight (one stair width over, to the left), back toward the start
+  const last = F2.P(F2.m * G.t - G.t / 2, 0), side = (last[0] - U.x) * G.ac[0] + (last[1] - U.z) * G.ac[1], along = (last[0] - U.x) * G.d[0] + (last[1] - U.z) * G.d[1];
+  const L = G.land, lw = Math.hypot(L[2][0] - L[1][0], L[2][1] - L[1][1]), ld = Math.hypot(L[1][0] - L[0][0], L[1][1] - L[0][1]);
+  const take = document.getElementById('to').textContent.includes('landing (U stair)');
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); const back = c.S.levels[0].stairs[0];
+  return { n: G.n, treads: G.treads, area: area(G.foot), expectArea, dot, side, along, alongExp: f1 - f2 + G.t / 2, lw, ld, take, back: back.turn, same: j === JSON.stringify(c.toJSON()), landH: G.landH, k1: G.k1, rh: G.rh };
+});
+check(r.treads === r.n - 2 && Math.abs(r.dot + 1) < 1e-9 && Math.abs(r.side + 3) < 1e-9 && Math.abs(r.along - r.alongExp) < 1e-9, 'a U stair turns back: the second flight runs the other way beside the first', `${r.n} risers, second flight ${r.side} ft to the side`);
+check(Math.abs(r.lw - 6) < 1e-9 && Math.abs(r.ld - 3) < 1e-9 && Math.abs(r.landH - r.k1 * r.rh) < 1e-9 && Math.abs(r.area - r.expectArea) < 1e-9, 'the U landing is as wide as both flights and the stairwell covers them', `landing ${r.lw} × ${r.ld} ft, well ${r.area.toFixed(3)} sq ft`);
+check(r.take && r.back === 'ul' && r.same, 'U stairs appear in the takeoff and save and reopen unchanged');
+
 // ---- guards around stairwells and floor openings ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S;
