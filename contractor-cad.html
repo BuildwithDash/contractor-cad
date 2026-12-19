@@ -288,6 +288,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div class="pair"><div><label for="dkj">Joists</label><select id="dkj"><option value="2x8">2×8</option><option value="2x10">2×10</option><option value="2x12">2×12</option></select></div><div><label for="dks">Spacing</label><select id="dks"><option value="12">12 in</option><option value="16">16 in</option><option value="24">24 in</option></select></div></div>
     <div class="pair"><div><label for="dkd">Joists run</label><select id="dkd"><option value="">Away from the house</option><option value="x">East–west</option><option value="z">North–south</option></select></div><div><label for="dkb">Decking</label><select id="dkb"><option value="pt">Pressure-treated</option><option value="comp">Composite (generic)</option></select></div></div>
     <label for="dkg">Guard</label><select id="dkg"><option value="">Where over 30 in above grade</option><option value="on">On every open edge</option><option value="off">None</option></select>
+    <div class="pair"><div><label for="dkr">Roof over it</label><select id="dkr"><option value="">None (open deck)</option><option value="shed">Porch roof (shed)</option></select></div><div id="dkrpw"><label for="dkrp">Porch roof pitch</label><select id="dkrp"></select></div></div>
+    <div class="pair" id="dkphw"><div><label for="dkph">Posts, deck to header</label><input id="dkph" type="text" autocomplete="off" spellcheck="false"></div><div><label class="chk" style="margin-top:22px"><input id="dksc" type="checkbox"> Screened</label></div></div>
     <p class="note" id="dki" style="margin:4px 0"></p>
     <div class="row"><button id="dkdone">Done</button><button id="dkdel">Remove</button></div></div>
   <div id="drp" hidden><h3>Dormer</h3>
@@ -1038,7 +1040,7 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,color:0xc9a27a},tile
 /* every price in the takeoff, editable in the Edit rates panel */
 const RATES=[
  ['Decks','deckpt','Deck boards, pressure-treated 5/4×6','ft',2.2],['Decks','deckcomp','Deck boards, composite (generic)','ft',4.5],['Decks','dj8','2×8 pressure-treated joist','ft',1.6],['Decks','dj10','2×10 pressure-treated joist','ft',2.1],['Decks','dj12','2×12 pressure-treated joist','ft',2.9],
- ['Decks','post6','6×6 pressure-treated post','ft',4.2],['Decks','pier','Concrete pier footing','each',45],['Decks','hanger','Joist hanger','each',2.5],['Decks','dguard','Deck guard (posts, rail, balusters)','ft',28],
+ ['Decks','post6','6×6 pressure-treated post','ft',4.2],['Decks','pier','Concrete pier footing','each',45],['Decks','hanger','Joist hanger','each',2.5],['Decks','dguard','Deck guard (posts, rail, balusters)','ft',28],['Decks','screen','Porch screen panels','sq ft',6],
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
@@ -1142,11 +1144,41 @@ function buildDecks(){const A=S.decks||[];if(!A.length)return null;const g=new T
         for(let j=0;j<np;j++){const f=j/(np-1),x=p[0]+(q[0]-p[0])*f,z=p[1]+(q[1]-p[1])*f;bar([x,D.top,z],[x,D.top+H,z],1.75/12,pm,true,'deckpost')}
         bar([p[0],D.top+H-.75/12,p[1]],[q[0],D.top+H-.75/12,q[1]],2.75/12,pm,true,'deckrail');
         const nb=Math.ceil(L*12/5.375);for(let j=1;j<nb;j++){const f=j/nb,x=p[0]+(q[0]-p[0])*f,z=p[1]+(q[1]-p[1])*f;bar([x,D.top+3.5/12,z],[x,D.top+H-1.5/12,z],.75/12,pm,true,'deckbaluster')}});
-      g.children.forEach(o=>{if(o.userData.rail)o.userData.dk=i})}});
+      g.children.forEach(o=>{if(o.userData.rail)o.userData.dk=i})}
+    const P=porchGeo(k,D);if(P)buildPorch(k,D,P,g,i,hl)});
   return g}
+/* a porch roof over a deck: 6x6 posts at the corners and at most 8 ft apart along the open edges, a two-ply 2x10 header on them,
+   and a shed roof bearing on the header that rises toward the house (or, freestanding, toward the deck's first edge), with a 1 ft
+   overhang past the open edges. Screens fill the openings between posts when asked */
+function porchGeo(k,D){if(k.roof!=='shed')return null;const F=FASCIA,p=(k.rp||4)/12,hb=D.top+(k.ph||8),hd=9.25/12,o=1,hi=D.ledger||(D.along+'0');
+  const lowU=hi.endsWith('0')?D.u1:D.u0,dirU=hi.endsWith('0')?-1:1;// u runs from the low (outer) edge toward the high side
+  const posts=[],open=['x0','x1','z0','z1'].filter(n=>n!==D.ledger);
+  const E={x0:[[D.x0,D.z0],[D.x0,D.z1]],x1:[[D.x1,D.z0],[D.x1,D.z1]],z0:[[D.x0,D.z0],[D.x1,D.z0]],z1:[[D.x0,D.z1],[D.x1,D.z1]]},inset=2.75/12;
+  open.forEach(n=>{const [a,b]=E[n],L=Math.hypot(b[0]-a[0],b[1]-a[1]),m=Math.max(1,Math.ceil(L/8));for(let i=0;i<=m;i++){const f=i/m;let x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;
+    x=Math.min(D.x1-inset,Math.max(D.x0+inset,x));z=Math.min(D.z1-inset,Math.max(D.z0+inset,z));if(!posts.some(q=>Math.hypot(q[0]-x,q[1]-z)<.1))posts.push([x,z])}});
+  const yLow=hb+hd,span=D.u1-D.u0,yHigh=yLow+span*p,ye=yLow-o*p;// rafter underside on the header at the outer edge
+  return{p,hb,hd,o,lowU,dirU,posts,open,E,yLow,yHigh,ye,span,area:(span+o)*(D.v1-D.v0+2*o)*Math.hypot(1,p)}}
+function buildPorch(k,D,P,g,i,hl){const wood=c=>{const m=new THREE.MeshStandardMaterial({color:c,roughness:.8});if(hl)glow(m);return m},pm=wood(0xf1efe9),F=FASCIA;
+  const box=(m,a,b,y0,y1,tag)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(Math.abs(b[0]-a[0])||1e-3,y1-y0,Math.abs(b[1]-a[1])||1e-3),m);o.position.set((a[0]+b[0])/2,(y0+y1)/2,(a[1]+b[1])/2);o.castShadow=o.receiveShadow=true;o.userData.dk=i;o.userData.part=tag;g.add(o)};
+  P.posts.forEach(([x,z])=>box(pm,[x-2.75/12,z-2.75/12],[x+2.75/12,z+2.75/12],D.top,P.hb,'porchpost'));
+  P.open.forEach(n=>{const [a,b]=P.E[n],ax=Math.abs(a[1]-b[1])<1e-9;box(pm,ax?[a[0],a[1]-1.5/12]:[a[0]-1.5/12,a[1]],ax?[b[0],b[1]+1.5/12]:[b[0]+1.5/12,b[1]],P.hb,P.hb+P.hd,'porchbeam')});
+  // the roof as a slab: top surface from the low eave (past the outer edge) up to the high side
+  const Wp=(u,v,y)=>D.along==='x'?[u,y,v]:[v,y,u],uL=P.lowU-P.dirU*P.o,uH=P.lowU+P.dirU*P.span,v0=D.v0-P.o,v1=D.v1+P.o,yT=u=>P.ye+F+Math.abs(u-uL)*P.p;
+  const quad=(pts,m,tag)=>{const pos=[],uv=[];[[0,1,2],[0,2,3]].forEach(t=>t.forEach(j=>{pos.push(...pts[j]);uv.push(pts[j][0]/3,pts[j][2]/3)}));const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+    const o=new THREE.Mesh(geo,m);o.material.side=THREE.DoubleSide;o.castShadow=o.receiveShadow=true;o.userData.dk=i;o.userData.part=tag;g.add(o)};
+  const rm=S.roof?roofSurfMat(hl):new THREE.MeshStandardMaterial({color:0x8e9aa1,roughness:1,side:THREE.DoubleSide}),tm=new THREE.MeshStandardMaterial({color:0xf1efe9,roughness:.7,side:THREE.DoubleSide});if(hl&&!S.roof)glow(rm);
+  quad([Wp(uL,v0,yT(uL)),Wp(uL,v1,yT(uL)),Wp(uH,v1,yT(uH)),Wp(uH,v0,yT(uH))],rm,'porchroof');
+  quad([Wp(uL,v0,yT(uL)-F),Wp(uL,v1,yT(uL)-F),Wp(uH,v1,yT(uH)-F),Wp(uH,v0,yT(uH)-F)],tm,'porchceiling');
+  quad([Wp(uL,v0,yT(uL)-F),Wp(uL,v1,yT(uL)-F),Wp(uL,v1,yT(uL)),Wp(uL,v0,yT(uL))],tm,'porchfascia');
+  [v0,v1].forEach(v=>quad([Wp(uL,v,yT(uL)-F),Wp(uH,v,yT(uH)-F),Wp(uH,v,yT(uH)),Wp(uL,v,yT(uL))],tm,'porchrake'));
+  if(k.screen){const sm=new THREE.MeshStandardMaterial({color:0x22282c,roughness:.9,transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false});
+    P.open.forEach(n=>{const [a,b]=P.E[n],ps=P.posts.filter(q=>Math.abs((q[0]-a[0])*(b[1]-a[1])-(q[1]-a[1])*(b[0]-a[0]))/Math.hypot(b[0]-a[0],b[1]-a[1])<.5).sort((q,r)=>Math.hypot(q[0]-a[0],q[1]-a[1])-Math.hypot(r[0]-a[0],r[1]-a[1]));
+      for(let j=0;j+1<ps.length;j++){const A=ps[j],B=ps[j+1],y0=D.top+3/12,y1=P.hb,pos=[A[0],y0,A[1],B[0],y0,B[1],B[0],y1,B[1],A[0],y0,A[1],B[0],y1,B[1],A[0],y1,A[1]];
+        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.computeVertexNormals();const o=new THREE.Mesh(geo,sm);o.userData.dk=i;o.userData.part='screen';o.renderOrder=3;g.add(o)}})}}
 function deckCalc(){return(S.decks||[]).map(k=>{const D=deckGeo(k),A=(D.x1-D.x0)*(D.z1-D.z0),boards=Math.ceil(A/(5.625/12)*W('wFloor'));
   const joistL=D.js.length*(D.u1-D.u0)+2*(D.v1-D.v0),beamL=D.bAt.length*2*(D.v1-D.v0),postL=D.posts.length*Math.max(0,D.beamBot-D.grade+1),guardL=D.guardEdges.reduce((a,e)=>a+Math.hypot(e[2][0]-e[1][0],e[2][1]-e[1][1]),0);
-  return{k,D,A,boards,joistL,beamL,posts:D.posts.length,postL,ledgerL:D.ledger?D.v1-D.v0:0,hangers:D.ledger?D.js.length:0,guardL}})}
+  const P=porchGeo(k,D),scr=P&&k.screen?P.open.reduce((a,n)=>{const [p,q]=P.E[n];return a+Math.hypot(q[0]-p[0],q[1]-p[1])},0)*(P.hb-D.top-3/12):0;
+  return{k,D,A,boards,joistL,beamL,posts:D.posts.length,postL,ledgerL:D.ledger?D.v1-D.v0:0,hangers:D.ledger?D.js.length:0,guardL,P,scr}})}
 function buildFloor(){
   if(!PLAN.outlines.length)return null;const g=new THREE.Group();
   PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;
@@ -1519,7 +1551,12 @@ function takeoff(){
     c[id+'m']=q.beamL*R(jr);G.deck.push(['Beam, two plies ('+Math.round(q.beamL)+' ft)',usd(c[id+'m'])]);
     c[id+'p']=q.postL*R('post6')+q.posts*R('pier');G.deck.push(['6×6 posts on pier footings ('+q.posts+', '+Math.round(q.postL)+' ft with 1 ft into the footing)',usd(c[id+'p'])]);
     if(q.hangers){c[id+'h']=q.hangers*R('hanger');G.deck.push(['Joist hangers and ledger fastening ('+q.hangers+')',usd(c[id+'h'])])}
-    if(q.guardL){c[id+'g']=q.guardL*R('dguard');G.deck.push(['Guard, 36 in ('+Math.round(q.guardL)+' ft)',usd(c[id+'g'])])}});
+    if(q.guardL){c[id+'g']=q.guardL*R('dguard');G.deck.push(['Guard, 36 in ('+Math.round(q.guardL)+' ft)',usd(c[id+'g'])])}
+    if(q.P){const P=q.P,A=P.area,ph=P.hb-q.D.top,bl=P.open.reduce((a,n)=>{const [p,r]=P.E[n];return a+Math.hypot(r[0]-p[0],r[1]-p[1])},0);
+      c[id+'r']=A*.75*R('rafter')+Math.ceil(A/32*W('wSheet'))*R('osb')+Math.ceil(A/100*3*W('wRoof'))*R('shingle')+Math.ceil(A/100*W('wUnder'))*R('underlay');
+      G.deck.push(['Porch roof, shed at '+Math.round(P.p*1200)/100+'/12 ('+Math.round(A)+' sq ft along the slope: rafters, sheathing, underlayment, shingles at the roof rates)',usd(c[id+'r'])]);
+      c[id+'c']=P.posts.length*ph*R('post6')+bl*2*R('dj10');G.deck.push(['Porch posts ('+P.posts.length+', '+fmt(ph)+' tall) and two-ply 2×10 header ('+Math.round(bl)+' ft)',usd(c[id+'c'])]);
+      if(q.scr){c[id+'s']=q.scr*R('screen');G.deck.push(['Screen panels ('+Math.round(q.scr)+' sq ft)',usd(c[id+'s'])])}}});
   const H={fdn:'Foundation',deck:'Decks',open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
   const rows=G.sum.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`);
   Object.keys(H).forEach(k=>{if(!G[k].length)return;rows.push(`<tr class="h"><td colspan="2">${H[k]}</td></tr>`,...G[k].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))});
@@ -2288,7 +2325,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
-  decks:S.decks&&S.decks.length?S.decks.map(k=>({x0:k.x0,z0:k.z0,x1:k.x1,z1:k.z1,top:k.top,joists:k.joist,spacing:k.sp,decking:k.boards,joistsRun:k.dir||undefined,guard:k.guard||undefined})):undefined,
+  decks:S.decks&&S.decks.length?S.decks.map(k=>({x0:k.x0,z0:k.z0,x1:k.x1,z1:k.z1,top:k.top,joists:k.joist,spacing:k.sp,decking:k.boards,joistsRun:k.dir||undefined,guard:k.guard||undefined,roof:k.roof||undefined,roofPitch:k.roof?k.rp||4:undefined,postHeight:k.roof?k.ph||8:undefined,screened:k.roof&&k.screen?true:undefined})):undefined,
   rates:{...S.rates},
   photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
   rooms:roomsJ(L0.rooms),
@@ -2340,7 +2377,7 @@ function fromJSON(d){
   const F0=d.foundation,fdn=F0&&FDN[F0.type]?{type:F0.type,fw:num(F0.footingWidth,1,6),fth:num(F0.footingThickness,.5,3),wt:num(F0.wallThickness,.5,2),rev:num(F0.aboveGrade,0,4),frost:num(F0.frostDepth,0,10),ff:num(F0.floorFramingDepth,.25,3),bh:num(F0.basementWallHeight,4,12),st:num(F0.slabThickness,1/4,1)}:null;
   if(F0&&!FDN[F0.type])throw new Error('the foundation type is not known');
   const decks=(Array.isArray(d.decks)?d.decks:[]).slice(0,50).map(k=>({x0:num(k.x0,-1e4,1e4),z0:num(k.z0,-1e4,1e4),x1:num(k.x1,-1e4,1e4),z1:num(k.z1,-1e4,1e4),top:num(k.top,-20,1),
-    joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:''}));
+    joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:'',...(k.roof==='shed'?{roof:'shed',rp:num(k.roofPitch??4,1,12),ph:num(k.postHeight??8,6,16),...(k.screened===true?{screen:true}:{})}:{})}));
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
@@ -2912,14 +2949,23 @@ function deckClick(e){if(S.lv!==0){msg('Decks go on the first level. Pick it und
   if(!S.decks)S.decks=[];S.decks.push(k);S.ksel=k;rebuild();showDeck();msg('Deck added, '+fmt(k.x1-k.x0)+' × '+fmt(k.z1-k.z0)+'. Set its height and framing on the left.')}
 function showDeck(){const k=S.ksel;$('dkp').hidden=!k;if(!k)return;const D=deckGeo(k);
   [['dkx0','x0'],['dkx1','x1'],['dkz0','z0'],['dkz1','z1']].forEach(([id,f])=>{if(document.activeElement!==$(id))$(id).value=fmt(k[f])});$('dkt').value=fmt(-k.top);
+  $('dkr').value=k.roof||'';$('dkrpw').hidden=$('dkphw').hidden=!k.roof;$('dkrp').value=String(k.rp||4);$('dkph').value=fmt(k.ph||8);$('dksc').checked=!!k.screen;
   $('dkj').value=k.joist;$('dks').value=String(k.sp);$('dkd').value=k.dir||'';$('dkb').value=k.boards;$('dkg').value=k.guard||'';
   const w=[];if(D.hag>2.5+1e-9&&!D.guard)w.push('It is more than 30 in above grade, so the IRC requires a guard on open sides (R312.1.1).');if(D.beamBot<=D.grade)w.push('It is too low for a dropped beam and posts: the beam would be below grade.');
   $('dki').style.color=w.length?'#b45309':'';$('dki').textContent=fmt(D.hag)+' above grade. '+(D.ledger?'Ledger on the house side; ':'Freestanding (beams at both ends); ')+k.joist.replace('x','×')+' joists at '+k.sp+' in on center span '+fmt(D.span)+
-    ': check that span and the beam and post sizes against IRC R507 for your lumber. '+w.join(' ')+' Layout, not an engineered design; ledger flashing and lateral connections are not modeled.'}
+    ': check that span and the beam and post sizes against IRC R507 for your lumber. '+w.join(' ')+' Layout, not an engineered design; ledger flashing and lateral connections are not modeled.'+(()=>{const P=porchGeo(k,D);if(!P)return'';const u=roofUnder(D.ledger?D.P(D.ledger.endsWith('0')?D.u0:D.u1,(D.v0+D.v1)/2)[0]:0,D.ledger?D.P(D.ledger.endsWith('0')?D.u0:D.u1,(D.v0+D.v1)/2)[1]:0);
+    return' Porch roof: '+fmt(P.hb-D.top)+' posts, rafters on the header at '+fmt(P.yLow)+' rising to '+fmt(P.yHigh)+(D.ledger?' at the house'+(u>-Infinity&&P.yHigh+FASCIA>u?', above the house\'s rafters there ('+fmt(u)+'): lower the posts or the pitch':''):'')+'.'})()}
 const dkSet=(id,f)=>{$(id).onchange=()=>{const k=S.ksel;if(!k)return;const v=parseLen($(id).value);if(v===null||f(k,v)===false){msg('Enter a length like 12\'-0".');showDeck();return}rebuild();showDeck()}};
 dkSet('dkx0',(k,v)=>v<k.x1-3?(k.x0=q16(v),true):false);dkSet('dkx1',(k,v)=>v>k.x0+3?(k.x1=q16(v),true):false);dkSet('dkz0',(k,v)=>v<k.z1-3?(k.z0=q16(v),true):false);dkSet('dkz1',(k,v)=>v>k.z0+3?(k.z1=q16(v),true):false);
 dkSet('dkt',(k,v)=>v>=0&&v<=20?(k.top=-q16(v),true):false);
-[['dkj','joist',String],['dks','sp',Number],['dkd','dir',String],['dkb','boards',String],['dkg','guard',String]].forEach(([id,f,T])=>{$(id).onchange=()=>{if(!S.ksel)return;S.ksel[f]=T($(id).value);rebuild();showDeck()}});
+$('dkrp').innerHTML=[2,3,4,5,6,8].map(v=>`<option value="${v}">${v}/12</option>`).join('');
+$('dkph').onchange=()=>{const k=S.ksel;if(!k)return;const v=parseLen($('dkph').value);if(v===null||v<6||v>16){msg('Enter a post height from 6\' to 16\'.');showDeck();return}k.ph=q16(v);rebuild();showDeck()};
+$('dksc').onchange=e=>{if(!S.ksel)return;if(e.target.checked)S.ksel.screen=true;else delete S.ksel.screen;rebuild();showDeck()};
+$('dkr').onchange=()=>{const k=S.ksel;if(!k)return;k.roof=$('dkr').value;if(k.roof==='shed'&&k.ph==null){const D=deckGeo(k);k.rp=k.rp||4;k.ph=8;
+    // fit it under the house: the porch rafters at the house end just below the house's rafter underside there
+    if(D.ledger){const c=D.P(D.ledger.endsWith('0')?D.u0:D.u1,(D.v0+D.v1)/2),u=roofUnder(c[0],c[1]);if(u>-Infinity){const ph=Math.floor((u-FASCIA-(D.u1-D.u0)*k.rp/12-9.25/12-D.top)*16)/16;if(ph>=6)k.ph=Math.min(16,ph)}}}
+  rebuild();showDeck()};
+[['dkrp','rp',Number],['dkj','joist',String],['dks','sp',Number],['dkd','dir',String],['dkb','boards',String],['dkg','guard',String]].forEach(([id,f,T])=>{$(id).onchange=()=>{if(!S.ksel)return;S.ksel[f]=T($(id).value);rebuild();showDeck()}});
 $('dkdone').onclick=()=>{S.ksel=null;$('dkp').hidden=true;rebuild()};
 $('dkdel').onclick=()=>{const i=(S.decks||[]).indexOf(S.ksel);if(i<0)return;S.decks.splice(i,1);S.ksel=null;$('dkp').hidden=true;rebuild();msg('Deck removed.')};
 /* ---------- dormers: tool and panel ---------- */
@@ -3070,7 +3116,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

@@ -444,6 +444,24 @@ r = await page.evaluate(() => {
   check(near(r.fout, 30 + r.T - 2 * ext, 1 / 96) && near(r.fin, 30 - r.T + 2 * int, 1 / 96), 'framing faces measure inside the finish layers', `framing outside ${(r.fout * 12).toFixed(3)}", inside ${(r.fin * 12).toFixed(3)}"`);
   check(r.label && r.back, 'wall labels follow the chosen reference, which saves with the project'); }
 
+// ---- porches ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  const O = c.slabPoly(c.plan().outlines[0]), zs = Math.max(...O.map(p => p[1]));
+  S.decks = [{ x0: 5, z0: zs, x1: 21, z1: zs + 8, top: -1 / 12, joist: '2x10', sp: 16, boards: 'pt', dir: '', guard: '', roof: 'shed', rp: 3, ph: 8, screen: true }]; c.rebuild();
+  const k = S.decks[0], D = c.deckGeo(k), P = c.porchGeo(k, D);
+  // posts on the three open edges at most 8 ft apart: 16 ft front = 3 posts, 8 ft sides = 2 each, corners shared = 5
+  out.posts = P.posts.length; out.rise = P.yHigh - P.yLow; out.riseExp = 8 * 3 / 12;
+  out.areaExp = (8 + 1) * (16 + 2) * Math.hypot(1, 3 / 12); out.area = P.area;
+  let roof = 0, scr = 0; c.root.traverse(o => { if (o.userData.part === 'porchroof') roof++; if (o.userData.part === 'screen') scr++; });
+  out.roof = roof; out.scr = scr; out.take = document.getElementById('to').textContent.includes('Porch roof, shed at 3/12');
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.decks[0].roof === 'shed' && c.S.decks[0].screen === true;
+  return out;
+});
+check(r.posts === 5 && near(r.rise, r.riseExp) && Math.abs(r.area - r.areaExp) < 1e-6, 'a porch roof rises toward the house at its pitch on posts at most 8 ft apart', `${r.posts} posts, rises ${(r.rise * 12).toFixed(2)}", ${r.area.toFixed(1)} sq ft`);
+check(r.roof === 1 && r.scr === 4 && r.take && r.same && r.back, 'screened porch: roof, screens between posts, takeoff, and save and reopen', `${r.scr} screen panels`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
