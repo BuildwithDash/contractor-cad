@@ -462,6 +462,31 @@ r = await page.evaluate(() => {
 check(r.posts === 5 && near(r.rise, r.riseExp) && Math.abs(r.area - r.areaExp) < 1e-6, 'a porch roof rises toward the house at its pitch on posts at most 8 ft apart', `${r.posts} posts, rises ${(r.rise * 12).toFixed(2)}", ${r.area.toFixed(1)} sq ft`);
 check(r.roof === 1 && r.scr === 4 && r.take && r.same && r.back, 'screened porch: roof, screens between posts, takeoff, and save and reopen', `${r.scr} screen panels`);
 
+// ---- porch roof tie-in ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  const O = c.slabPoly(c.plan().outlines[0]), zs = Math.max(...O.map(p => p[1]));
+  // 7'-6" posts and a 2/12 porch roof reach the south wall above the house rafters, so the porch roof runs on up the house roof
+  S.decks = [{ x0: 5, z0: zs, x1: 21, z1: zs + 8, top: -1 / 12, joist: '2x10', sp: 16, boards: 'pt', dir: '', guard: '', roof: 'shed', rp: 2, ph: 7.5 }]; c.rebuild();
+  const k = S.decks[0], D = c.deckGeo(k), P = c.porchGeo(k, D), R = c.houseRoof(), F = 7.25 / 12;
+  const top = (u, v) => Math.max(...R.secs.map(q => c.secH(q, ...D.P(u, v))));
+  const yT = u => P.ye + F + Math.abs(u - P.uL) * P.p;
+  out.tie = P.tie; out.gap = Math.max(...P.ends.map(([v, e]) => Math.abs(top(e, v) - yT(e))));
+  // the house roof is a plane parallel to the porch edge here, so the tie-in line is straight: every strip ends at the same place
+  const e0 = P.ends[0][1]; out.straight = P.ends.every(([, e]) => Math.abs(e - e0) < 1e-6); out.inside = e0 < D.z0;
+  // expected: porch top and house top meet where their rise rates close the gap at the wall
+  const gapW = yT(P.uH) - top(P.uH, 10), d = gapW / (0.5 - P.p); out.d = d; out.dGot = P.uH - e0;
+  out.area = P.area; out.areaExp = (P.uL - e0) * (16 + 2) * Math.hypot(1, P.p);
+  out.tieL = P.tieL; out.take = document.getElementById('to').textContent.includes('Porch roof tie-in to the house roof');
+  let n = 0; c.root.traverse(o => { if (o.userData.part === 'porchroof') n++; }); out.mesh = n;
+  // the earlier 8 ft posts at 3/12 would pass over the ridge before meeting the roof, so that one is flagged and not tied in
+  k.rp = 3; k.ph = 8; c.rebuild(); out.noTie = !c.porchGeo(k, c.deckGeo(k)).tie;
+  return out;
+});
+check(r.tie && r.gap < 1 / 192 && r.straight && r.inside && Math.abs(r.d - r.dGot) < 1 / 192, 'a porch roof that reaches the wall above the house rafters carries on and meets the house roof surface', `meets ${(r.dGot * 12).toFixed(2)}" inside the wall line (expected ${(r.d * 12).toFixed(2)}"), off by ${(r.gap * 12).toFixed(4)}"`);
+check(Math.abs(r.area - r.areaExp) < 1e-6 && Math.abs(r.tieL - 18) < 1e-6 && r.take && r.mesh === 1 && r.noTie, 'porch tie-in: roof area to the tie-in line, valley length, takeoff row; a porch too high to tie in is not tied', `${r.area.toFixed(1)} sq ft, ${r.tieL} ft of valley`);
+
 // ---- deck stairs ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};
