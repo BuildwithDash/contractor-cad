@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Stair handrails and guards with IRC range checks | Done, tested | this commit |
+| 2026-12-19 | L-shaped stairs turning left or right at a square landing | Done, tested | this commit |
+| 2026-12-19 | Stair handrails and guards with IRC range checks | Done, tested | 21c1aff |
 | 2026-12-19 | Finish floors cut around stairwells and open-to-below | Done, tested | af9897d |
 | 2026-12-19 | Roof cut open under skylights and around chimneys | Done, tested | 6bf9f90 |
 | 2026-12-19 | Mitred wall corners, flush runs, T walls stopping at the face | Done, tested | cc31ab0 |
@@ -20,6 +21,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- L stairs: the landing is a square as wide as the stair; rails and guards run along each flight but not around the landing's open edges, and do not turn the corner as one rail. U stairs (two landings or one wide landing) and winders are not done. Nothing checks that the second flight stays inside the walls.
 - Finish floor openings: room areas and flooring quantities do not deduct them; openings crossing a room edge are not cut.
 - Roof openings: only items wholly on one roof face are cut; no skylight shaft or ceiling opening below.
 - Wall joins: three or more walls meeting at one point keep square ends; siding courses do not line up across corners.
@@ -29,7 +31,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Stair landings (L and U stairs) and guards around stairwell openings.
+1. Guards around stairwell openings on the floor above; U stairs.
 2. Shed roofs, then dormers, vaulted ceilings and knee walls.
 3. Foundations, footings, decks and porches.
 4. Framing view (studs, plates, headers, joists, rafters).

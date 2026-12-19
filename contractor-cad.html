@@ -137,6 +137,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="stw">Width</label><input id="stw" type="text" autocomplete="off" spellcheck="false">
     <label for="stt">Tread depth</label><input id="stt" type="text" autocomplete="off" spellcheck="false">
     <label for="str">Maximum riser height</label><input id="str" type="text" autocomplete="off" spellcheck="false">
+    <label for="sts">Shape</label><select id="sts"><option value="">Straight run</option><option value="l">L, turning left at a landing</option><option value="r">L, turning right at a landing</option></select>
+    <label for="sta">Risers up to the landing</label><input id="sta" type="text" autocomplete="off" spellcheck="false">
     <label for="stl">Left side going up</label><select id="stl"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
     <label for="srr">Right side going up</label><select id="srr"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
     <label for="srh">Rail height above the nosings</label><input id="srh" type="text" autocomplete="off" spellcheck="false">
@@ -1034,34 +1036,50 @@ function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.ma
 const STAIR_DIRS=[[0,1],[1,0],[0,-1],[-1,0]];
 const stairRise=i=>S.levels[i+1]?S.levels[i+1].elev-S.levels[i].elev:null;
 function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math.ceil(rise/(s.maxr/12)-1e-9):0,rh=n?rise/n:0,t=s.tread/12,run=n?(n-1)*t:t,ac=[-d[1],d[0]],hw=s.w/2;
-  const P=(u,v)=>[s.x+d[0]*u+ac[0]*v,s.z+d[1]*u+ac[1]*v],foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse()}}
+  const P=(u,v)=>[s.x+d[0]*u+ac[0]*v,s.z+d[1]*u+ac[1]*v];
+  /* a flight is a run of treads rising one riser each from `base`: u runs up the flight, v to the right of someone walking up.
+     A straight stair is one flight. An L stair turns left or right at a square landing as wide as the stair, after `at` risers */
+  const flight=(o,dd,base,m)=>{const r=[-dd[1],dd[0]];return{base,m,d:dd,P:(u,v)=>[o[0]+dd[0]*u+r[0]*v,o[1]+dd[1]*u+r[1]*v]}};
+  const sd=s.turn==='l'?-1:s.turn==='r'?1:0;
+  if(!sd||n<4){const foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse(),treads:n?n-1:0,flights:n?[flight([s.x,s.z],d,0,n-1)]:[]}}
+  const k1=Math.min(Math.max(s.at|0||Math.floor(n/2),2),n-2),u1=(k1-1)*t,m2=n-1-k1,r2=m2*t,w=s.w,d2=[ac[0]*sd,ac[1]*sd];
+  const f1=flight([s.x,s.z],d,0,k1-1),O=P(u1+w/2,sd*hw),f2=flight(O,d2,k1*rh,m2);
+  const land=[P(u1,-hw),P(u1+w,-hw),P(u1+w,hw),P(u1,hw)];
+  // the stairwell: the first flight and landing, plus the second flight beside the landing
+  const far=sd*(hw+r2),foot=sd>0?[P(0,-hw),P(u1+w,-hw),P(u1+w,far),P(u1,far),P(u1,hw),P(0,hw)]:[P(0,-hw),P(u1,-hw),P(u1,far),P(u1+w,far),P(u1+w,hw),P(0,hw)];
+  return{rise,n,rh,t,run:u1+w,d,ac,P,k1,land,landH:k1*rh,foot:parea(foot)>0?foot:foot.reverse(),treads:n-2,flights:[f1,f2]}}
 /* handrails and guards along a stair. Heights are measured plumb above the nosing line (each tread's front edge), which rises
    one riser per tread. Left and right are as seen walking up. A handrail is a 1 1/2" round rail held 1 1/2" off the wall; a guard
    has 3 1/2" newel posts, a rail and 1 1/2" balusters spaced so the clear gap stays under 4". Layout geometry only */
-function buildRails(G,s,g,hl){const H=(s.rht||36)/12,u1=(G.n-1)*G.t,ny=u=>G.rh+u*G.rh/G.t,hw=s.w/2;
+function buildRails(G,s,g,hl){G.flights.forEach(F=>{if(F.m>=1)railFlight(G,F,s,g,hl)})}
+function railFlight(G,F,s,g,hl){const H=(s.rht||36)/12,u1=F.m*G.t,ny=u=>F.base+G.rh+u*G.rh/G.t,hw=s.w/2;
   const wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7}),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6});
   if(hl){[wood,paint].forEach(m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.35})}
   const bar=(a,b,r,m,sq,tag)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),L=A.distanceTo(B);if(L<1e-4)return;
     const o=new THREE.Mesh(sq?new THREE.BoxGeometry(r*2,L,r*2):new THREE.CylinderGeometry(r,r,L,12),m);o.position.copy(A).add(B).multiplyScalar(.5);
     o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());o.castShadow=true;o.receiveShadow=true;o.userData.rail=tag;g.add(o)};
-  const at=(u,v,y)=>{const p=G.P(u,v);return[p[0],y,p[1]]};
+  const at=(u,v,y)=>{const p=F.P(u,v);return[p[0],y,p[1]]};
   [[-1,s.rl],[1,s.rr]].forEach(([sd,k])=>{if(!k)return;
     if(k==='rail'){const v=sd*(hw-2.25/12);bar(at(0,v,ny(0)+H),at(u1,v,ny(u1)+H),.75/12,wood,false,'handrail');
       [.15,.5,.85].forEach(f=>{const u=u1*f;bar(at(u,v,ny(u)+H-.75/12),at(u,sd*hw,ny(u)+H-.75/12),.25/12,paint,false,'bracket')});return}
     const v=sd*(hw-1.75/12);
-    bar(at(0,v,0),at(0,v,ny(0)+H+3/12),1.75/12,paint,true,'newel');bar(at(u1,v,(G.n-1)*G.rh),at(u1,v,G.rise+H+3/12),1.75/12,paint,true,'newel');
+    bar(at(0,v,F.base),at(0,v,ny(0)+H+3/12),1.75/12,paint,true,'newel');bar(at(u1,v,F.base+F.m*G.rh),at(u1,v,F.base+(F.m+1)*G.rh+H+3/12),1.75/12,paint,true,'newel');
     bar(at(0,v,ny(0)+H),at(u1,v,ny(u1)+H),1.25/12,wood,true,'guardrail');
-    const m=Math.ceil(G.t*12/5.375);for(let k2=1;k2<G.n;k2++)for(let j=0;j<m;j++){const u=(k2-1)*G.t+(j+.5)*G.t/m;if(u<2.5/12||u>u1-2.5/12)continue;
-      bar(at(u,v,k2*G.rh),at(u,v,ny(u)+H-1.25/12),.75/12,paint,true,'baluster')}})}
+    const m=Math.ceil(G.t*12/5.375);for(let k2=1;k2<=F.m;k2++)for(let j=0;j<m;j++){const u=(k2-1)*G.t+(j+.5)*G.t/m;if(u<2.5/12||u>u1-2.5/12)continue;
+      bar(at(u,v,F.base+k2*G.rh),at(u,v,ny(u)+H-1.25/12),.75/12,paint,true,'baluster')}})}
 function buildStair(i,s){const G=stairGeo(i,s),g=new THREE.Group(),hl=s===S.ssel;
   const mat=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xcdb896,roughness:.8});if(hl){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
-  const along=G.d[0]!==0,v=[];
-  if(!G.n){const b=new THREE.Mesh(new THREE.BoxGeometry(along?G.t:s.w,.05,along?s.w:G.t),mat);const c=G.P(G.t/2,0);b.position.set(c[0],.025,c[1]);g.add(b)}
-  for(let k=1;k<G.n;k++){const h=k*G.rh,c=G.P((k-.5)*G.t,0),b=new THREE.Mesh(new THREE.BoxGeometry(along?G.t:s.w,h,along?s.w:G.t),mat);b.position.set(c[0],h/2,c[1]);b.castShadow=b.receiveShadow=true;g.add(b);
-    const a=G.P(k*G.t,-s.w/2),z=G.P(k*G.t,s.w/2);v.push(a[0],h+.01,a[1],z[0],h+.01,z[1])}
+  const v=[],box=(F,u0,u1,top)=>{const a=F.P(u0,-s.w/2),b=F.P(u1,s.w/2),cx=(a[0]+b[0])/2,cz=(a[1]+b[1])/2,sx=Math.abs(b[0]-a[0]),sz=Math.abs(b[1]-a[1]);
+    const o=new THREE.Mesh(new THREE.BoxGeometry(Math.max(sx,1e-3),top,Math.max(sz,1e-3)),mat);o.position.set(cx,top/2,cz);o.castShadow=o.receiveShadow=true;g.add(o)};
+  if(!G.n){const b=new THREE.Mesh(new THREE.BoxGeometry(G.d[0]!==0?G.t:s.w,.05,G.d[0]!==0?s.w:G.t),mat);const c=G.P(G.t/2,0);b.position.set(c[0],.025,c[1]);g.add(b)}
+  G.flights.forEach(F=>{for(let k=1;k<=F.m;k++){const h=F.base+k*G.rh;box(F,(k-1)*G.t,k*G.t,h);
+      const a=F.P(k*G.t,-s.w/2),z=F.P(k*G.t,s.w/2);v.push(a[0],h+.01,a[1],z[0],h+.01,z[1])}});
+  if(G.land){const L=G.land,cx=(L[0][0]+L[2][0])/2,cz=(L[0][1]+L[2][1])/2,o=new THREE.Mesh(new THREE.BoxGeometry(Math.abs(L[2][0]-L[0][0]),G.landH,Math.abs(L[2][1]-L[0][1])),mat);
+    o.position.set(cx,G.landH/2,cz);o.castShadow=o.receiveShadow=true;g.add(o);L.forEach((p,k)=>{const q=L[(k+1)%4];v.push(p[0],G.landH+.01,p[1],q[0],G.landH+.01,q[1])})}
   if(G.n>=2&&(s.rl||s.rr))buildRails(G,s,g,hl);
-  G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%4];v.push(p[0],.02,p[1],q[0],.02,q[1])});
-  const a=G.P(.3,0),z=G.P(Math.max(G.run-.3,.6),0);v.push(a[0],.03,a[1],z[0],.03,z[1]);const w1=G.P(Math.max(G.run-.9,.3),-.35),w2=G.P(Math.max(G.run-.9,.3),.35);v.push(w1[0],.03,w1[1],z[0],.03,z[1],w2[0],.03,w2[1],z[0],.03,z[1]);
+  G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%G.foot.length];v.push(p[0],.02,p[1],q[0],.02,q[1])});
+  // walking line with an arrow pointing up the stair, on the first flight
+  const F0=G.flights[0]||{P:G.P,m:0},end=Math.max(F0.m*G.t-.3,.6),a=F0.P(.3,0),z=F0.P(end,0);v.push(a[0],.03,a[1],z[0],.03,z[1]);const w1=F0.P(Math.max(end-.6,.3),-.35),w2=F0.P(Math.max(end-.6,.3),.35);v.push(w1[0],.03,w1[1],z[0],.03,z[1],w2[0],.03,w2[1],z[0],.03,z[1]);
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));const e=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));
   e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};g.add(e);return g}
 
@@ -1195,7 +1213,7 @@ function takeoff(){
     if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*W('wSheet'));c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
       G.frame.push([esc(Lv.name)+' floor framing, '+fmt(Lv.fd)+' deep ('+Math.round(A)+' sq ft)',usd(c['deck'+li])],['¾ in subfloor ('+n+' sheets)',usd(c['sub'+li])])}
     Lv.stairs.forEach((s,k)=>{const Gs=stairGeo(li,s);if(!Gs.n)return;c['stair'+li+'_'+k]=R('stair');
-      G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+(Gs.n-1)+' treads at '+ins(Gs.t)+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
+      G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+Gs.treads+' treads at '+ins(Gs.t)+(Gs.land?' and a '+fmt(s.w)+' square landing':'')+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   if(nr){c.paint=paint*R('paint');G.int.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
   const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
@@ -1979,7 +1997,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
-    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
+    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
@@ -2021,7 +2039,7 @@ function fromJSON(d){
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
-      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
+      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(t.turn==='l'||t.turn==='r'?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   const ip=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a photo point is not a pair of numbers');return[num(q[0],-1e5,1e5),num(q[1],-1e5,1e5)]};
   const photos=(Array.isArray(d.photos)?d.photos:[]).slice(0,60).map(f=>{if(!f||typeof f.id!=='string'||!/^p[a-z0-9]{3,40}$/.test(f.id))throw new Error('a photo has no id');
@@ -2531,13 +2549,15 @@ $('lvdel').onclick=()=>{const L=LV();if(S.lv===0)return;if(L.walls.length||L.roo
   if(S.levels[S.lv-1].stairs.length&&S.lv===S.levels.length-1){msg('A stair below rises to '+L.name+'. Remove that stair first.');return}
   S.levels.splice(S.lv,1);S.lv--;lvSync();rebuild();msg(L.name+' removed.')};
 /* ---------- stairs and floor openings ---------- */
-function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);$('stl').value=s.rl||'';$('srr').value=s.rr||'';$('srh').value=ins((s.rht||36)/12);
-  const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+(G.n-1)+' treads at '+ins(G.t)+', total run '+fmt(G.run)+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'+railNote(s)
+function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;const G0=stairGeo(S.lv,s);$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);$('sts').value=s.turn||'';$('sta').disabled=!s.turn;$('sta').value=s.turn?String(G0.k1||''):'';$('stl').value=s.rl||'';$('srr').value=s.rr||'';$('srh').value=ins((s.rht||36)/12);
+  const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+G.treads+' treads at '+ins(G.t)+(G.land?', turning '+(s.turn==='l'?'left':'right')+' at a landing after '+G.k1+' risers (landing '+fmt(G.landH)+' up)':'')+', total run '+fmt(G.run)+(G.land?' to the far side of the landing':'')+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'+railNote(s)
     :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.';
   $('stchk').hidden=!s.chk;if(s.chk)$('stchkn').textContent='Detected from the drawing: '+(s.drawn||'its')+' tread lines, '+ins(s.tread/12)+' apart, '+fmt(s.w)+' wide. The plan does not show which end is the bottom: check the direction'+(G.n&&s.drawn&&Math.abs(G.n-1-s.drawn)>1?', and note the drawing shows '+s.drawn+' tread lines where this rise needs '+(G.n-1)+' treads':'')+'.'}
 function railNote(s){if(!s.rl&&!s.rr)return' No handrail: the IRC asks for one on at least one side of a stair with four or more risers (R311.7.8), and a guard on open sides more than 30" above the floor (R312.1).';
   const h=s.rht||36,w=[];if((s.rl==='rail'||s.rr==='rail')&&(h<34||h>38))w.push('handrails go 34" to 38" above the nosings (IRC R311.7.8.1)');if((s.rl==='guard'||s.rr==='guard')&&h<34)w.push('guards along a stair need at least 34" above the nosings (IRC R312.1.2)');
   return' Rails '+ins(h/12)+' above the nosings; guard balusters leave less than 4" clear.'+(w.length?' Check: '+w.join('; ')+'.':'')+' Drawn for layout, not an engineered or inspected design.'}
+$('sts').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value)s.turn=e.target.value;else{delete s.turn;delete s.at}rebuild();showStair()};
+$('sta').onchange=()=>{const s=S.ssel;if(!s)return;const n=Math.round(+$('sta').value),G=stairGeo(S.lv,s);if(!(n>=2&&n<=G.n-2)){msg('Enter a whole number of risers from 2 to '+Math.max(2,G.n-2)+'.');showStair();return}s.at=n;rebuild();showStair()};
 $('stl').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value)s.rl=e.target.value;else delete s.rl;rebuild();showStair()};
 $('srr').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value)s.rr=e.target.value;else delete s.rr;rebuild();showStair()};
 $('srh').onchange=()=>{const s=S.ssel;if(!s)return;const v=parseLen($('srh').value,'in');if(v===null||!(v*12>=24&&v*12<=48)){msg('Enter a rail height from 24" to 48".');showStair();return}s.rht=Math.round(v*12*16)/16;rebuild();showStair()};

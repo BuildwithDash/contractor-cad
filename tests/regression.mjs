@@ -191,6 +191,36 @@ check(r.n > 2 && Math.abs(r.railY - r.expect) < 1e-6, 'the handrail runs 36" plu
 check(r.balusters > 0 && r.maxGap < 4, 'guard balusters leave less than 4" clear', `${r.balusters} balusters, widest gap ${r.maxGap.toFixed(2)}"`);
 check(r.back.rl === 'rail' && r.back.rr === 'guard' && r.back.rht === 36 && r.same, 'handrail and guard settings save and reopen unchanged');
 
+// ---- L-shaped stairs with a landing ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  document.getElementById('lvadd').click();
+  S.lv = 0;
+  const base = { x: 5, z: 10, dir: 0, w: 3, tread: 10, maxr: 7.75 };
+  const straight = { ...base }, L = { ...base, turn: 'r', at: 7, rr: 'guard' };
+  S.levels[0].stairs = [straight]; c.rebuild();
+  const Gs = c.stairGeo(0, straight), footS = JSON.stringify(Gs.foot);
+  S.levels[0].stairs = [L]; c.rebuild();
+  const G = c.stairGeo(0, L);
+  const area = P => Math.abs(P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const f1 = (G.k1 - 1) * G.t, f2 = (G.n - 1 - G.k1) * G.t, expectArea = (f1 + L.w) * L.w + f2 * L.w;
+  // highest tread top in each flight, and the landing top
+  const steps = []; c.root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.type === 'BoxGeometry' && !o.userData.rail) { const p = o.position, xs = G.foot.map(q => q[0]), zs = G.foot.map(q => q[1]); if (p.x > Math.min(...xs) && p.x < Math.max(...xs) && p.z > Math.min(...zs) && p.z < Math.max(...zs) && p.y * 2 < G.rise) steps.push(p.y * 2); } });
+  const tops = steps.filter(y => y > 0.02).map(y => +y.toFixed(6)), top = Math.max(...tops);
+  // the second flight runs to the walker's right: its last tread lies on the +ac side of the first flight
+  const last = G.flights[1].P(G.flights[1].m * G.t - G.t / 2, 0), side = (last[0] - L.x) * G.ac[0] + (last[1] - L.z) * G.ac[1];
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
+  const back = c.S.levels[0].stairs[0];
+  return { nS: Gs.n, n: G.n, footS, footStraight: JSON.stringify(c.stairGeo(0, { ...base }).foot), treads: G.treads, k1: G.k1, landH: G.landH, rh: G.rh, area: area(G.foot), expectArea,
+    top, expectTop: (G.n - 1) * G.rh, side, back: { turn: back.turn, at: back.at }, same: j === JSON.stringify(c.toJSON()), guards: c.root.children.length };
+});
+check(r.n === r.nS && r.treads === r.n - 2 && r.footS === r.footStraight, 'an L stair keeps the riser count; straight stairs are unchanged', `${r.n} risers, ${r.treads} treads`);
+check(r.k1 === 7 && Math.abs(r.landH - 7 * r.rh) < 1e-9, 'the landing sits at the height of the risers below it', `landing ${(r.landH * 12).toFixed(3)}"`);
+check(Math.abs(r.area - r.expectArea) < 1e-9, 'the stairwell footprint covers both flights and the landing', `${r.area.toFixed(3)} sq ft`);
+check(Math.abs(r.top - r.expectTop) < 1e-6 && r.side > 3, 'the top tread is one riser below the floor above, on the turned side', `top ${(r.top * 12).toFixed(3)}"`);
+check(r.back.turn === 'r' && r.back.at === 7 && r.same, 'L stair settings save and reopen unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
