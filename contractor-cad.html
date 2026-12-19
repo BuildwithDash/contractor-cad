@@ -325,6 +325,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label for="hr">Time of day: <span id="hrv">3 pm</span></label><input id="hr" type="range" min="6" max="18" step="0.5" value="15">
   <div class="row"><button id="top">Plan view</button><button id="p3d">3D view</button></div>
   <label class="chk"><input id="dims" type="checkbox" checked> Show dimensions</label>
+  <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
   <div class="row"><button id="walk">Walk through</button><button id="ptgo">Path-traced render</button></div>
@@ -607,7 +608,39 @@ function wallEnds(w){const len=wlen(w),t=wallT(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b
       const along=u[0]*(-oz)+u[1]*ox;if(Math.abs(along)<.02)continue;// parallel overlap: leave
       const lam=(wallT(o)/2)/Math.abs(along);out[k]=[toX(lam),toX(lam)];break}});
   return out}
-function buildWall(w,i){
+/* ---------- framing view: each wall as its lumber, the roof as rafters ----------
+   Actual sizes: 1 1/2 in thick members as deep as the wall's framing; a bottom plate and a double top plate; studs at 16 in on center
+   from the wall's start, plus an end stud; at each opening a king and a jack stud each side, a header across the rough opening and
+   the jacks, a rough sill under windows, and cripples on the layout above and below. Header depth by span is a typical rule of
+   thumb (IRC Table R602.7 sizes headers by load); this is a picture of the layout, not an engineered design */
+const T15=1.5/12,OC=16/12;
+const headerD=span=>span<=3.5?5.5:span<=5?7.25:span<=6.5?9.25:11.25;
+function wallFraming(w){const len=wlen(w),H=w.h,dp=FRAMING[w.frame].depth/12,gt=gableTop(w),top=x=>gt?Math.max(T15*4,gt.y(Math.min(len,Math.max(0,x)))):H,ops=w.o.filter(o=>shown(o)).map(o=>{const x0=o.x-o.w/2,x1=o.x+o.w/2,y1=o.sill+o.h;return{o,x0,x1,y0:o.sill,y1,hd:headerD(o.w+2*T15)/12}});
+  const M=[],add=(k,x0,x1,y0,y1)=>{if(x1-x0>1e-4&&y1-y0>1e-4)M.push({k,x0,x1,y0,y1,dp})};
+  add('plate',0,len,0,T15);
+  // top plates: level, or in short steps under a sloped top
+  if(!gt){add('plate',0,len,H-2*T15,H-T15);add('plate',0,len,H-T15,H)}else{const n=Math.max(1,Math.ceil(len/OC));for(let i=0;i<n;i++){const a=len*i/n,b=len*(i+1)/n,y=Math.min(top(a),top(b));add('plate',a,b,y-2*T15,y)}}
+  const inOp=x=>ops.find(q=>x+T15/2>q.x0-2*T15-1e-6&&x-T15/2<q.x1+2*T15+1e-6),xs=[];for(let x=0;x<len-T15;x+=OC)xs.push(Math.max(x,0)+(x===0?T15/2:0));xs.push(len-T15/2);
+  xs.forEach(c=>{const q=inOp(c),t=top(c)-(gt?2*T15:2*T15);if(!q){add('stud',c-T15/2,c+T15/2,T15,t);return}
+    if(c>q.x0&&c<q.x1){add('cripple',c-T15/2,c+T15/2,q.y1+q.hd,t);if(q.y0>T15+1e-6)add('cripple',c-T15/2,c+T15/2,T15,q.y0-T15)}});
+  ops.forEach(q=>{const t=Math.min(top(q.x0-2*T15),top(q.x1+2*T15))-2*T15;
+    add('king',q.x0-2*T15,q.x0-T15,T15,t);add('king',q.x1+T15,q.x1+2*T15,T15,t);add('jack',q.x0-T15,q.x0,T15,q.y1);add('jack',q.x1,q.x1+T15,T15,q.y1);
+    add('header',q.x0-T15,q.x1+T15,q.y1,Math.min(q.y1+q.hd,t));if(q.y0>T15+1e-6)add('sill',q.x0,q.x1,q.y0-T15,q.y0)});
+  return M}
+function buildFraming(w,i){const M=wallFraming(w),grp=new THREE.Group(),dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],hl=w===S.wsel||S.ms.w.has(w);
+  const mat=new THREE.MeshStandardMaterial({color:0xd9bf8c,roughness:.8}),hm=new THREE.MeshStandardMaterial({color:0xc9a66b,roughness:.8});if(hl){glow(mat);glow(hm)}
+  M.forEach(m=>{const o=new THREE.Mesh(new THREE.BoxGeometry(m.x1-m.x0,m.y1-m.y0,m.dp),m.k==='header'?hm:mat);o.position.set((m.x0+m.x1)/2,(m.y0+m.y1)/2,0);o.castShadow=o.receiveShadow=true;o.userData.wi=i;o.userData.frame=m.k;grp.add(o)});
+  grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp}
+/* rafters at 16 in on center between the wall lines of each section (common rafters only), and a ridge board one size deeper */
+function sectionRafters(s){const g=new THREE.Group(),F=FASCIA,ax=s.along==='x',Wp=(u,v,y)=>ax?new THREE.Vector3(u,y,v):new THREE.Vector3(v,y,u),mat=new THREE.MeshStandardMaterial({color:0xd9bf8c,roughness:.8});
+  const beam=(A,B,h,tag)=>{const X=B.clone().sub(A),L=X.length();X.normalize();const Z=ax?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1),Y=new THREE.Vector3().crossVectors(Z,X);if(Y.y<0)Y.negate();const Z2=new THREE.Vector3().crossVectors(X,Y);
+    const o=new THREE.Mesh(new THREE.BoxGeometry(L,h,T15),mat);o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z2));o.position.copy(A).add(B).multiplyScalar(.5);o.castShadow=true;o.userData.frame=tag;o.userData.rs=s.k;g.add(o)};
+  const ua=Math.max(s.r0,s.ru0-s.T/2)+T15/2,ub=Math.min(s.r1,s.ru1+s.T/2)-T15/2,us=[];for(let u=ua;u<ub-1e-6;u+=OC)us.push(u);us.push(ub);
+  const sides=s.shed?[s.shed===2?[s.e1,s.ye1,s.p1,s.vr]:[s.e2,s.ye2,s.p2,s.vr]]:[[s.e1,s.ye1,s.p1,s.vr],[s.e2,s.ye2,s.p2,s.vr]];
+  sides.forEach(([v,ye,p,c])=>{const hp=F/Math.hypot(1,p),ytop=ye+Math.abs(c-v)*p;us.forEach(u=>beam(Wp(u,v,ye-F/2),Wp(u,c,ytop-F/2),hp,'rafter'))});
+  if(!s.shed){const yt=s.yt,d=(9.25)/12;const o=new THREE.Mesh(new THREE.BoxGeometry(...(ax?[s.r1-s.r0,d,T15]:[T15,d,s.r1-s.r0])),mat);const c=Wp((s.r0+s.r1)/2,s.vr,yt-F/2);o.position.copy(c);o.userData.frame='ridge';o.userData.rs=s.k;g.add(o)}
+  return g}
+function buildWall(w,i){if(S.frm)return buildFraming(w,i);
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w),gt=gableTop(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);
   if(gt){const ds=[len+t/2,...gt.d.filter(q=>q>-t/2&&q<len+t/2),-t/2].sort((a,b)=>b-a);ds.forEach(q=>sh.lineTo(q,gt.y(q)))}
@@ -818,7 +851,7 @@ function buildSection(s){
     const m=new THREE.Mesh(g,mats[key]);m.castShadow=m.receiveShadow=true;m.userData.roof=true;m.userData.rs=s.k;grp.add(m)});
   Object.keys(mats).forEach(k=>{if(!bk[k].length)mats[k].dispose()});
   return grp}
-function buildRoof(){RS=roofSections();DP=dorms().map(dormPlace);if(!RS.length)return null;const g=new THREE.Group();RS.forEach(s=>g.add(buildSection(s)));const d=buildDorms();d&&g.add(d);return g}
+function buildRoof(){RS=roofSections();DP=dorms().map(dormPlace);if(!RS.length)return null;const g=new THREE.Group();if(S.frm){RS.forEach(s=>g.add(sectionRafters(s)));return g}RS.forEach(s=>g.add(buildSection(s)));const d=buildDorms();d&&g.add(d);return g}
 /* ---------- dormers: a gable or shed dormer standing on one long face of a roof section ----------
    (x, z) is the middle of the front wall's outside face in plan; w its outside width; fh the top of its front and side walls (the
    plate) above the floor of the roof's level; p its roof pitch. A gable dormer's ridge runs up the main slope until it meets the main
@@ -2183,6 +2216,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
+$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();
@@ -3027,7 +3061,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

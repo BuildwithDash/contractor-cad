@@ -397,6 +397,34 @@ check(r.b.guard && Math.abs(r.b.guardL - 32) < 1e-6 && r.b.postBelow && r.b.take
 check(r.c.ledger === null && r.c.beams === 2, 'a deck away from the house is freestanding, with a beam at each end');
 check(r.same && r.back, 'decks save and reopen unchanged');
 
+// ---- framing view ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; c.rebuild();
+  const w = S.walls[0], M = c.wallFraming(w), len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), T = 1.5 / 12;
+  const ops = w.o.map(o => ({ x0: o.x - o.w / 2, x1: o.x + o.w / 2, y0: o.sill, y1: o.sill + o.h, w: o.w, type: o.type }));
+  out.inside = M.every(m => m.x0 >= -1e-9 && m.x1 <= len + 1e-9 && m.y0 >= -1e-9 && m.y1 <= w.h + 1e-9);
+  out.clear = M.filter(m => m.k !== 'header' && m.k !== 'sill' && m.k !== 'plate').every(m => !ops.some(q => m.x1 > q.x0 + 1e-6 && m.x0 < q.x1 - 1e-6 && m.y1 > q.y0 + 1e-6 && m.y0 < q.y1 - 1e-6));
+  out.headers = ops.map(q => { const h = M.find(m => m.k === 'header' && Math.abs(m.y0 - q.y1) < 1e-9 && m.x0 < q.x0 && m.x1 > q.x1); return h ? +(((h.y1 - h.y0) * 12).toFixed(3)) : null; });
+  out.headerExp = ops.map(q => c.headerD(q.w + 2 * T));
+  out.jacks = ops.every(q => M.filter(m => m.k === 'jack' && Math.abs(m.y1 - q.y1) < 1e-9).length >= 2);
+  out.sill = ops.filter(q => q.y0 > T).every(q => M.some(m => m.k === 'sill' && Math.abs(m.y1 - q.y0) < 1e-9));
+  out.plates = M.filter(m => m.k === 'plate').length;
+  const xs = M.filter(m => ['stud', 'king', 'jack'].includes(m.k)).map(m => (m.x0 + m.x1) / 2).sort((a, b) => a - b);
+  // the widest gap between full-height or opening-side members, ignoring the openings themselves
+  out.maxGap = Math.max(...xs.slice(1).map((x, i) => ops.some(q => xs[i] <= q.x0 && x >= q.x1) ? 0 : x - xs[i])) * 12;
+  document.getElementById('frm').checked = true; document.getElementById('frm').dispatchEvent(new Event('change'));
+  let st = 0, raf = 0, ridge = 0, roofMesh = 0; c.root.traverse(o => { if (o.userData.frame === 'stud') st++; if (o.userData.frame === 'rafter') raf++; if (o.userData.frame === 'ridge') ridge++; if (o.userData.roof) roofMesh++; });
+  out.view = { st, raf, ridge, roofMesh };
+  document.getElementById('frm').checked = false; document.getElementById('frm').dispatchEvent(new Event('change'));
+  let back = 0; c.root.traverse(o => { if (o.userData.frame) back++; }); out.off = back;
+  return out;
+});
+check(r.inside && r.clear && r.plates === 3, 'wall framing stays inside the wall, keeps rough openings clear, with a bottom plate and double top plate');
+check(JSON.stringify(r.headers) === JSON.stringify(r.headerExp) && r.jacks && r.sill, 'each opening has a header on its jacks at the rough opening top, and windows a rough sill', `headers ${r.headers.join('", ')}"`);
+check(r.maxGap <= 16 + 1e-6, 'studs are no more than 16 in apart on center', `widest ${r.maxGap.toFixed(3)}"`);
+check(r.view.st > 0 && r.view.raf > 0 && r.view.ridge === 1 && r.view.roofMesh === 0 && r.off === 0, 'the framing view shows studs, rafters and a ridge board in place of finished walls and roof, and turns off cleanly', `${r.view.st} studs, ${r.view.raf} rafters`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
