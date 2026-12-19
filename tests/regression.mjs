@@ -247,6 +247,45 @@ check(r.off === 0 && r.rails === 7 && r.arrival === 0, 'guards go around a floor
 check(Math.abs(r.railTop - 3) < 1e-6, 'opening guards are 36" high', `${(r.railTop * 12).toFixed(3)}"`);
 check(r.back && r.base === undefined && r.same, 'the guard setting saves and reopens unchanged');
 
+// ---- shed roofs ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  S.roof.type = 'shed'; S.roof.sec = {}; c.rebuild();
+  let s = c.rs()[0], q = c.rcalc();
+  const hw = Math.max(...S.walls.map(w => w.h)), T = s.T, run = s.w2 - s.w1, p = s.p1;
+  const area = P => Math.abs(P.reduce((a, pt, i) => { const n = P[(i + 1) % P.length]; return a + pt[0] * n[1] - n[0] * pt[1]; }, 0) / 2);
+  out.a = { shed: s.shed, along: s.along, p, pitch: S.pitch, rise: s.H2 - s.H1, expRise: run * p, run, top: c.secH(s, 15, 10), expTop: s.ye1 + (10 - s.e1) * p,
+    ridge: q.ridge, eave: q.eave, high: q.high, len: s.u1 - s.u0, area: q.area, expArea: (s.u1 - s.u0) * (s.e2 - s.e1) * Math.hypot(1, p),
+    gable: q.gable, expGable: 2 * run * ((s.H1 - hw) + (s.H2 - hw)) / 2, T };
+  // walls of two heights and no pitch of its own: the pitch sets the rafters on both walls
+  const south = S.walls.find(w => w.a[1] === 20 && w.b[1] === 20); south.h = hw + 4; c.rebuild(); s = c.rs()[0];
+  out.b = { p: s.p1, exp: 4 / (s.w2 - s.w1), H2: s.H2, want: hw + 4 };
+  // set the north side high and save
+  S.roof.sec[0] = { high: 1 }; c.rebuild(); s = c.rs()[0]; out.c = { shed: s.shed, top: c.secH(s, 15, s.e1 + 1e-6) > c.secH(s, 15, s.e2 - 1e-6) };
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.c.same = j === JSON.stringify(c.toJSON()); out.c.back = c.S.roof.type === 'shed' && c.S.roof.sec[0] && c.S.roof.sec[0].high === 1;
+  return out;
+});
+check(r.a.shed === 2 && near(r.a.rise, r.a.expRise) && near(r.a.top, r.a.expTop) && Math.abs(r.a.p * 12 - r.a.pitch) < 1e-9, 'a shed roof is one plane at the set pitch, rising across the short side', `${r.a.pitch}/12 over ${(r.a.run).toFixed(3)} ft rises ${(r.a.rise * 12).toFixed(3)}"`);
+check(r.a.ridge === 0 && near(r.a.eave, r.a.len, .05) && near(r.a.high, r.a.len, .05) && Math.abs(r.a.area - r.a.expArea) < 0.05, 'shed roof quantities: one eave, one high edge, no ridge, sloped area', `${r.a.area.toFixed(2)} sq ft`);
+check(Math.abs(r.a.gable - r.a.expGable) < 1e-6, 'shed end walls fill the trapezoid under the rafters', `${r.a.gable.toFixed(2)} sq ft`);
+check(near(r.b.p, r.b.exp, 1e-9) && near(r.b.H2, r.b.want), 'with walls of two heights a shed takes the pitch that bears on both', `${(r.b.p * 12).toFixed(3)}/12`);
+check(r.c.shed === 1 && r.c.top && r.c.same && r.c.back, 'the high side can be switched and saves and reopens unchanged');
+
+// a lean-to on the south side of the sample house slopes away from it
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  const w0 = S.walls[0], mk = (a, b) => ({ ...w0, a, b, o: [] });
+  S.walls.push(mk([5, 20], [5, 28]), mk([5, 28], [25, 28]), mk([25, 28], [25, 20]));
+  c.rebuild(); const n = c.rs().length, k = c.rs()[1] && c.rs()[1].k;
+  S.roof.sec[k] = { type: 'shed' }; c.rebuild();
+  const s = c.rs().find(q => q.k === k), q = c.rcalc();
+  return { n, note: s.note, shed: s.shed, lean: s.lean, along: s.along, flush: Math.abs(s.e1 - s.w1) < 1e-9, head: q.head, len: s.u1 - s.u0, below: s.yt <= c.rs()[0].ye1 + (s.w1 - c.rs()[0].e1) * c.rs()[0].p1 + 1e-6 };
+});
+check(/into its eave/.test(r.note), 'a lean-to whose walls are as tall as the house is flagged as running into its eave');
+check(r.n === 2 && r.shed === 1 && r.lean && r.flush && near(r.head, r.len), 'a shed on an addition leans on the house: high side against it, flashed, no overhang there', `${r.head.toFixed(2)} ft against the wall`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
