@@ -1023,6 +1023,16 @@ r = await page.evaluate(() => {
 check(r.n === 2 && r.panel && Math.abs(r.sumA) < 1e-6 && Math.abs(r.sumE) < 1e-6 && Math.abs(r.sumV) < 1e-6, 'roof quantities split by section add back up to the whole roof; the roof section panel opens', `area ${r.sumA}, eaves ${r.sumE}, valleys ${r.sumV}`);
 check(r.label && +r.area === r.areaExp && r.kept && r.back, 'a roof section marked existing is left out of the new roofing and listed as existing; saved with the project', `new roof ${r.area} sq ft (wing alone ${r.areaExp})`);
 
+// ---- source checks ----
+{
+  // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
+  const src = fs.readFileSync(path.join(ROOT, 'contractor-cad.html'), 'utf8'), names = [...src.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(m => m[1]);
+  const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+  // regex lookbehind does not parse in Safari before 16.4 (older iPads), and one would stop the whole page
+  const lookbehind = /\(\?<[=!]/.test(src);
+  check(!dup.length && !lookbehind, 'no function is declared twice, and no regular expression uses lookbehind (older iPad Safari)', dup.join(', ') || `${names.length} functions`);
+}
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);
