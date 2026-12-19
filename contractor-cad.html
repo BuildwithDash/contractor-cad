@@ -1024,8 +1024,11 @@ function rafterOrder(secs){const com={},hv={},add=(o,L,n)=>{const f=raftStock(L)
     add(com,(s.vr-s.e1)*Math.hypot(1,s.p1),cnt(L));add(com,(s.e2-s.vr)*Math.hypot(1,s.p2),cnt(L));
     [s.hip0,s.hip1].forEach(h=>{if(!h)return;add(com,s.B*Math.hypot(1,s.p1),Math.max(0,cnt(s.w2-s.w1)-2));add(hv,s.B*Math.sqrt(2+s.p1*s.p1),2)});
     [s.q0,s.q1].forEach(q=>{if(q)add(hv,s.B*Math.sqrt(1+(s.p/q.p)**2+s.p*s.p),2)})});
+  /* ridge board: no shallower than the rafter's plumb cut (7 1/4 in rafter depth times the slope factor), in 16 ft pieces */
+  const rb={};secs.forEach(s=>{const L=s.r1-s.r0;if(L<.1)return;const cut=7.25*Math.hypot(1,Math.max(s.p1,s.p2)),d=[[9.25,'2×10'],[11.25,'2×12']].find(q=>q[0]>=cut-1e-6);
+    const k=d?d[1]:'over 2×12';rb[k]=(rb[k]||0)+Math.ceil(L/16-1e-9)});
   const rows=(o,nm)=>Object.keys(o).map(Number).sort((x,y)=>(x||99)-(y||99)).map(f=>['Order: '+nm+', '+(f?f+' ft':'over 24 ft (special order or splice)'),o[f]+' pcs']);
-  return rows(com,'2×8 rafters').concat(rows(hv,'2×10 hip and valley rafters'))}
+  return rows(com,'2×8 rafters').concat(rows(hv,'2×10 hip and valley rafters'),Object.keys(rb).map(k=>['Order: '+(k[0]==='o'?'ridge board deeper than 2×12 (LVL or engineered)':k+' ridge board')+', 16 ft',rb[k]+' pcs']))}
 const studStock=h=>{const need=h*12-4.5;return STUD_STOCK.find(L=>L>=need-1e-6)||241};
 function takeoff(){
   /* walls, per new wall: studs at 16 in on center plus a king and jack stud each side of an opening, studs as long as the wall is tall,
