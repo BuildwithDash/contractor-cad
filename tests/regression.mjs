@@ -462,6 +462,30 @@ r = await page.evaluate(() => {
 check(r.posts === 5 && near(r.rise, r.riseExp) && Math.abs(r.area - r.areaExp) < 1e-6, 'a porch roof rises toward the house at its pitch on posts at most 8 ft apart', `${r.posts} posts, rises ${(r.rise * 12).toFixed(2)}", ${r.area.toFixed(1)} sq ft`);
 check(r.roof === 1 && r.scr === 4 && r.take && r.same && r.back, 'screened porch: roof, screens between posts, takeoff, and save and reopen', `${r.scr} screen panels`);
 
+// ---- deck stairs ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  const O = c.slabPoly(c.plan().outlines[0]), zs = Math.max(...O.map(p => p[1]));
+  // deck 4 ft above grade (basement reveal), stair off the south edge, 3 ft wide, centered
+  const sel = document.getElementById('fdt'); sel.value = 'basement'; sel.dispatchEvent(new Event('change')); S.fdn.rev = 4; S.fdn.rev = 4;
+  S.decks = [{ x0: 5, z0: zs, x1: 17, z1: zs + 10, top: -1 / 12, joist: '2x10', sp: 16, boards: 'pt', dir: '', guard: '', st: { edge: 'z1', w: 3 } }]; c.rebuild();
+  const k = S.decks[0], D = c.deckGeo(k), T = D.st, rise = D.top - D.grade;
+  out.nr = T.nr; out.nrExp = Math.ceil(rise / (7.75 / 12) - 1e-9); out.rh = T.rh; out.sum = T.rh * T.nr; out.rise = rise; out.run = T.run;
+  // the south guard is split around the stair: 12 ft edge less 3 ft stair = 9 ft of guard there
+  out.southGuard = D.guardEdges.filter(e => e[0] === 'z1').reduce((a, [, p, q]) => a + Math.hypot(q[0] - p[0], q[1] - p[1]), 0);
+  let tr = [], st = 0, rl = 0; c.root.traverse(o => { if (o.userData.dk !== 0) return; if (o.userData.part === 'tread') { o.geometry.computeBoundingBox(); tr.push(o.position.y + o.geometry.boundingBox.max.y); } if (o.userData.part === 'stringer') st++; if (o.userData.rail === 'stairrail') rl++; });
+  tr.sort((a, b) => b - a); out.treads = tr.length; out.lowTread = tr[tr.length - 1]; out.grade = D.grade; out.st = st; out.rl = rl;
+  out.take = document.getElementById('to').textContent.includes('Stairs to grade: ' + T.nr + ' risers');
+  // a stair against the house edge is refused
+  S.decks[0].st.edge = 'z0'; c.rebuild(); out.ledgerNone = c.deckGeo(S.decks[0]).st === null; S.decks[0].st.edge = 'z1'; S.decks[0].st.c = 2; c.rebuild();
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.decks[0].st && c.S.decks[0].st.edge === 'z1' && c.S.decks[0].st.c === 2;
+  return out;
+});
+check(r.nr === r.nrExp && r.rh <= 7.75 / 12 + 1e-9 && near(r.sum, r.rise) && near(r.run, (r.nr - 1) * 10 / 12), 'deck stairs have equal risers no taller than 7 3/4 in that add up to the height above grade, with 10 in treads', `${r.nr} risers at ${(r.rh * 12).toFixed(3)}", run ${(r.run * 12).toFixed(1)}"`);
+check(r.treads === r.nr - 1 && near(r.lowTread - r.grade, r.rh) && r.st >= 3 && r.rl === 2 && near(r.southGuard, 9) && r.take, 'deck stairs: treads, stringers and handrails are drawn, the guard opens for the stair, and the takeoff lists it', `${r.treads} treads, ${r.st} stringers, ${r.southGuard} ft of guard on that edge`);
+check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs save and reopen unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
