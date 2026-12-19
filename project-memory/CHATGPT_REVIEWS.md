@@ -13,4 +13,11 @@ A feature counts as reviewed only after a PASS.
 
 ## Review requests
 
-_None yet._
+### Request 1: gable-end walls trimmed to the roof, and sliding glass doors
+- Commits: https://github.com/BuildwithDash/contractor-cad/commit/b206c11 and https://github.com/BuildwithDash/contractor-cad/commit/000ff4d (branch `claude/wizardly-pasteur-2ab4kx`)
+- What changed: in `contractor-cad.html`, `gableTop`/`buildWall` cut a wall under an open gable end to the two roof planes, and `gablePts` now fills only the part of the gable above the wall top. Doors gained `style: 'slide'` (editor select `#ost`, saved in the project, drawn as two glass panels in offset tracks).
+- Tested: smoke test 6/6; save and reopen gives identical JSON; renders of a saltbox (3/12 and 10/12, plates 16'-0 1/2" and 7'-8 1/4") and the built-in sample house, which is unchanged.
+- Look closely at: gable-end walls on L/T buildings (buried ends), walls only partly under a gable, openings that end up above the trimmed top, and older project files.
+- Known gap: the takeoff still counts the full rectangle of a trimmed wall (takeoffs are paused).
+
+_Status: waiting for review._
