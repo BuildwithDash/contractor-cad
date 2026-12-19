@@ -72,7 +72,7 @@ ul.plain{list-style:none;padding:0;margin:6px 0}ul.plain li{display:flex;gap:6px
 @media print{body>*:not(#sheet){display:none!important}#sheet{display:block;color:#000;background:#fff;font:10.5pt/1.35 'Barlow Semi Condensed',Arial,sans-serif}
   #sheet h1{font-size:18pt;margin:0 0 2pt}#sheet .sub{color:#444;margin:0 0 8pt}#sheet figure{margin:0 0 8pt;break-inside:avoid}#sheet img{display:block;width:100%;height:100mm;object-fit:contain}
   #sheet figcaption{font-size:9pt;color:#444}#sheet table{width:100%;border-collapse:collapse;break-before:page}#sheet td,#sheet th{border-bottom:1px solid #ccc;padding:2pt 4pt;text-align:left;vertical-align:top}#sheet td:last-child{text-align:right;white-space:nowrap}#sheet tr.h td{text-align:left;font-weight:600;padding-top:8pt;color:#000}#sheet tr.t td{font-weight:700;border-top:1.5pt solid #000}
-  #sheet h2.sched{font-size:13pt;margin:0 0 4pt;break-before:page}#sheet table.sched{break-before:avoid;margin-bottom:8pt}#sheet table.sched td:last-child{text-align:left}#sheet .fine{font-size:8.5pt;color:#444;margin-top:8pt}@page{margin:12mm}}
+  #sheet figure.el img{height:85mm}#sheet h2.sched{font-size:13pt;margin:0 0 4pt;break-before:page}#sheet table.sched{break-before:avoid;margin-bottom:8pt}#sheet table.sched td:last-child{text-align:left}#sheet .fine{font-size:8.5pt;color:#444;margin-top:8pt}@page{margin:12mm}}
 #ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
@@ -2259,6 +2259,31 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&PV){const t=e.target;if(t&&t
 /* project sheet: a 3D view, the plan with its dimensions and the takeoff, laid out by print CSS; the browser's Print can save it as PDF */
 function sheetShot(labels){const r=view.getBoundingClientRect();renderer.render(scene,cam);aoRender();const out=document.createElement('canvas');out.width=cv.width;out.height=cv.height;const g=out.getContext('2d');g.drawImage(cv,0,0);
   if(labels)drawLabels(g,cv.width/r.width);return out.toDataURL('image/jpeg',.9)}
+/* exterior elevations: the model seen straight on from each side with an orthographic camera, so every vertical face parallel to the
+   picture is at one scale. North is up the plan (-z). Each picture gets a ground line, a title and a scale bar drawn at the scale of
+   the picture itself, so the bar stays true however large the page prints it */
+const ECAM=new THREE.OrthographicCamera(-1,1,1,-1,.1,4000),ELEV={north:{d:[0,-1],r:[-1,0]},south:{d:[0,1],r:[1,0]},east:{d:[1,0],r:[0,-1]},west:{d:[-1,0],r:[0,1]}};
+function elevCam(dir,aspect){const B=new THREE.Box3(),E=ELEV[dir];root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return null;
+  const c=B.getCenter(new THREE.Vector3()),ext=Math.abs(E.r[0])*(B.max.x-B.min.x)+Math.abs(E.r[1])*(B.max.z-B.min.z),y0=Math.min(B.min.y,ground.position.y),y1=B.max.y;
+  let hw=ext/2*1.08+1,hh=(y1-y0)/2*1.12+1;if(hw/hh<aspect)hw=hh*aspect;else hh=hw/aspect;const cy=(y0+y1)/2;
+  ECAM.left=-hw;ECAM.right=hw;ECAM.top=hh;ECAM.bottom=-hh;const far=Math.max(B.max.x-B.min.x,B.max.z-B.min.z)+200;
+  ECAM.position.set(c.x+E.d[0]*far/2,cy,c.z+E.d[1]*far/2);ECAM.up.set(0,1,0);ECAM.lookAt(c.x,cy,c.z);ECAM.near=1;ECAM.far=far*2;ECAM.updateProjectionMatrix();ECAM.updateMatrixWorld();
+  return{hw,hh,cy,c,ext}}
+function elevShot(dir){const W=1800,H=1000,q=elevCam(dir,W/H);if(!q)return null;const bg=scene.background,fog=scene.fog,gv=grid.visible,ed=new THREE.Group(),lm=new THREE.LineBasicMaterial({color:0x1c2a31});
+  // drafting lines: the edges of every visible mesh (creases over 30 degrees), drawn over the shaded model
+  root.traverseVisible(o=>{if(!o.isMesh||o.userData.planOnly||!o.geometry||!o.geometry.attributes.position)return;const m=[].concat(o.material)[0];if(m&&m.transparent&&m.opacity<.5)return;
+    const e=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,30),lm);e.matrixAutoUpdate=false;e.matrix.copy(o.matrixWorld);ed.add(e)});
+  scene.add(ed);try{scene.background=new THREE.Color(0xffffff);scene.fog=null;grid.visible=false;renderer.setPixelRatio(1);renderer.setSize(W,H,false);renderer.render(scene,ECAM)}
+  finally{scene.remove(ed);ed.children.forEach(e=>e.geometry.dispose());lm.dispose();scene.background=bg;scene.fog=fog;grid.visible=gv}
+  const out=document.createElement('canvas');out.width=W;out.height=H;const g=out.getContext('2d');g.drawImage(cv,0,0);resize();const ppf=W/(2*q.hw),k=W/900;
+  // ground line across the picture at grade
+  const gy=H/2-(ground.position.y-q.cy)*ppf;g.strokeStyle='#1c2a31';g.lineWidth=2.5*k;g.beginPath();g.moveTo(0,gy);g.lineTo(W,gy);g.stroke();g.fillStyle='rgba(255,255,255,.92)';g.fillRect(0,gy+1.5*k,W,H-gy);
+  // scale bar: a round length near a fifth of the width, in 1 ft (or 5 ft) ticks
+  const L=[2,4,5,10,20,25,50,100].find(v=>v*ppf>=W/6)||100,bx=14*k,by=H-22*k,step=L<=10?1:5;g.fillStyle='#1c2a31';g.lineWidth=1.5*k;g.strokeRect(bx,by,L*ppf,6*k);
+  for(let i=0;i<L;i+=step)if((i/step)%2===0)g.fillRect(bx+i*ppf,by,Math.min(step,L-i)*ppf,6*k);
+  g.font='500 '+12*k+"px 'Barlow Semi Condensed',sans-serif";g.textBaseline='bottom';g.textAlign='left';g.fillText('0',bx,by-2*k);g.textAlign='right';g.fillText(L+' ft',bx+L*ppf,by-2*k);
+  g.font='600 '+16*k+"px 'Barlow Semi Condensed',sans-serif";g.textAlign='left';g.textBaseline='top';g.fillText(dir[0].toUpperCase()+dir.slice(1)+' elevation',bx,12*k);
+  return{url:out.toDataURL('image/jpeg',.9),ppf,bar:L}}
 /* door and window schedule: every opening that will be there when the job is done (new and existing; demolished ones and openings
    in walls being removed are left out), marked D1, D2… and W1, W2… level by level, wall by wall, along each wall. Sizes are the unit
    and the rough opening; sill and head are rough-opening heights above that level's subfloor */
@@ -2269,11 +2294,12 @@ function openSchedule(){const out=[],n={door:0,window:0};S.levels.forEach((Lv,li
 function schedHTML(){const R=openSchedule();if(!R.length)return'';const sc={new:'New',existing:'Existing',out:'Not in contract'};
   return'<h2 class="sched">Door and window schedule</h2><table class="sched"><tr><th>Mark</th><th>Type</th><th>Level</th><th>Unit (w × h)</th><th>Rough opening</th><th>Sill / head</th><th>Product</th><th>Scope</th></tr>'+
     R.map(q=>'<tr><td>'+q.mark+'</td><td>'+q.type+'</td><td>'+esc(q.level)+'</td><td>'+ins(q.uw)+' × '+ins(q.uh)+'</td><td>'+ins(q.w)+' × '+ins(q.h)+'</td><td>'+(q.sill?ins(q.sill):'0"')+' / '+fmt(q.head)+'</td><td>'+esc(q.product)+'</td><td>'+(sc[q.scope]||esc(q.scope))+'</td></tr>').join('')+'</table>'}
-function printSheet(){if(!S.walls.length&&S.levels.every(L=>!L.walls.length)){msg('Draw some walls first.');return}walkEnd();const v=JSON.parse(JSON.stringify(toJSON().settings.view)),was=v.camera.plan;let img3,imgP;
-  try{if(was)frame(false);rebuild();img3=sheetShot(false);frame(true);rebuild();root.traverse(o=>{if(o.userData.roof||o.userData.rs!==undefined||o.userData.pi!==undefined)o.visible=false});imgP=sheetShot(true)}finally{applyView({settings:{view:v}});rebuild()}
+function printSheet(){if(!S.walls.length&&S.levels.every(L=>!L.walls.length)){msg('Draw some walls first.');return}walkEnd();const v=JSON.parse(JSON.stringify(toJSON().settings.view)),was=v.camera.plan;let img3,imgP,elev=[];
+  try{if(was)frame(false);rebuild();img3=sheetShot(false);elev=['south','north','east','west'].map(d=>[d,elevShot(d)]).filter(e=>e[1]);frame(true);rebuild();root.traverse(o=>{if(o.userData.roof||o.userData.rs!==undefined||o.userData.pi!==undefined)o.visible=false});imgP=sheetShot(true)}finally{applyView({settings:{view:v}});rebuild()}
   const sh=$('sheet'),d=new Date(),lv=S.levels.length>1?' · '+S.levels.length+' levels':'',ph={all:'Everything',before:'Before: existing conditions',after:'After: finished project'}[S.phase]||'';
   sh.innerHTML='<h1>Project sheet</h1><p class="sub">'+esc(d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}))+lv+(S.phase!=='all'?' · '+esc(ph):'')+'</p>'+
     '<figure><img alt="3D view" src="'+img3+'"><figcaption>3D view'+(S.real?' (realistic)':'')+'</figcaption></figure><figure><img alt="Plan view" src="'+imgP+'"><figcaption>Plan of '+esc(LV().name)+', with its dimensions (roof not shown)</figcaption></figure>'+
+    elev.map(([d,e])=>'<figure class="el"><img alt="'+d+' elevation" src="'+e.url+'"><figcaption>'+d[0].toUpperCase()+d.slice(1)+' elevation, orthographic; the bar is '+e.bar+' ft at the scale of the picture</figcaption></figure>').join('')+
     schedHTML()+'<table>'+$('to').innerHTML+'</table><p class="fine">Quantities come from the model as drawn; prices are the rates entered in this app, not supplier quotes. Sizes from photos, imported files and generic items are not verified measurements.</p>';
   msg('Opening Print. Choose Save as PDF to keep a copy.');setTimeout(()=>{window.print()},50)}
 $('prsheet').onclick=printSheet;addEventListener('afterprint',()=>{$('sheet').textContent=''});
@@ -3223,7 +3249,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

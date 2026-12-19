@@ -576,6 +576,25 @@ r = await page.evaluate(() => {
 check(r.n === r.all && r.doors === r.dExp && r.sizes && r.unique, 'the door and window schedule lists every opening with a unique mark, its unit and rough-opening sizes and head height', r.marks.join(' '));
 check(r.afterDemo === r.n - 1 && r.wMarks.join() === r.wMarks.map((_, i) => 'W' + (i + 1)).join() && r.labels === r.afterDemo && r.html.includes('Door and window schedule') && r.html.includes('Generic'), 'demolished openings leave the schedule, marks stay in sequence, and each mark is labelled on the plan', `${r.labels} marks on the plan`);
 
+// ---- exterior elevations ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  const t = c.wallT(S.walls[0]), sh = c.elevShot('south'), V = c.cam.position.constructor;
+  // the outside faces of the east and west walls, projected through the elevation camera, are 30 ft plus one wall thickness apart
+  c.elevCam('south', 1800 / 1000); const cam = c.ecam;
+  const px = x => (new V(x, 4, 20 + t / 2).project(cam).x + 1) / 2 * 1800;
+  out.width = (px(30 + t / 2) - px(-t / 2)) / sh.ppf; out.widthExp = 30 + t;
+  // heights are at the same scale: the eave and the ridge of the east elevation
+  const se = c.elevShot('east'); c.elevCam('east', 1.8); const py = y => (1 - new V(30 + t / 2, y, 10).project(c.ecam).y) / 2 * 1000;
+  out.h8 = (py(0) - py(8)) / se.ppf;
+  out.bar = sh.bar; out.barPx = sh.bar * sh.ppf; out.url = sh.url.startsWith('data:image/jpeg');
+  out.views = ['north', 'south', 'east', 'west'].every(d => c.elevShot(d));
+  return out;
+});
+check(Math.abs(r.width - r.widthExp) < 1 / 192 && Math.abs(r.h8 - 8) < 1 / 192, 'elevations are orthographic at one scale: 30 ft between wall centerlines plus a wall thickness across, 8 ft up', `${(r.width * 12).toFixed(3)}" across (expected ${(r.widthExp * 12).toFixed(3)}"), ${(r.h8 * 12).toFixed(3)}" up`);
+check(r.url && r.views && r.barPx >= 1800 / 6, 'all four elevations render, each with a scale bar of a round length', `${r.bar} ft bar`);
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};
