@@ -588,12 +588,12 @@ r = await page.evaluate(() => {
   // heights are at the same scale: the eave and the ridge of the east elevation
   const se = c.elevShot('east'); c.elevCam('east', 1.8); const py = y => (1 - new V(30 + t / 2, y, 10).project(c.ecam).y) / 2 * 1000;
   out.h8 = (py(0) - py(8)) / se.ppf;
-  out.bar = sh.bar; out.barPx = sh.bar * sh.ppf; out.url = sh.url.startsWith('data:image/jpeg');
+  out.bar = sh.bar; out.barPx = sh.bar * sh.ppf; out.cw = sh.cv.width; out.url = sh.url.startsWith('data:image/jpeg');
   out.views = ['north', 'south', 'east', 'west'].every(d => c.elevShot(d));
   return out;
 });
 check(Math.abs(r.width - r.widthExp) < 1 / 192 && Math.abs(r.h8 - 8) < 1 / 192, 'elevations are orthographic at one scale: 30 ft between wall centerlines plus a wall thickness across, 8 ft up', `${(r.width * 12).toFixed(3)}" across (expected ${(r.widthExp * 12).toFixed(3)}"), ${(r.h8 * 12).toFixed(3)}" up`);
-check(r.url && r.views && r.barPx >= 1800 / 6, 'all four elevations render, each with a scale bar of a round length', `${r.bar} ft bar`);
+check(r.url && r.views && r.barPx >= r.cw / 6, 'all four elevations render, each with a scale bar of a round length', `${r.bar} ft bar`);
 
 // ---- building section ----
 r = await page.evaluate(() => {
@@ -649,6 +649,37 @@ r = await page.evaluate(() => {
 });
 check(r.atCorner === 2 && r.walls === r.wallsExp, 'DXF walls: faces meet at mitred corners, break at openings, and have no end lines where walls join', `${r.walls} wall lines (expected ${r.wallsExp})`);
 check(r.patt && r.insl && r.cntr && r.marks.length === 7 && r.marks.includes('D1') && r.dimText && r.eof, 'DXF export carries wall layers, insulation, centerlines, door and window marks and placed dimensions', r.marks.join(' '));
+
+// ---- drawing set: sheets, scales, title block ----
+r = await page.evaluate(async () => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  // the plan prints at a known scale: the house's outside width in the plan picture is 30 ft plus one wall thickness
+  const t = c.wallT(S.walls[0]), q = c.planShot();
+  out.wft = q.wft; out.hft = q.hft;
+  // the scale picked is the largest whose printed size fits the drawing area: on Letter and on 11 x 17
+  const exp = A => [.5, 3 / 8, .25, 3 / 16, 1 / 8, 3 / 32, 1 / 16].find(k => q.wft * k * 25.4 <= A.w && q.hft * k * 25.4 <= A.h);
+  const A = c.sheetArea(); out.scale = c.fitScale(q.wft, q.hft, A)[0]; out.scaleExp = exp(A);
+  S.proj = { paper: 'tabloid' }; const A2 = c.sheetArea(); out.scaleT = c.fitScale(q.wft, q.hft, A2)[1]; out.scaleTExp = exp(A2); S.proj = null;
+  out.big = c.fitScale(200, 120, A)[1];
+  // title block fields save with the project
+  const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change')); };
+  set('pjn', 'Sample addition'); set('pja', '12 Main St'); set('pjp', 'tabloid');
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.proj = c.toJSON().settings.project; out.same = j === JSON.stringify(c.toJSON());
+  out.tab = c.sheetArea().pw;
+  // printing builds one sheet per level plan, the elevations, and the 3D view, each with a title block
+  window.print = () => {}; document.getElementById('lvadd').click(); c.S.lv = 0; c.rebuild();
+  document.getElementById('prsheet').click(); await new Promise(r => setTimeout(r, 200));
+  const sh = document.getElementById('sheet'), pgs = [...sh.querySelectorAll('section.pg')];
+  out.pages = pgs.length; out.tbs = sh.querySelectorAll('table.tb').length; out.tbText = pgs[0] && pgs[0].querySelector('table.tb').textContent;
+  // the first plan image is sized in mm for its scale
+  const img = pgs[0].querySelector('img'); out.imgW = parseFloat(img.style.width); out.pageScale = pgs[0].querySelector('table.tb').textContent.match(/(\d+\/\d+)" = 1'-0"/);
+  out.lvAfter = c.S.lv; set('pjp', 'letter'); set('pjn', ''); set('pja', '');
+  return out;
+});
+check(r.scale === r.scaleExp && r.scaleT === '1/4" = 1\'-0"' && r.scaleTExp === .25 && r.big === '1/16" = 1\'-0"', 'drawings print at the largest standard scale that fits the sheet', `sample plan ${r.wft.toFixed(1)} × ${r.hft.toFixed(1)} ft: ${r.scale * 1} in/ft on Letter, ${r.scaleT} on 11 × 17`);
+check(r.proj && r.proj.name === 'Sample addition' && r.proj.paper === 'tabloid' && r.same && Math.abs(r.tab - 431.8) < 1e-9, 'title block fields and paper size save with the project');
+check(r.pages >= 3 && r.tbs === r.pages && /Sample addition/.test(r.tbText) && /A1 of/.test(r.tbText) && r.pageScale && r.lvAfter === 0, 'the drawing set has a sheet per drawing, each with a numbered title block and its scale', `${r.pages} sheets`);
 
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {

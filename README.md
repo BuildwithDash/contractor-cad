@@ -20,7 +20,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
 - Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
 - Save the current view as a PNG
-- Print project sheet: one page with the current 3D view and the plan of the level being edited (with its dimensions and door and window marks, roof hidden), then the four exterior elevations, the building section if one is set, the door and window schedule and the full takeoff. The browser's Print dialog can save it as a PDF
+- Print drawing set: landscape sheets (Letter, 11 × 17, A4 or A3) with a title block (project, address, client, preparer, sheet title, scale, date, sheet number): a plan of every level, the four exterior elevations, the building section if one is set, and the 3D view, each printed at the largest standard architectural scale that fits (1/2", 3/8", 1/4", 3/16", 1/8", 3/32" or 1/16" = 1'-0") with a scale bar; then the door and window schedule and the full takeoff. The browser's Print dialog can save it as a PDF; print at 100 % for the scales to hold
 - Export the 3D model as glTF (.glb, in meters) and the plan of the level being edited as DXF (inches, AIA-style layers: walls with mitred corners broken at openings on A-WALL, centerlines on A-WALL-CNTR, framing and sheathing lines on A-WALL-PATT, insulation on A-WALL-INSL, door swings on A-DOOR, glazing on A-GLAZ, rooms on A-AREA and A-AREA-IDEN, placed dimensions and wall lengths on A-ANNO-DIMS, door and window marks on A-ANNO-SYMB, stairs on A-FLOR-STRS, cabinets and fixtures on A-FLOR-CASE)
 - Import a DXF as walls (lines and polylines, in the file's units; centerlines are used when the file has an A-WALL-CNTR layer), or a glTF model as a reference object
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
@@ -58,6 +58,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Exterior elevations (north, south, east, west) on the project sheet: orthographic, with drafting lines, a ground line and a scale bar true to the picture (tests/regression.mjs)
 - [x] Building section on the project sheet: an east–west or north–south cut at a chosen line, with the walls it crosses (less their openings), each floor and the roof slab filled at their real profiles, and the cut marked A on the plan (tests/regression.mjs)
 - [x] DXF plan export as a drawing: mitred wall corners, faces broken at openings, wall layers and insulation, placed dimensions, door and window marks, stairs and fixtures on their own layers; checked with ezdxf (tests/regression.mjs)
+- [x] Drawing set with title blocks and named scales: one sheet per drawing (plans of every level, elevations, section, 3D view), each at the largest standard scale that fits the chosen paper; title block fields saved with the project (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 
