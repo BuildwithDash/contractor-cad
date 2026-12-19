@@ -45,3 +45,11 @@ _Status: waiting for review._
 - Look closely at: stair and handrail rules (IRC R311.7.5, R311.7.8, R312.1); whether an over-framed porch tie-in is drawn and priced sensibly; the clear width between finished faces of the sample house (352 11/16 in for 30 ft on centerlines with 2×6, 1/2 in drywall, 7/16 in OSB and 7/8 in stucco).
 
 _Status: waiting for review._
+
+### Request 5: U stairs and Phase 3 drawings (schedule, elevations, section, DXF, drawing set, dimension strings)
+- Commits on branch `claude/wizardly-pasteur-2ab4kx`, oldest first: [001558f](https://github.com/BuildwithDash/contractor-cad/commit/001558f) U stairs; [dac03c0](https://github.com/BuildwithDash/contractor-cad/commit/dac03c0) door and window schedule; [d626467](https://github.com/BuildwithDash/contractor-cad/commit/d626467) exterior elevations; [e1f368b](https://github.com/BuildwithDash/contractor-cad/commit/e1f368b) building section; [2c31a4b](https://github.com/BuildwithDash/contractor-cad/commit/2c31a4b) DXF plan export as a drawing; [bed41f8](https://github.com/BuildwithDash/contractor-cad/commit/bed41f8) drawing set with title blocks and scales; [635122d](https://github.com/BuildwithDash/contractor-cad/commit/635122d) level marks and width on elevations; [2ebc607](https://github.com/BuildwithDash/contractor-cad/commit/2ebc607) exterior dimension strings.
+- What changed (all in `contractor-cad.html`): `stairGeo()` U branch; `openSchedule()`/`schedHTML()`; `elevCam()`/`elevShot()`/`finishDrawing()`/`elevMarks()` for orthographic elevations; `cutParts()`/`drawCut()` for the section; `toDXF()` rewritten around `wallEnds()` and `wallLayers()`; `planShot()`, `fitScale()`, `sheetArea()` and a new `printSheet()` for the drawing set; `dimStrings()`/`buildStrings()`.
+- Tested: `node tests/regression.mjs` (100 checks, all passing), smoke test 6/6; the DXF opened with ezdxf (0 audit errors) and drawn; the drawing set printed to PDF in headless Chromium, with the plan measured on the page (30 ft 7 5/16 in at 3/16" = 1'-0" prints 5.74 in).
+- Look closely at: whether drawing conventions match what a residential contractor or permit reviewer expects (layer names, marks, dimension strings to opening centerlines, level marks); scale selection and print accuracy; anything on the sheets that could be read as more exact than the model is.
+
+_Status: waiting for review._
