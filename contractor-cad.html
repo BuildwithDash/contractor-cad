@@ -2967,18 +2967,40 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   const toW=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx];
   const list=keep.map(p=>{const m=(p.r0+p.r1+1)/2,t=(p.r1-p.r0+1)*ftPerPx,a=p.horiz?toW(p.a,m):toW(m,p.a),b=p.horiz?toW(p.b,m):toW(m,p.b);
     const likely=med!==null&&Math.abs(p.r1-p.r0+1-med)<=pxin*1.5&&p.len>=pxin*36;return{a,b,t,len:p.len*ftPerPx,likely,on:likely,px:p}});
+  // angled walls (bays, clipped corners): proposed selected only when at least 4 ft long and of the usual thickness, and left out where
+  // they fall inside a square wall (hatching drawn in the wall)
+  angledWalls(bin,W,H,minlen,tmin,tmax).forEach(q=>{const m=[(q.a[0]+q.b[0])/2,(q.a[1]+q.b[1])/2];
+    if(keep.some(k=>{const u=k.horiz?m[0]:m[1],v=k.horiz?m[1]:m[0];return u>=k.a&&u<=k.b&&v>=k.r0-1&&v<=k.r1+1}))return;
+    const likely=med!==null&&Math.abs(q.th-med)<=pxin*1.5&&q.len>=pxin*48;list.push({a:toW(...q.a),b:toW(...q.b),t:q.th*ftPerPx,len:q.len*ftPerPx,likely,on:likely,px:{ang:q.deg}})});
   // run each centerline end on to a perpendicular proposal it stops short of, so corners and T-junctions meet
-  list.forEach(p=>{const hz=Math.abs(p.a[1]-p.b[1])<1e-9;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
-    list.forEach(q=>{if(q===p)return;const qh=Math.abs(q.a[1]-q.b[1])<1e-9;if(qh===hz)return;
+  list.forEach(p=>{if(p.px.ang)return;const hz=Math.abs(p.a[1]-p.b[1])<1e-9;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
+    list.forEach(q=>{if(q===p||q.px.ang)return;const qh=Math.abs(q.a[1]-q.b[1])<1e-9;if(qh===hz)return;
       const along=hz?q.a[0]:q.a[1],lo=Math.min(hz?q.a[1]:q.a[0],hz?q.b[1]:q.b[0]),hi=Math.max(hz?q.a[1]:q.a[0],hz?q.b[1]:q.b[0]),cross=hz?e[1]:e[0];
       if(cross<lo-q.t||cross>hi+q.t)return;const d=Math.abs((hz?e[0]:e[1])-along);if(d<=q.t/2+p.t+.5&&d<bd){bd=d;best=along}});
     if(best!==null){if(hz)e[0]=best;else e[1]=best}})});
+  // ends of angled walls: run on (or cut back) to where the centerlines cross, when the end stops within a wall's thickness of the other
+  list.forEach(p=>{const dp=[p.b[0]-p.a[0],p.b[1]-p.a[1]],lp=Math.hypot(...dp);if(lp<1e-9)return;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
+    list.forEach(q=>{if(q===p||(!p.px.ang&&!q.px.ang))return;const dq=[q.b[0]-q.a[0],q.b[1]-q.a[1]],lq=Math.hypot(...dq);if(lq<1e-9)return;const cr=(dp[0]*dq[1]-dp[1]*dq[0])/lp/lq;if(Math.abs(cr)<.2)return;
+      const s=((q.a[0]-p.a[0])*dq[1]-(q.a[1]-p.a[1])*dq[0])/(dp[0]*dq[1]-dp[1]*dq[0]),X=[p.a[0]+dp[0]*s,p.a[1]+dp[1]*s],j=((X[0]-q.a[0])*dq[0]+(X[1]-q.a[1])*dq[1])/lq;
+      if(j<-q.t||j>lq+q.t)return;const d=Math.hypot(X[0]-e[0],X[1]-e[1]);if(d<=q.t/2/Math.abs(cr)+p.t+.5&&d<bd){bd=d;best=X}});if(best){e[0]=best[0];e[1]=best[1]}})});
   list.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
   const walls=list.filter(p=>p.len>=1);
   const stairs=detectStairs(bin,W,H,pxin,ftPerPx,toW);
   // double lines inside a stair are its stringers or treads, not walls
   walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2];if(stairs.some(t=>inPoly(m[0],m[1],t.foot))){w.on=false;w.likely=false}});
-  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls,bin,W,pxin,ftPerPx,toW),stairs}}
+  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls.filter(w=>!w.px.ang),bin,W,pxin,ftPerPx,toW),stairs}}
+/* walls at the common angles of house plans (22.5, 30, 45, 60 and 67.5 degrees, either way): the black-and-white page is turned so that
+   angle runs across, and the same search for two long parallel lines a wall's thickness apart is made there; what it finds is turned
+   back. Square walls do not run across a turned page, so they are not found twice. Returns centerline ends in page pixels */
+function angledWalls(bin,W,H,minlen,tmin,tmax){const out=[];
+  for(const deg of[22.5,30,45,60,67.5,112.5,120,135,150,157.5]){const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),W2=Math.ceil(Math.abs(W*cs)+Math.abs(H*sn)),H2=Math.ceil(Math.abs(W*sn)+Math.abs(H*cs)),b2=new Uint8Array(W2*H2),cx=W/2,cy=H/2,cx2=W2/2,cy2=H2/2;
+    for(let y=0;y<H2;y++){const dy=y-cy2;let sx=cx-cx2*cs-dy*sn+.5,sy=cy-cx2*sn+dy*cs+.5;for(let x=0;x<W2;x++,sx+=cs,sy+=sn){if(sx<0||sy<0||sx>=W||sy>=H)continue;if(bin[(sy|0)*W+(sx|0)])b2[y*W2+x]=1}}
+    const S=strokes(b2,W2,H2,true,minlen).sort((p,q)=>p.r0-q.r0),cand=[],back=(x,y)=>[cx+(x-cx2)*cs-(y-cy2)*sn,cy+(x-cx2)*sn+(y-cy2)*cs];
+    for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const s=S[i],t=S[j],gap=t.r0-s.r1;if(gap>tmax)break;if(gap<1)continue;
+      const a=Math.max(s.a,t.a),b=Math.min(s.b,t.b);if(b-a<minlen)continue;const th=t.r1-s.r0+1;if(th<tmin||th>tmax)continue;cand.push({r0:s.r0,r1:t.r1,a,b,len:b-a})}
+    cand.sort((p,q)=>q.len-p.len);const keep=[];cand.forEach(p=>{if(keep.some(q=>Math.min(p.r1,q.r1)-Math.max(p.r0,q.r0)>0&&Math.min(p.b,q.b)-Math.max(p.a,q.a)>.5*p.len))return;keep.push(p)});
+    keep.forEach(p=>{const m=(p.r0+p.r1+1)/2;out.push({a:back(p.a,m),b:back(p.b,m),th:p.r1-p.r0+1,len:p.len,deg})})}
+  return out}
 /* stairs: five or more thin parallel lines of one length (2 to 5 ft, the stair width), evenly spaced 8 to 13 in apart (the treads).
    The drawing does not say which end is the bottom, so each stair is proposed rising away from its first line and marked to check */
 function detectStairs(bin,W,H,pxin,ftPerPx,toW){const out=[];
@@ -3518,7 +3540,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

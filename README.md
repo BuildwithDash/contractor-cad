@@ -98,6 +98,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Tag each page as floor plan, elevation, section, photos or other; the tag shows on the page's thumbnail and saves with the project, and wall recognition is refused on pages tagged elevation, section, photos or other (tests/regression.mjs)
 2. Assisted recognition
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)
+   - [x] Angled walls: walls at 22.5°, 30°, 45°, 60° and 67.5° either way (bays, clipped corners) are found by turning the page to each angle and searching there; their ends run to where they meet the square walls. Selected only when 4 ft or longer and of the usual thickness; openings are not read in angled walls yet (tests/regression.mjs)
    - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"
    - [x] Detect straight stairs (five or more evenly spaced tread lines of one length) and propose them with their width and tread depth; the direction is not known from a plan, so each detected stair is marked to check
    - [x] Add rooms in every enclosed space on a level, named from room labels read on the drawing (common room words such as KITCHEN or BEDROOM)

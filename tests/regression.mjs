@@ -937,6 +937,32 @@ r = await page.evaluate(() => {
 if (r.open) check(r.nOk && r.wBad && r.none === 3 && Math.abs(r.after - 20.5) < 1e-9 && r.fixed, 'traced walls are checked against the written dimensions on the page; a wall that differs can take the written length', r.note);
 else check(false, 'traced walls are checked against the written dimensions on the page', 'no page open');
 
+// ---- angled walls in PDF recognition ----
+{
+  // a plan at 1/4" = 1'-0" (18 pt per ft): a 12 ft wall across, then a 45 degree bay wall 8 ft long running down from its end;
+  // each wall is two lines 6 in (9 pt) apart
+  const L = (x0, y0, x1, y1) => `${x0.toFixed(3)} ${y0.toFixed(3)} m ${x1.toFixed(3)} ${y1.toFixed(3)} l S`, k = Math.SQRT1_2, e = [316 + 144 * k, 600 - 144 * k], o = 4.5 * k;
+  const body = ['1.5 w 0 0 0 RG', L(100, 604.5, 316, 604.5), L(100, 595.5, 316, 595.5), L(316 + o, 600 + o, e[0] + o, e[1] + o), L(316 - o, 600 - o, e[0] - o, e[1] - o)].join(' ');
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
+  let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((q, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${q}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(q => String(q).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.setInputFiles('#fpdf', { name: 'bay.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'latin1') });
+  let ok = true; try { await page.waitForFunction(() => window.__cad.UL.name === 'bay.pdf' && window.__cad.UL.page === 1 && window.__cad.UL.canvas, null, { timeout: 30000 }); } catch { ok = false; }
+  if (!ok) check(false, 'angled walls are recognized on a PDF plan', 'the PDF did not open');
+  else {
+    r = await page.evaluate(() => {
+      const c = window.__cad, U = c.UL; U.ftPerPt = 1 / 18; U.cal = true; const R = c.detectWalls(), W = R.list;
+      const ang = W.filter(w => w.px.ang), sq = W.filter(w => !w.px.ang && w.len > 10);
+      const a = ang[0], h = sq[0], dir = a && Math.atan2(a.b[1] - a.a[1], a.b[0] - a.a[0]) * 180 / Math.PI;
+      // the bay wall's top end meets the square wall's centerline end
+      const meet = a && h && Math.min(...[a.a, a.b].flatMap(p => [h.a, h.b].map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+      return { n: ang.length, dir, len: a && a.len, t: a && a.t, th: h && h.t, hl: h && h.len, meet, likely: a && a.likely };
+    });
+    check(r.n === 1 && Math.abs(Math.abs(r.dir) % 90 - 45) < 0.5 && Math.abs(r.len - 8) < 0.35 && Math.abs(r.t - r.th) < 1 / 12, 'a 45° wall on a PDF plan is proposed at its angle, length and thickness', r.n ? `${r.dir.toFixed(2)}°, ${(r.len * 12).toFixed(1)}" long, ${(r.t * 12).toFixed(2)}" thick (square wall ${(r.th * 12).toFixed(2)}")` : 'none found');
+    check(r.n === 1 && r.meet < 1 / 12, 'the angled wall meets the square wall at the corner', r.n ? `ends ${(r.meet * 12).toFixed(2)}" apart` : '');
+  }
+}
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);
