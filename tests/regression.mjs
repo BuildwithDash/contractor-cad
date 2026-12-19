@@ -677,6 +677,44 @@ r = await page.evaluate(() => {
 check(r.n === r.ext && Math.abs(r.sum - r.sumExp) < 1e-9 && r.segs === r.segsExp && Math.abs(r.first - r.firstExp) < 1e-9 && Math.abs(r.offset - 3) < 1e-9, 'exterior dimension strings run corner to corner through each opening centerline, 3 ft outside the wall', `south wall: ${r.segs} segments adding to ${(r.sum * 12).toFixed(3)}"`);
 check(r.dxf && r.lines === 1 && r.off === 0 && r.saved, 'dimension strings show in plan view and the DXF, and can be turned off');
 
+// ---- wall tool snaps: midpoints and points along walls ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
+  document.querySelector('[data-t="wall"]').click();
+  const cv = document.querySelector('canvas'), R = cv.getBoundingClientRect();
+  const scr = (x, z) => { const v = new c.cam.position.constructor(x, 0, z).project(c.cam); return [R.left + (v.x + 1) / 2 * R.width, R.top + (1 - v.y) / 2 * R.height]; };
+  const fire = (x, z) => { const [cx, cy] = scr(x, z); for (const t of ['pointermove', 'pointerdown', 'pointerup']) cv.dispatchEvent(new PointerEvent(t, { clientX: cx, clientY: cy, button: 0, bubbles: true })); cv.dispatchEvent(new MouseEvent('click', { clientX: cx, clientY: cy, button: 0, bubbles: true })); };
+  const esc = () => dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  const n0 = S.walls.length;
+  // near the middle of the north wall (0,0)-(30,0), then straight down: a partition starting at the midpoint
+  fire(15.08, 0.06); out.k1 = S.snapK; fire(15, 12); esc();
+  const w1 = S.walls[n0]; out.a1 = w1 && w1.a.slice();
+  // near a point along the north wall: the distance along it rounds to 1/16 in
+  fire(7.27, 0.07); out.k2 = S.snapK; fire(7.27, 6); esc();
+  const w2 = S.walls[n0 + 1]; out.a2 = w2 && w2.a.slice();
+  // the new wall meets the north wall at a T: its end stops at the north wall's inside face
+  const E = c.wallEnds(w1), t = c.wallT(S.walls.find(w => w.a[1] === 0 && w.b[1] === 0));
+  out.stop = Math.min(...E.a.map(Math.abs)); out.half = t / 2;
+  document.querySelector('[data-t="orbit"]') && document.querySelector('[data-t="orbit"]').click();
+  return out;
+});
+check(r.k1 === 'midpoint' && r.a1 && Math.abs(r.a1[0] - 15) < 1e-9 && Math.abs(r.a1[1]) < 1e-9 && Math.abs(r.stop - r.half) < 1e-9, 'the wall tool snaps to a wall\'s midpoint, and a wall started there meets it at a T', JSON.stringify(r.a1));
+check(r.k2 === 'on a wall' && r.a2 && Math.abs(r.a2[0] - 87.25 / 12) < 1e-9 && Math.abs(r.a2[1]) < 1e-9, 'the wall tool snaps to a point along a wall, rounded to 1/16 in', JSON.stringify(r.a2));
+
+// ---- extend and trim ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
+  const nw = (a, b) => ({ a, b, o: [], h: 8, frame: '2x4', int: 'drywall', ext: 'none', t: null, flip: false });
+  const w = nw([5, 8], [12, 8]), x = nw([20, 5], [35, 5]); S.walls.push(w, x); c.rebuild();
+  S.wsel = w; document.getElementById('swxb').click(); out.b = w.b.slice(); document.getElementById('swxa').click(); out.a = w.a.slice();
+  S.wsel = x; document.getElementById('swtb').click(); out.t = x.b.slice();
+  out.corner = c.wallReach(S.walls[0], 'a', false).err || '';
+  out.none = c.wallReach(x, 'b', true).err || '';
+  return out;
+});
+check(JSON.stringify(r.b) === '[18,8]' && JSON.stringify(r.a) === '[0,8]', 'extend runs a free wall end to the next wall centerline ahead', `${JSON.stringify(r.a)} to ${JSON.stringify(r.b)}`);
+check(JSON.stringify(r.t) === '[30,5]' && /corner/.test(r.corner) && /does not cross/.test(r.none), 'trim pulls a wall end back to the wall it crosses; shared corners are left alone', JSON.stringify(r.t));
+
 // ---- drawing set: sheets, scales, title block ----
 r = await page.evaluate(async () => {
   const c = window.__cad, S = c.S, out = {};

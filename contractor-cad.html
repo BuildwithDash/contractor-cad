@@ -249,6 +249,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <h3 class="libh">Move or copy</h3>
     <div class="pair"><div><label for="swdx">Right (− for left)</label><input id="swdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="swdz">Down the plan (− for up)</label><input id="swdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
     <div class="row"><button id="swmv">Move</button><button id="swcp">Copy</button></div>
+    <div class="row"><button id="swxa">Extend start</button><button id="swta">Trim start</button><button id="swxb">Extend end</button><button id="swtb">Trim end</button></div>
     <label for="swang">Turn about its middle (degrees, counterclockwise on the plan)</label><div class="row"><input id="swang" type="text" inputmode="decimal" autocomplete="off" style="width:90px" value="90"><button id="swrot">Turn</button></div>
     <p class="note" style="margin:2px 0 0">Moving a wall stretches the walls that meet its ends. A copy stands on its own, with copies of its doors and windows.</p>
     <div class="row"><button id="swflip">Flip exterior side</button><button id="swdel">Delete wall</button><button id="swdone">Done</button></div>
@@ -1663,6 +1664,16 @@ function groundPt(e){setRay(e);if(!ray.ray.intersectPlane(pl,pt))return null;
   const sn=S.snap;let x=q16(Math.round(pt.x/sn)*sn),z=q16(Math.round(pt.z/sn)*sn);
   if(S.start){const dx=x-S.start[0],dz=z-S.start[1];if(Math.abs(dz)<Math.abs(dx)*.09)z=S.start[1];else if(Math.abs(dx)<Math.abs(dz)*.09)x=S.start[0]}
   return[x,z]}
+/* the wall tool's snaps: a wall corner (from groundPt), else the middle of a wall, else the nearest point along a wall's centerline
+   (its distance from the wall's first point rounded to 1/16 in), so a new wall can start or end on an existing one and meet it at a
+   T; else the grid. S.snapK says which, for the hint */
+function wallPt(e){const g=groundPt(e);S.snapK='';if(!g)return null;const same=(p,q)=>Math.abs(p[0]-q[0])<1e-9&&Math.abs(p[1]-q[1])<1e-9;
+  if(S.walls.some(w=>same(w.a,g)||same(w.b,g))){S.snapK='corner';return g}
+  const tol=Math.max(.35,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*12:cam.position.distanceTo(pt)*.012),P=[pt.x,pt.z];let best=null,bd=tol;
+  S.walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2],d=Math.hypot(m[0]-P[0],m[1]-P[1]);if(d<bd){bd=d;best=m}});if(best){S.snapK='midpoint';return best}
+  bd=tol*.7;S.walls.forEach(w=>{const L=wlen(w);if(L<1e-6)return;const u=[(w.b[0]-w.a[0])/L,(w.b[1]-w.a[1])/L],sA=(P[0]-w.a[0])*u[0]+(P[1]-w.a[1])*u[1];if(sA<=.25||sA>=L-.25)return;
+    const d=Math.abs((P[0]-w.a[0])*u[1]-(P[1]-w.a[1])*u[0]);if(d<bd){bd=d;const s16=Math.round(sA*PER_FT)/PER_FT;best=[w.a[0]+u[0]*s16,w.a[1]+u[1]*s16]}});
+  if(best){S.snapK='on a wall';return best}return g}
 const cv=renderer.domElement;
 /* openings: shared fit check for placing and moving. skip is an opening to leave out of the overlap test */
 const oname=o=>o.type==='door'?'door':'window';
@@ -1704,9 +1715,9 @@ cv.addEventListener('pointermove',e=>{
   if(S.tool==='room'||S.tool==='hole'||S.tool==='deck'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.rstart){const a=rg.attributes.position,q=S.rstart;a.setXYZ(0,q[0],.06,q[1]);a.setXYZ(1,p[0],.06,q[1]);a.setXYZ(2,p[0],.06,p[1]);a.setXYZ(3,q[0],.06,p[1]);a.needsUpdate=true;rect.visible=true;
       msg((S.tool==='hole'?'Opening ':S.tool==='deck'?'Deck ':'Room ')+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
-  if(S.tool==='wall'||S.tool==='dim'){const p=S.tool==='dim'?(dimPt(e)||{}).p:groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+  if(S.tool==='wall'||S.tool==='dim'){const p=S.tool==='dim'?(dimPt(e)||{}).p:wallPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
-      msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
+      msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+(S.tool==='wall'&&S.snapK?', snapped to '+S.snapK:'')+'. Esc to finish.')}else if(S.tool==='wall'&&S.snapK)msg('Snapped to '+S.snapK+'.')}
 });
 /* drag the selected wall (Edit wall), room (Draw room) or fixture (Cabinets and fixtures) across the plan. The offset snaps to the
    snap setting; walls that meet a dragged wall stretch to follow it. Esc puts it back */
@@ -1747,7 +1758,7 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='dorm'){dormClick(e);return}
   if(S.tool==='deck'){deckClick(e);return}
   if(S.tool==='fx'){fxClick(e);return}
-  if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
+  if(S.tool==='wall'){const p=wallPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
     else{S.walls.push(newWall(S.start,p));S.start=p;rebuild()}}
   else if(S.tool==='dim'){const sp=dimPt(e);if(!sp)return;const p=sp.p;
@@ -1989,6 +2000,19 @@ function wallSet(w,na,nb){const moved=[];S.walls.forEach(q=>{if(q===w)return;['a
   if(bad){moved.forEach(([q,k,o])=>q[k]=o);return{bad:bad[0]}}
   w.a=na.slice();w.b=nb.slice();return{n:new Set(moved.map(m=>m[0])).size}}
 const shortMsg=q=>'That would make a connected wall too short'+(wlen(q)<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.';
+/* extend or trim one free end of a wall along its own line: extend runs it out to the nearest wall centerline ahead (within 100 ft);
+   trim pulls it back to the nearest wall centerline it crosses. Either way the end lands on that wall, which it then meets at a T */
+function wallReach(w,end,trim){const L=wlen(w);if(L<1e-6)return{err:'That wall has no length.'};const P=end==='a'?w.a:w.b,same=(p,q)=>Math.abs(p[0]-q[0])<1e-6&&Math.abs(p[1]-q[1])<1e-6;
+  if(S.walls.some(q=>q!==w&&(same(q.a,P)||same(q.b,P))))return{err:'That end is a corner shared with another wall. Extend or trim a free end.'};
+  // u points out of the chosen end; s is the distance from that end along u (negative: back into the wall)
+  const u=end==='b'?[(w.b[0]-w.a[0])/L,(w.b[1]-w.a[1])/L]:[(w.a[0]-w.b[0])/L,(w.a[1]-w.b[1])/L];let best=null;
+  S.walls.forEach(q=>{if(q===w||!shown(q))return;const d=[q.b[0]-q.a[0],q.b[1]-q.a[1]],den=u[0]*d[1]-u[1]*d[0];if(Math.abs(den)<1e-9)return;
+    const rx=q.a[0]-P[0],rz=q.a[1]-P[1],sv=(rx*d[1]-rz*d[0])/den,tq=(rx*u[1]-rz*u[0])/den;if(tq<-1e-9||tq>1+1e-9)return;
+    const ok=trim?sv<-1e-6&&sv>-L+.5:sv>1e-6&&sv<100;if(ok&&(!best||Math.abs(sv)<Math.abs(best)))best=sv});
+  if(best==null)return{err:trim?'This wall does not cross another wall it could be trimmed back to.':'There is no wall ahead of that end to extend to.'};
+  return{p:[P[0]+u[0]*best,P[1]+u[1]*best],by:best}}
+[['swxa','a',false],['swta','a',true],['swxb','b',false],['swtb','b',true]].forEach(([id,end,trim])=>{$(id).onclick=()=>{const w=S.wsel;if(!w)return;const r=wallReach(w,end,trim);if(r.err){msg(r.err);return}
+  w[end]=r.p;rebuild();showWall();msg((trim?'Trimmed ':'Extended ')+'by '+fmt(Math.abs(r.by))+'.')}});
 $('swmv').onclick=()=>{const w=S.wsel,d=offsetIn('sw');if(!w||!d)return;const r=wallShift(w,d);if(r.bad){msg(shortMsg(r.bad));return}rebuild();showWall();
   const n=r.n;msg('Wall moved '+offTxt(d)+(n?'; '+n+' connected wall'+(n===1?'':'s')+' stretched to meet it.':'.')+' Rooms and fixtures stay where they were.')};
 $('swrot').onclick=()=>{const w=S.wsel;if(!w)return;const a=+$('swang').value.replace(/[°\s]/g,'');if(!isFinite(a)||!a||Math.abs(a)>360){msg('Enter an angle from -360 to 360 degrees, like 90 or -45.');return}
@@ -3391,7 +3415,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

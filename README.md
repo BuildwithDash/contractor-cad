@@ -61,6 +61,8 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Drawing set with title blocks and named scales: one sheet per drawing (plans of every level, elevations, section, 3D view), each at the largest standard scale that fits the chosen paper; title block fields saved with the project (tests/regression.mjs)
 - [x] Level marks and an overall width dimension on elevations and the section: each level's floor and top of plate and the ridge, and the outside width of the building from that side (tests/regression.mjs)
 - [x] Exterior dimension strings on the plan, printed plan and DXF: corner to corner through every door and window centerline, 3 ft outside each exterior wall; a setting turns them off (tests/regression.mjs)
+- [x] Wall tool snaps to wall midpoints and to points along walls (1/16 in), so a new wall meets an existing one at a T; the hint names the snap (tests/regression.mjs)
+- [x] Extend and trim: a free wall end runs out to the next wall ahead or back to the wall it crosses (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 
