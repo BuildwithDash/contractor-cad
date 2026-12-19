@@ -1034,6 +1034,26 @@ r = await page.evaluate(() => {
 });
 check(r.priced && r.kept && r.back, 'an upper level\'s floor framing and subfloor can be marked existing: listed, not priced, and saved', JSON.stringify(r));
 
+// ---- rails around stair landings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); document.getElementById('lvadd').click(); S.lv = 0;
+  const run = st => { S.levels[0].stairs = [st]; c.rebuild(); const G = c.stairGeo(0, st), M = []; c.root.traverse(o => { if (o.isMesh && o.userData.rail && o.userData.rail.startsWith('land')) M.push(o); }); return { G, M }; };
+  const out = {};
+  // L turning left, guard on the right (the outside of the turn): from the first flight's guard end to the far corner, then to the second flight
+  { const st = { x: 5, z: 10, dir: 0, w: 3, tread: 10, maxr: 7.75, turn: 'l', at: 7, rr: 'guard' }, { G, M } = run(st), [F1, F2] = G.flights, v = 1.5 - 1.75 / 12, H = 3;
+    const A = F1.P(F1.m * G.t, v), C = F2.P(0, v), rails = M.filter(o => o.userData.rail === 'landrail'), mid = (p, q, y) => [(p[0] + q[0]) / 2, y, (p[1] + q[1]) / 2];
+    const B = [A[0] + G.d[0] * ((C[0] - A[0]) * G.d[0] + (C[1] - A[1]) * G.d[1]), A[1] + G.d[1] * ((C[0] - A[0]) * G.d[0] + (C[1] - A[1]) * G.d[1])];
+    const want = [mid(A, B, G.landH + H), mid(B, C, G.landH + H)], has = p => rails.some(o => { const q = o.getWorldPosition(new o.position.constructor()); return Math.hypot(q.x - p[0], q.y - p[1], q.z - p[2]) < 1e-6; });
+    const need = [[A, B], [B, C]].reduce((n, [p, q]) => n + Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) * 12 / 5.375) - 1, 0);
+    out.L = { need, rails: rails.length, at: want.every(has), newels: M.filter(o => o.userData.rail === 'landnewel').length, bal: M.filter(o => o.userData.rail === 'landbaluster').length };
+    // the inside of the turn (left) gets nothing, and a stair without a turn has no landing rail
+    out.inside = run({ ...st, rr: undefined, rl: 'guard' }).M.length; out.straight = run({ ...st, turn: undefined }).M.length; }
+  // U turning left, guard on the right: around both far corners
+  { const { M } = run({ x: 5, z: 6, dir: 0, w: 3, tread: 10, maxr: 7.75, turn: 'ul', at: 7, rr: 'guard' }); out.U = { rails: M.filter(o => o.userData.rail === 'landrail').length, newels: M.filter(o => o.userData.rail === 'landnewel').length }; }
+  return out;
+});
+check(r.L.rails === 3 && r.L.at && r.L.newels === 1 && r.L.bal === r.L.need && r.inside === 0 && r.straight === 0 && r.U.rails === 4 && r.U.newels === 2, 'the guard on the outside of a turn runs on around the landing to the next flight (L: one corner, U: two)', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

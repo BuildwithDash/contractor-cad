@@ -39,7 +39,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Scope for stairs (new, existing, demolish, not in contract) | Done, tested (122 checks) | 2f209f8 |
 | 2026-12-19 | Scope per roof section; fixed the roof section panel, which never opened because the building section's panel function had the same name (since e1f368b) | Done, tested (124 checks) | 69a723f |
 | 2026-12-19 | Source guard test: no function declared twice, no regex lookbehind (older iPad Safari) | Done (125 checks) | 4bc43c8 |
-| 2026-12-19 | Scope for floor framing per level | Done, tested (126 checks) | this commit |
+| 2026-12-19 | Scope for floor framing per level | Done, tested (126 checks) | 9fd846a |
+| 2026-12-19 | Rails and guards continue around L and U landings; stairwell guard balusters respaced (centers were up to 5.7", leaving more than 4" clear) | Done, tested (127 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -86,7 +87,9 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders, pitch per side on hip roofs, attic rooms.
+Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), pitch per side on hip roofs, attic rooms.
+
+Deferred, needs an owner decision: winders. In an L stair with no well, winder treads that radiate from the inside corner are only about 6 1/4" deep at the 12" walkline (three 30-degree treads), short of IRC R311.7.5.2.1 (10" at the walkline, 6" at any point). A compliant layout needs the treads to radiate from a point outside the stair, a newel or a wider stair; which one to model is a design choice, so winders are not added until it is made.
 
 Phase 4, in order:
 1. Walls at other angles (only the common angles are searched).
