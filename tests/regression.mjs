@@ -715,6 +715,24 @@ r = await page.evaluate(() => {
 check(JSON.stringify(r.b) === '[18,8]' && JSON.stringify(r.a) === '[0,8]', 'extend runs a free wall end to the next wall centerline ahead', `${JSON.stringify(r.a)} to ${JSON.stringify(r.b)}`);
 check(JSON.stringify(r.t) === '[30,5]' && /corner/.test(r.corner) && /does not cross/.test(r.none), 'trim pulls a wall end back to the wall it crosses; shared corners are left alone', JSON.stringify(r.t));
 
+// ---- offset walls ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
+  const north = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0), t = c.wallT(north);
+  S.wsel = north; c.setWall(north); const sel = document.getElementById('swos'); const n0 = S.walls.length;
+  const cw = c.wallOffset(north, 10, north.b[0] > north.a[0] ? 'p' : 'm', 'clear');
+  out.z = cw.a[1]; out.zExp = 10 + t; out.clear = (cw.a[1] - c.wallT(cw) / 2) - (north.a[1] + t / 2);
+  out.noOps = cw.o.length === 0; out.same = cw.frame === north.frame && cw.ext === north.ext && cw.h === north.h;
+  const cc = c.wallOffset(north, 10, north.b[0] > north.a[0] ? 'p' : 'm', 'center'); out.zc = cc.a[1];
+  // the button adds the copy and selects it
+  document.getElementById('swod').value = "10'"; document.getElementById('swor').value = 'clear';
+  const opts = [...sel.options].map(o => o.textContent); out.opts = opts; sel.value = [...sel.options].find(o => o.textContent === 'south').value;
+  document.getElementById('swof').click(); out.added = S.walls.length === n0 + 1 && S.wsel === S.walls[n0] && Math.abs(S.walls[n0].a[1] - (10 + t)) < 1e-9;
+  return out;
+});
+check(Math.abs(r.z - r.zExp) < 1e-9 && Math.abs(r.clear - 10) < 1e-9 && Math.abs(r.zc - 10) < 1e-9 && r.noOps && r.same, 'an offset copy sits 10 ft clear (face to face) or 10 ft on centers, with the same assembly and no openings', `clear ${(r.clear * 12).toFixed(3)}"`);
+check(r.opts.includes('south') && r.opts.includes('north') && r.added, 'the offset sides are named by compass direction and the copy is selected', r.opts.join('/'));
+
 // ---- drawing set: sheets, scales, title block ----
 r = await page.evaluate(async () => {
   const c = window.__cad, S = c.S, out = {};

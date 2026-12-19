@@ -63,6 +63,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Exterior dimension strings on the plan, printed plan and DXF: corner to corner through every door and window centerline, 3 ft outside each exterior wall; a setting turns them off (tests/regression.mjs)
 - [x] Wall tool snaps to wall midpoints and to points along walls (1/16 in), so a new wall meets an existing one at a T; the hint names the snap (tests/regression.mjs)
 - [x] Extend and trim: a free wall end runs out to the next wall ahead or back to the wall it crosses (tests/regression.mjs)
+- [x] Offset copy: a selected wall copied parallel at a typed distance, clear (finished face to finished face) or on centers, to the side named by compass direction (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 

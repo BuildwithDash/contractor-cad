@@ -249,6 +249,9 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <h3 class="libh">Move or copy</h3>
     <div class="pair"><div><label for="swdx">Right (− for left)</label><input id="swdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="swdz">Down the plan (− for up)</label><input id="swdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
     <div class="row"><button id="swmv">Move</button><button id="swcp">Copy</button></div>
+    <h3 class="libh">Offset</h3>
+    <div class="pair"><div><label for="swod">Distance</label><input id="swod" type="text" autocomplete="off" spellcheck="false" value="10'-0&quot;"></div><div><label for="swos">Side</label><select id="swos"></select></div></div>
+    <div class="pair"><div><label for="swor">Measured</label><select id="swor"><option value="clear">Clear, face to face</option><option value="center">Centerline to centerline</option></select></div><div><button id="swof" style="margin-top:20px">Offset copy</button></div></div>
     <div class="row"><button id="swxa">Extend start</button><button id="swta">Trim start</button><button id="swxb">Extend end</button><button id="swtb">Trim end</button></div>
     <label for="swang">Turn about its middle (degrees, counterclockwise on the plan)</label><div class="row"><input id="swang" type="text" inputmode="decimal" autocomplete="off" style="width:90px" value="90"><button id="swrot">Turn</button></div>
     <p class="note" style="margin:2px 0 0">Moving a wall stretches the walls that meet its ends. A copy stands on its own, with copies of its doors and windows.</p>
@@ -1880,6 +1883,7 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
   rebuild();showWall();msg(hit.length?'Applied the new-wall settings to '+hit.length+' '+(ext?'exterior':'interior')+' wall'+(hit.length===1?'':'s')+'.':'There are no '+(ext?'exterior':'interior')+' walls to apply these settings to.')};
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
+  {const sd=wallSides(w),keep=$('swos').value;$('swos').innerHTML='<option value="p">'+sd.p+'</option><option value="m">'+sd.m+'</option>';if(keep)$('swos').value=keep}
   $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · outside '+fmt(wallLenAt(w,'out'))+', inside '+fmt(wallLenAt(w,'in'))+' finished · framing '+fmt(wallLenAt(w,'fout'))+' outside, '+fmt(wallLenAt(w,'fin'))+' inside · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
   $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk;$('swrt').checked=!!w.rt}
 $('swrt').onchange=e=>{if(!S.wsel)return;if(e.target.checked)S.wsel.rt=true;else delete S.wsel.rt;rebuild();showWall()};
@@ -2000,6 +2004,14 @@ function wallSet(w,na,nb){const moved=[];S.walls.forEach(q=>{if(q===w)return;['a
   if(bad){moved.forEach(([q,k,o])=>q[k]=o);return{bad:bad[0]}}
   w.a=na.slice();w.b=nb.slice();return{n:new Set(moved.map(m=>m[0])).size}}
 const shortMsg=q=>'That would make a connected wall too short'+(wlen(q)<.5?'':' for its openings')+'. Move it a different way, or shorten the connected wall first.';
+/* offset: a parallel copy of the wall, with the same height and assembly but no openings, a set distance to one side, measured
+   face to face (clear) or centerline to centerline. Sides are named by the compass direction of the wall's normals */
+const compass=v=>Math.abs(v[1])>=Math.abs(v[0])?(v[1]<0?'north':'south'):(v[0]>0?'east':'west');
+function wallSides(w){const L=wlen(w)||1,n=[-(w.b[1]-w.a[1])/L,(w.b[0]-w.a[0])/L];return{n,p:compass(n),m:compass([-n[0],-n[1]])}}
+function wallOffset(w,dist,side,how){const L=wlen(w);if(L<1e-6||!(dist>0))return null;const {n}=wallSides(w),sg=side==='m'?-1:1,cd=how==='clear'?dist+wallT(w):dist;
+  const c=JSON.parse(JSON.stringify(w));c.o=[];delete c.chk;c.a=[w.a[0]+n[0]*sg*cd,w.a[1]+n[1]*sg*cd];c.b=[w.b[0]+n[0]*sg*cd,w.b[1]+n[1]*sg*cd];return c}
+$('swof').onclick=()=>{const w=S.wsel;if(!w)return;const d=parseLen($('swod').value);if(d===null||d<=0||d>200){msg('Enter a distance like 10\'-0".');return}
+  const c=wallOffset(w,q16(d),$('swos').value,$('swor').value);if(!c)return;S.walls.push(c);setWall(c);msg('Offset copy '+fmt(q16(d))+' '+($('swor').value==='clear'?'clear':'on centers')+' to the '+$('swos').selectedOptions[0].textContent+'. The copy is selected.')};
 /* extend or trim one free end of a wall along its own line: extend runs it out to the nearest wall centerline ahead (within 100 ft);
    trim pulls it back to the nearest wall centerline it crosses. Either way the end lands on that wall, which it then meets at a T */
 function wallReach(w,end,trim){const L=wlen(w);if(L<1e-6)return{err:'That wall has no length.'};const P=end==='a'?w.a:w.b,same=(p,q)=>Math.abs(p[0]-q[0])<1e-6&&Math.abs(p[1]-q[1])<1e-6;
@@ -3415,7 +3427,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
