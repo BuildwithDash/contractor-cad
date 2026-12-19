@@ -300,6 +300,15 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note" id="pni" style="margin:4px 0"></p>
     <div class="row"><button id="pndone">Done</button><button id="pndel">Remove</button></div></div>
   <div class="row"><button id="rsec">Pitch per side and ridge</button><button id="rdel">Remove roof</button></div>
+  <h2>Foundation</h2>
+  <label for="fdt">Type</label><select id="fdt"><option value="">None</option><option value="slab">Slab on grade (stem wall and footing)</option><option value="crawl">Crawlspace</option><option value="basement">Full basement</option></select>
+  <div id="fdw" hidden>
+    <div class="pair"><div><label for="fdfw">Footing width</label><input id="fdfw" type="text" autocomplete="off" spellcheck="false"></div><div><label for="fdft">Footing thickness</label><input id="fdft" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <div class="pair"><div><label for="fdwt">Foundation wall thickness</label><input id="fdwt" type="text" autocomplete="off" spellcheck="false"></div><div><label for="fdrv">Above grade</label><input id="fdrv" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <div class="pair"><div><label for="fdfr">Frost depth below grade</label><input id="fdfr" type="text" autocomplete="off" spellcheck="false"></div><div id="fdffw"><label for="fdff">First floor framing depth</label><input id="fdff" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <div class="pair"><div id="fdbhw"><label for="fdbh">Basement wall height</label><input id="fdbh" type="text" autocomplete="off" spellcheck="false"></div><div id="fdstw"><label for="fdst">Slab thickness</label><input id="fdst" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <p class="note" id="fdi" style="margin:4px 0"></p>
+  </div>
   <h2>View</h2>
   <div class="seg"><button id="mModel" aria-pressed="true">Model</button><button id="mReal" aria-pressed="false">Realistic</button></div>
   <div class="row"><button id="present" title="Full-window Realistic view for showing a homeowner, with before and after">Present</button></div>
@@ -978,6 +987,7 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,color:0xc9a27a},tile
   carpet:{name:'Carpet',tex:'carpet',tile:3,color:0xa49b8e},vinyl:{name:'Vinyl plank',tex:'vinyl',tile:5,color:0xcfc3b0},concrete:{name:'Sealed concrete',tex:'concrete',tile:6,color:0xb3b2ad}};
 /* every price in the takeoff, editable in the Edit rates panel */
 const RATES=[
+ ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
  ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
@@ -987,7 +997,7 @@ const RATES=[
  ['Interiors','cabbase','Base cabinets','ft',300],['Interiors','cabwall','Wall cabinets','ft',220],['Interiors','cabtall','Tall cabinet','each',1100],['Interiors','vanity','Bathroom vanity','each',700],['Interiors','ctquartz','Quartz countertop','sq ft',85],['Interiors','ctlam','Laminate countertop','sq ft',35],['Interiors','ctbutcher','Butcher block countertop','sq ft',60],['Interiors','sink','Sink and faucet','each',450],['Interiors','toilet','Toilet','each',400],['Interiors','tub','Bathtub','each',900],['Interiors','shower','Shower (base, valve, glass)','each',1800],['Interiors','range','Range allowance','each',1400],['Interiors','fridge','Refrigerator allowance','each',2200],['Interiors','dw','Dishwasher allowance','each',800],['Demolition','demofix','Remove a cabinet, fixture or appliance','each',120],
  ['Floors','hardwood','Hardwood','sq ft',8.5],['Floors','tile','Ceramic tile','sq ft',7],['Floors','carpet','Carpet','sq ft',4],['Floors','vinyl','Vinyl plank','sq ft',3.5],['Floors','concrete','Sealed concrete','sq ft',1.5],
  ['Waste factors','wSheet','Drywall, sheathing and subfloor sheets','%',10,50],['Waste factors','wUnder','Roof underlayment','%',10,50],['Waste factors','wRoof','Roofing, gable roof','%',10,50],['Waste factors','wRoofCut','Roofing, roof with hips or valleys','%',15,50],
- ['Waste factors','wTrim','Fascia, rake boards and drip edge','%',5,50],['Waste factors','wCasing','Door and window casing','%',10,50],['Waste factors','wFloor','Flooring','%',10,50],
+ ['Waste factors','wTrim','Fascia, rake boards and drip edge','%',5,50],['Waste factors','wConc','Concrete','%',5,50],['Waste factors','wCasing','Door and window casing','%',10,50],['Waste factors','wFloor','Flooring','%',10,50],
  ['Labor, % of materials','lFrame','Framing','%',0,500],['Labor, % of materials','lOpen','Doors and windows','%',0,500],['Labor, % of materials','lExt','Exterior','%',0,500],['Labor, % of materials','lRoof','Roof','%',0,500],['Labor, % of materials','lInt','Interior','%',0,500]];
 const RATE_MAX=Object.fromEntries(RATES.map(q=>[q[1],q[5]??1e6]));
 const DEFAULT_RATES=Object.fromEntries(RATES.map(q=>[q[1],q[4]]));
@@ -1014,6 +1024,38 @@ function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<
   const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
 /* the slab follows each closed building outline, out to the outside face of its exterior walls */
 const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)));
+/* ---------- foundations: under the closed building outlines of the first level ----------
+   Slab: a slab on grade over a stem wall and footing. Crawlspace and basement: foundation walls under the first floor framing, on a
+   footing. The foundation wall's outside face is flush with the outside of the walls above; the footing is centered under it.
+   Heights are from the top of the first floor (y = 0); grade is `reveal` below it. Typical layout values, not an engineered design */
+const FDN={slab:'Slab on grade',crawl:'Crawlspace',basement:'Full basement'};
+const fdnNew=type=>({type,fw:20/12,fth:8/12,wt:8/12,rev:8/12,frost:42/12,bh:8,st:4/12,ff:10/12});
+/* a polygon moved inward by d (outward when d < 0): each corner where its two moved edges meet */
+function insetPoly(P,d){const go=k=>P.map((b,i)=>{const n=P.length,a=P[(i-1+n)%n],c=P[(i+1)%n],u1=[b[0]-a[0],b[1]-a[1]],u2=[c[0]-b[0],c[1]-b[1]],l1=Math.hypot(...u1)||1,l2=Math.hypot(...u2)||1;
+    const p1=[b[0]-u1[1]/l1*d*k,b[1]+u1[0]/l1*d*k],p2=[b[0]-u2[1]/l2*d*k,b[1]+u2[0]/l2*d*k],den=u1[0]*u2[1]-u1[1]*u2[0];
+    if(Math.abs(den)<1e-9*l1*l2)return p1;const t=((p2[0]-p1[0])*u2[1]-(p2[1]-p1[1])*u2[0])/den;return[p1[0]+u1[0]*t,p1[1]+u1[1]*t]});
+  const A=go(1);return(Math.abs(parea(A))<Math.abs(parea(P)))===(d>0)?A:go(-1)}
+/* the parts of the foundation under one outline: rings [outer, inner, bottom, top] and slabs [polygon, bottom, top] */
+function fdnParts(P0){const f=S.fdn,O=parea(P0)>0?P0:P0.slice().reverse(),ring=[],slab=[];
+  const wall=(y0,y1)=>{if(y1>y0+1e-6)ring.push([O,insetPoly(O,f.wt),y0,y1,'wall'])},foot=(y0)=>ring.push([insetPoly(O,(f.wt-f.fw)/2),insetPoly(O,(f.wt+f.fw)/2),y0,y0+f.fth,'footing']);
+  if(f.type==='slab'){const fb=-(f.rev+f.frost);foot(fb);wall(fb+f.fth,-f.st);slab.push([O,-f.st,0,'slab'])}
+  else if(f.type==='crawl'){const fb=-(f.rev+f.frost);foot(fb);wall(fb+f.fth,-f.ff)}
+  else{const ft=-f.ff-f.bh;foot(ft-f.fth);wall(ft,-f.ff);slab.push([insetPoly(O,f.wt),ft-f.st,ft,'slab'])}
+  return{ring,slab,O}}
+function fdnCalc(){if(!S.fdn||!PLAN.outlines.length)return null;const f=S.fdn,r={foot:0,wall:0,slab:0,footL:0,per:0,corners:0,slabA:0};
+  PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;const{ring,slab,O}=fdnParts(Q);r.per+=perim(O);r.corners+=O.filter((b,i)=>{const n=O.length,a=O[(i-1+n)%n],c=O[(i+1)%n];return Math.abs((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]))>1e-6}).length;
+    ring.forEach(([a,b,y0,y1,k])=>{const v=(Math.abs(parea(a))-Math.abs(parea(b)))*(y1-y0);if(k==='footing'){r.foot+=v;r.footL+=perim(insetPoly(O,f.wt/2))}else r.wall+=v});
+    slab.forEach(([q,y0,y1])=>{r.slab+=Math.abs(parea(q))*(y1-y0);r.slabA+=Math.abs(parea(q))})});
+  r.bolts=Math.ceil(r.per/6)+r.corners;r.frostOk=f.type!=='basement'||f.ff+f.bh+f.fth>=f.rev+f.frost-1e-9;return r}
+function buildFdn(){if(!S.fdn||!PLAN.outlines.length)return null;const g=new THREE.Group(),m=S.real?pbr('concrete',.5):new THREE.MeshStandardMaterial({color:0xb4b8ba,roughness:1});
+  const ext=(sh,y0,y1,tag)=>{const geo=new THREE.ExtrudeGeometry(sh,{depth:y1-y0,bevelEnabled:false});geo.rotateX(-Math.PI/2);geo.translate(0,y0,0);const o=new THREE.Mesh(geo,m);o.castShadow=o.receiveShadow=true;o.userData.fdn=tag;g.add(o)};
+  const shp=P=>new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));
+  PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;const{ring,slab}=fdnParts(Q);
+    ring.forEach(([a,b,y0,y1,k])=>{const sh=shp(a);sh.holes.push(new THREE.Path(b.map(p=>new THREE.Vector2(p[0],-p[1]))));ext(sh,y0,y1,k)});
+    slab.forEach(([q,y0,y1,k])=>ext(shp(q),y0,y1,k));
+    // the first floor's rim joist and subfloor between the foundation and the walls, covered by the walls' exterior finish
+    if(S.fdn.type!=='slab'){const RB=roofBase(),O=parea(Q)>0?Q:Q.slice().reverse(),sh=shp(O);sh.holes.push(new THREE.Path(insetPoly(O,RB.T).map(p=>new THREE.Vector2(p[0],-p[1]))));
+      const geo=new THREE.ExtrudeGeometry(sh,{depth:S.fdn.ff,bevelEnabled:false});geo.rotateX(-Math.PI/2);geo.translate(0,-S.fdn.ff,0);const o=new THREE.Mesh(geo,extMat(RB.ext,false));o.castShadow=o.receiveShadow=true;o.userData.fdn='rim';g.add(o)}});return g}
 function buildFloor(){
   if(!PLAN.outlines.length)return null;const g=new THREE.Group();
   PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;
@@ -1084,11 +1126,11 @@ function rebuild(){followWalls();lvElevs();msPrune();
   if(S.ssel&&!LV().stairs.includes(S.ssel)){S.ssel=null;$('stp').hidden=true}
   if(S.fsel&&!LV().fx.includes(S.fsel)){S.fsel=null;$('fxs').hidden=true}
   if(S.dsel&&!LV().dl.includes(S.dsel)){S.dsel=null;$('dmp').hidden=true}
-  const act=S.lv,rl=roofLevel();RS=[];PEN=[];
+  const act=S.lv,rl=roofLevel();RS=[];PEN=[];ground.position.y=S.fdn?-S.fdn.rev:-.3;grid.position.y=ground.position.y+.01;
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
   eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
-    const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);
+    const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);if(i===0){const fd=buildFdn();fd&&g.add(fd)}
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
     const il=buildInterior(i);il&&g.add(il);
@@ -1099,7 +1141,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
     if(i!==act)g.traverse(o=>{delete o.userData.wi;delete o.userData.oi;delete o.userData.ri;delete o.userData.si;delete o.userData.fi});
     root.add(g)});
   buildLabels();$('rfsc').value=scopeOf(S.roof);$('rfsc').disabled=!S.roof;
-  if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}takeoff();lvPanel();autosave();
+  if(S.rsel&&!S.rooms.includes(S.rsel)){S.rsel=null;$('roomp').hidden=true}takeoff();lvPanel();showFdn();autosave();
 }
 /* upper floors: framing under the walls' outside faces and under rooms drawn outside them (a loft), less stairwells and open-to-below */
 function deckHoles(i){const H=S.levels[i].holes.map(h=>h.pts),B=S.levels[i-1];if(B)B.stairs.forEach(s=>{const G=stairGeo(i-1,s);if(G.n)H.push(G.foot)});return H}
@@ -1284,7 +1326,7 @@ function takeoff(){
      bottom plate and double top plate; drywall on the interior face (both faces of an interior wall); sheathing, insulation and finish
      outside. Existing and out-of-contract work is not priced; demolition is listed on its own */
   let L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0],out:[0,0,0,0]};
-  const G={sum:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
+  const G={sum:[],fdn:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
   eachLevel(()=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w);
     if(ws==='demo'){dW++;dL+=l;dA+=l*w.h;return}
     if(ws!=='new')kept[ws][0]++;
@@ -1373,7 +1415,14 @@ function takeoff(){
   G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn]);
   const kt=k=>{const q=kept[k],r=S.roof&&scopeOf(S.roof)===k,p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),r&&'the roof'].filter(Boolean);return p.join(', ')};
   if(kt('existing'))G.sum.push(['Existing to remain, not priced',kt('existing')]);if(kt('out'))G.sum.push(['Not in contract, not priced',kt('out')]);
-  const H={open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
+  const FC=fdnCalc();if(FC){const f=S.fdn,cy=v=>v/27,tot=cy(FC.foot+FC.wall+FC.slab)*W('wConc'),n=Math.ceil(tot*4)/4,rb=Math.ceil(FC.footL*2*1.1);
+    c.fdnconc=n*R('concrete');G.fdn.push([FDN[f.type]+': concrete, footing '+cy(FC.foot).toFixed(2)+', walls '+cy(FC.wall).toFixed(2)+(FC.slab?', slab '+cy(FC.slab).toFixed(2):'')+' cu yd ('+n+' cu yd ordered)',usd(c.fdnconc)]);
+    c.fdnrebar=rb*R('rebar');G.fdn.push(['#4 rebar, two bars continuous in the footing with 10% for laps ('+rb+' ft)',usd(c.fdnrebar)]);
+    c.fdnbolt=FC.bolts*R('abolt');G.fdn.push(['Anchor bolts, ½ in at 6 ft on center and near corners ('+FC.bolts+')',usd(c.fdnbolt)]);
+    const sl=Math.ceil(FC.per);c.fdnsill=sl*R('sill');G.fdn.push(['Pressure-treated sill plate ('+sl+' ft)',usd(c.fdnsill)]);
+    if(FC.slabA){const gv=Math.ceil(FC.slabA*(4/12)/27*4)/4;c.fdngravel=gv*R('gravel');G.fdn.push(['Gravel under the slab, 4 in ('+gv+' cu yd)',usd(c.fdngravel)])}
+    if(!FC.frostOk)G.fdn.push(['The footing bottom is above the frost depth you set: deepen the basement walls or check the frost depth','']);}
+  const H={fdn:'Foundation',open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
   const rows=G.sum.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`);
   Object.keys(H).forEach(k=>{if(!G[k].length)return;rows.push(`<tr class="h"><td colspan="2">${H[k]}</td></tr>`,...G[k].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))});
   const mat=Object.values(c).reduce((a,b)=>a+b,0),lab=laborOf(c);
@@ -1777,7 +1826,7 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 /* rates panel */
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
-const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$)/],
+const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$)/],
   ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
@@ -1891,7 +1940,7 @@ $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>histGo(true);$('redo').onclick=()=>histGo(false);
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
   const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();histGo(!e.shiftKey)}else if(k==='y'){e.preventDefault();histGo(false)}});
-$('clear').onclick=()=>{S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
+$('clear').onclick=()=>{S.fdn=null;S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
 function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
@@ -2086,7 +2135,7 @@ $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):n
   const X=(a,b,o)=>({...newWall(a,b),o,h:8,frame:'2x6',int:'drywall',ext:'plaster'});S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();
   S.walls=[X([0,0],[30,0],[O('door',8),O('window',21)]),X([30,0],[30,20],[O('window',10)]),X([30,20],[0,20],[O('window',7),O('window',22)]),
    X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',pts:rectPts(0,0,18,20)},{name:'Bedroom',floor:'carpet',pts:rectPts(18,0,30,20)}];S.rsel=null;$('roomp').hidden=true;
-  S.start=null;setRoof($('rs').value);frame(false)};
+  S.start=null;S.roof=null;S.fdn=null;setRoof($('rs').value);frame(false)};
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);const as=r.width/Math.max(r.height,1);ocam.left=-PH*as;ocam.right=PH*as;ocam.top=PH;ocam.bottom=-PH;ocam.updateProjectionMatrix();pcam.aspect=as;pcam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
@@ -2137,6 +2186,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
+  foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
   rates:{...S.rates},
   photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
   rooms:roomsJ(L0.rooms),
@@ -2185,11 +2235,13 @@ function fromJSON(d){
     const r=f.reference,q=r&&{q:(Array.isArray(r.corners)&&r.corners.length===4?r.corners:[]).map(ip),W:num(r.width,.01,1000),H:num(r.height,.01,1000)};if(q&&q.q.length!==4)throw new Error('a photo reference needs 4 corners');
     if(typeof f.data==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(f.data)&&!PHOTOS[f.id]){PHOTOS[f.id]={data:f.data};photoKeep(f.id,String(f.name||'photo').slice(0,80),f.data)}
     return{id:f.id,name:String(f.name||'Photo').slice(0,80),w:num(f.width,1,1e5),h:num(f.height,1,1e5),ref:q||null,m:(Array.isArray(f.measurements)?f.measurements:[]).slice(0,200).map(m=>{if(!Array.isArray(m)||m.length!==2)throw new Error('a photo measurement needs 2 points');return m.map(ip)})}});
+  const F0=d.foundation,fdn=F0&&FDN[F0.type]?{type:F0.type,fw:num(F0.footingWidth,1,6),fth:num(F0.footingThickness,.5,3),wt:num(F0.wallThickness,.5,2),rev:num(F0.aboveGrade,0,4),frost:num(F0.frostDepth,0,10),ff:num(F0.floorFramingDepth,.25,3),bh:num(F0.basementWallHeight,4,12),st:num(F0.slabThickness,1/4,1)}:null;
+  if(F0&&!FDN[F0.type])throw new Error('the foundation type is not known');
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
-  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
+  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
@@ -2737,6 +2789,16 @@ $('pnt').onchange=pnSet('pnt',(it,v,t)=>t===''?(it.top=null,true):v===null||v<1|
 $('pnm').onchange=()=>{if(S.psel){S.psel.mat=$('pnm').value;rebuild()}};
 $('pndone').onclick=()=>{S.psel=null;$('pnp').hidden=true;rebuild()};
 $('pndel').onclick=()=>{const A=roofItems(),i=A.indexOf(S.psel);if(i<0)return;const k=A[i].kind;A.splice(i,1);S.psel=null;$('pnp').hidden=true;rebuild();msg((k==='sky'?'Skylight':'Chimney')+' removed.')};
+/* ---------- foundation panel ---------- */
+var FDF={fdfw:['fw',1,6],fdft:['fth',.5,3],fdwt:['wt',.5,2],fdrv:['rev',0,4],fdfr:['frost',0,10],fdff:['ff',.25,3],fdbh:['bh',4,12],fdst:['st',1/4,1]};
+function showFdn(){if(!FDF)return;const f=S.fdn;$('fdt').value=f?f.type:'';$('fdw').hidden=!f;if(!f)return;Object.keys(FDF).forEach(id=>{if(document.activeElement!==$(id))$(id).value=fmt(f[FDF[id][0]])});
+  $('fdffw').hidden=f.type==='slab';$('fdbhw').hidden=f.type!=='basement';$('fdstw').hidden=f.type==='crawl';const FC=fdnCalc(),w=[];
+  if(f.fw<1-1e-9||f.fth<.5-1e-9)w.push('The IRC minimum footing is 12 in wide and 6 in thick (R403.1.1); size it from IRC Table R403.1 for your loads and soil.');
+  if(f.rev<8/12-1e-9)w.push('Wood framing within 8 in of exposed ground must be pressure treated (IRC R317.1).');
+  if(FC&&!FC.frostOk)w.push('The footing bottom is above the frost depth.');
+  $('fdi').style.color=w.length?'#b45309':'';$('fdi').textContent=(FC?'Concrete '+((FC.foot+FC.wall+FC.slab)/27).toFixed(2)+' cu yd before waste. ':'Draw closed outside walls to place it. ')+w.join(' ')+' Typical layout values, not an engineered design: footing size depends on loads and soil bearing (IRC R403.1), and the frost depth comes from your building department.'}
+$('fdt').onchange=e=>{const t=e.target.value;S.fdn=t?{...(S.fdn||fdnNew(t)),type:t}:null;rebuild();showFdn()};
+Object.keys(FDF).forEach(id=>{$(id).onchange=()=>{const f=S.fdn;if(!f)return;const [k,lo,hi]=FDF[id],v=parseLen($(id).value);if(v===null||v<lo-1e-9||v>hi+1e-9){msg('Enter a length from '+fmt(lo)+' to '+fmt(hi)+'.');showFdn();return}f[k]=q16(v);rebuild();showFdn()}});
 /* ---------- dormers: tool and panel ---------- */
 $('drpi').innerHTML=[1,2,3,4,5,6,7,8,9,10,12,14].map(v=>`<option value="${v}">${v}/12</option>`).join('');
 function dormClick(e){if(!S.roof||!RS.length){msg('Add a roof first.');return}setRay(e);const hits=ray.intersectObjects(root.children,true),hd=hits.find(x=>x.object.userData.di!==undefined);
@@ -2885,7 +2947,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

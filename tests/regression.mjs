@@ -345,6 +345,33 @@ check(!r.sh.err && near(r.sh.te, r.sh.teExp), 'a shed dormer\'s flatter roof run
 check(/flatter/.test(r.steep) && /ridge/.test(r.tall), 'dormers that cannot be built as asked are refused with a reason');
 check(r.same && r.back, 'dormers save and reopen unchanged');
 
+// ---- foundations ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  // the sample is 30 x 20 ft on the wall centerlines; find its outer face from the outline
+  const t = 1 / 12, sel = document.getElementById('fdt'); sel.value = 'crawl'; sel.dispatchEvent(new Event('change'));
+  const f = S.fdn, P = c.plan().outlines[0], area = P => Math.abs(P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const FC = c.fdn(), O = c.slabPoly(P), xs = O.map(p => p[0]), zs = O.map(p => p[1]), W = Math.max(...xs) - Math.min(...xs), D = Math.max(...zs) - Math.min(...zs);
+  // a rectangle W x D: wall ring = W*D - (W-2wt)(D-2wt); footing ring centered under it; heights from the defaults
+  const wallH = (f.rev + f.frost - f.fth) - f.ff, ringW = W * D - (W - 2 * f.wt) * (D - 2 * f.wt), c0 = f.wt / 2, cl = 2 * (W - 2 * c0 + D - 2 * c0);
+  out.crawl = { wall: FC.wall, wallExp: ringW * wallH, foot: FC.foot, footExp: cl * f.fw * f.fth, slab: FC.slab, ground: c.groundY(), rev: f.rev };
+  const fm = []; c.root.traverse(o => { if (o.userData.fdn) { o.geometry.computeBoundingBox(); fm.push([o.userData.fdn, o.geometry.boundingBox.min.y, o.geometry.boundingBox.max.y]); } });
+  out.crawl.meshes = fm;
+  sel.value = 'basement'; sel.dispatchEvent(new Event('change')); const B = c.fdn(), ins = (W - 2 * f.wt) * (D - 2 * f.wt);
+  out.base = { slab: B.slab, slabExp: ins * f.st, wall: B.wall, wallExp: ringW * f.bh, frostOk: B.frostOk };
+  sel.value = 'slab'; sel.dispatchEvent(new Event('change')); const Sl = c.fdn();
+  out.slab = { slab: Sl.slab, slabExp: W * D * f.st, bolts: Sl.bolts, boltsExp: Math.ceil(2 * (W + D) / 6) + 4, take: document.getElementById('to').textContent.includes('Slab on grade: concrete') };
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.fdn && c.S.fdn.type === 'slab';
+  document.getElementById('sample').click(); out.cleared = c.S.fdn === null && c.groundY() === -.3;
+  return out;
+});
+check(Math.abs(r.crawl.wall - r.crawl.wallExp) < 1e-6 && Math.abs(r.crawl.foot - r.crawl.footExp) < 1e-6 && r.crawl.slab === 0, 'crawlspace walls and footing volumes match the outline', `walls ${(r.crawl.wall / 27).toFixed(2)} cu yd, footing ${(r.crawl.foot / 27).toFixed(2)} cu yd`);
+check(near(r.crawl.ground, -r.crawl.rev) && r.crawl.meshes.filter(m => m[0] !== 'rim').length === 2 && r.crawl.meshes.some(m => m[0] === 'footing' && near(m[1], -(r.crawl.rev + 42 / 12))), 'the footing bottom sits at the frost depth below grade, and grade drops to show the foundation', JSON.stringify(r.crawl.meshes.map(m => [m[0], +(m[1] * 12).toFixed(2), +(m[2] * 12).toFixed(2)])));
+check(Math.abs(r.base.slab - r.base.slabExp) < 1e-6 && Math.abs(r.base.wall - r.base.wallExp) < 1e-6 && r.base.frostOk, 'a basement has full-height walls and a slab inside them', `slab ${(r.base.slab / 27).toFixed(2)} cu yd`);
+check(Math.abs(r.slab.slab - r.slab.slabExp) < 1e-6 && r.slab.bolts === r.slab.boltsExp && r.slab.take, 'a slab on grade covers the outline, with anchor bolts at 6 ft on center and the takeoff listing it', `${r.slab.bolts} bolts`);
+check(r.same && r.back && r.cleared, 'the foundation saves and reopens unchanged, and the sample starts without one');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
