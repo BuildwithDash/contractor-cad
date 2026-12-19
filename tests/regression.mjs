@@ -1001,6 +1001,28 @@ r = await page.evaluate(() => {
 });
 check(r.newPriced && r.m0 > 0 && r.exist && r.demo && r.afterHidden && r.allShown && r.saved && r.back, 'stairs carry a scope: only new stairs are priced, existing ones are listed, demolished ones priced as removal and hidden in the after view; saved with the project', JSON.stringify(r));
 
+// ---- scope for roof sections ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  // the roof section panel opens (its function was shadowed by the building section's until this change)
+  document.getElementById('rsec').click(); const panel = !document.getElementById('secp').hidden && /^Roof section/.test(document.getElementById('sech').textContent); document.getElementById('secdone').click();
+  // an L: the 30 x 20 house with a 12 x 10 wing to the south at its east end
+  const proto = JSON.parse(JSON.stringify(S.walls[0])); proto.o = []; const P = [[0, 0], [30, 0], [30, 30], [18, 30], [18, 20], [0, 20]];
+  S.levels[0].walls = P.map((p, i) => Object.assign(JSON.parse(JSON.stringify(proto)), { a: p.slice(), b: P[(i + 1) % P.length].slice() })); S.levels[0].rooms = []; c.rebuild();
+  const RS = c.rs(), out = { n: RS.length, panel }; if (RS.length < 2) return out;
+  const all = c.roofCalc(RS), parts = RS.map(q => c.roofCalc(RS, new Set([q])));
+  out.sumA = parts.reduce((a, q) => a + q.area, 0) - all.area; out.sumE = parts.reduce((a, q) => a + q.eave, 0) - all.eave; out.sumV = parts.reduce((a, q) => a + q.valley, 0) - all.valley;
+  // mark the main house's section existing: only the wing is priced as new roofing
+  const big = RS.reduce((m, q) => (q.r.x1 - q.r.x0) * (q.r.z1 - q.r.z0) > (m.r.x1 - m.r.x0) * (m.r.z1 - m.r.z0) ? q : m); S.roof.cur = big.k;
+  const sel = document.getElementById('ssc'); sel.value = 'existing'; sel.dispatchEvent(new Event('change'));
+  const T = document.getElementById('to').textContent, wing = parts[RS.indexOf(RS.find(q => q !== big))];
+  out.label = /Roof surface \(1 of 2 sections, new work\)/.test(T); out.area = (T.match(/new work\)(\d+) sq ft/) || [])[1]; out.areaExp = Math.round(wing.area); out.kept = /Existing to remain, not priced[^]*1 roof section/.test(T);
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.back = JSON.stringify(c.toJSON()) === j && /"scope":"existing"/.test(j);
+  document.getElementById('secdone').click(); return out;
+});
+check(r.n === 2 && r.panel && Math.abs(r.sumA) < 1e-6 && Math.abs(r.sumE) < 1e-6 && Math.abs(r.sumV) < 1e-6, 'roof quantities split by section add back up to the whole roof; the roof section panel opens', `area ${r.sumA}, eaves ${r.sumE}, valleys ${r.sumV}`);
+check(r.label && +r.area === r.areaExp && r.kept && r.back, 'a roof section marked existing is left out of the new roofing and listed as existing; saved with the project', `new roof ${r.area} sq ft (wing alone ${r.areaExp})`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);

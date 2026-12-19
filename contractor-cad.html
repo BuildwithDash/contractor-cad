@@ -291,6 +291,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="sp2" id="sp2l">Pitch, second side</label><select id="sp2"><option value="">Same as first side</option><option value="2">2/12</option><option value="3">3/12</option><option value="4">4/12</option><option value="5">5/12</option><option value="6">6/12</option><option value="7">7/12</option><option value="8">8/12</option><option value="9">9/12</option><option value="10">10/12</option><option value="11">11/12</option><option value="12">12/12</option><option value="14">14/12</option><option value="16">16/12</option></select>
     <label for="sro">Ridge offset from center (blank: where the pitches meet)</label><input id="sro" type="text" autocomplete="off" spellcheck="false">
     <p class="note" id="seci" style="margin:4px 0"></p>
+    <label for="ssc">Scope of this section</label><select id="ssc"><option value="">Same as the roof</option><option value="new">New work</option><option value="existing">Existing to remain</option><option value="demo">Demolish (strip roofing)</option><option value="out">Not in contract</option></select>
     <label for="sr">Ridge runs</label><select id="sr"><option value="">Automatic</option><option value="x">East–west</option><option value="z">North–south</option></select>
     <div class="row"><button id="secdone">Done</button></div></div>
   <div id="dkp" hidden><h3 id="dkh">Deck</h3>
@@ -805,23 +806,24 @@ function secH(s,x,z){const u=s.along==='x'?x:z,v=s.along==='x'?z:x;if(u<s.u0-1e-
 const secP=(s,x,z)=>(s.along==='x'?z:x)<=s.vr?s.p1:s.p2;
 /* roof quantities measured from the sections as built: sloped area over the union of the sections in plan (where two sections
    overlap the higher surface wins), and the lengths of every eave, rake, ridge, hip and valley */
-function roofCalc(secs){
-  if(!secs.length)return null;const P=secs.map(s=>s.plan);
+/* roof quantities; with `only` (a set of sections) just what those sections cover where they are the top surface, and their own edges */
+function roofCalc(secs,only){
+  if(!secs.length)return null;const mine=s=>!only||only.has(s);const P=secs.map(s=>s.plan);
   // ridge lines join the grid, so no cell straddles a change of pitch
   const xs=[...new Set(P.flatMap(q=>[q[0],q[1]]).concat(secs.filter(s=>s.along==='z').map(s=>s.vr)))].sort((a,b)=>a-b),zs=[...new Set(P.flatMap(q=>[q[2],q[3]]).concat(secs.filter(s=>s.along==='x').map(s=>s.vr)))].sort((a,b)=>a-b);
-  let area=0,plan=0;const sec=p=>Math.hypot(1,p);
+  let area=0,plan=0,planAll=0;const sec=p=>Math.hypot(1,p);
   for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){const a0=xs[i],a1=xs[i+1],b0=zs[j],b1=zs[j+1],cx=(a0+a1)/2,cz=(b0+b1)/2;
-    const on=secs.filter(s=>secH(s,cx,cz)>-Infinity);if(!on.length)continue;const A=(a1-a0)*(b1-b0);plan+=A;
-    if(on.length===1){area+=A*sec(secP(on[0],cx,cz));continue}
-    if(on.every(s=>s.p1===on[0].p1&&s.p2===s.p1)){area+=A*sec(on[0].p1);continue}
+    const on=secs.filter(s=>secH(s,cx,cz)>-Infinity);if(!on.length)continue;const A=(a1-a0)*(b1-b0);planAll+=A;
+    if(on.length===1){if(mine(on[0])){plan+=A;area+=A*sec(secP(on[0],cx,cz))}continue}
+    if(on.every(s=>s.p1===on[0].p1&&s.p2===s.p1)&&(!only||on.every(s=>only.has(s)===only.has(on[0])))){if(mine(on[0])){plan+=A;area+=A*sec(on[0].p1)}continue}
     const n=16;for(let a=0;a<n;a++)for(let b=0;b<n;b++){const x=a0+(a+.5)*(a1-a0)/n,z=b0+(b+.5)*(b1-b0)/n;let w=on[0],h=-Infinity;
-      on.forEach(s=>{const y=secH(s,x,z);if(y>h){h=y;w=s}});area+=A/n/n*sec(secP(w,x,z))}}
+      on.forEach(s=>{const y=secH(s,x,z);if(y>h){h=y;w=s}});if(mine(w)){plan+=A/n/n;area+=A/n/n*sec(secP(w,x,z))}}}
   // length of a plan segment along the edge of section s that is not covered by a higher surface of another section, sampled every 1/2 in
   const open=(s,x0,z0,x1,z1)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.ceil(L*24));let vis=0;
     for(let i=0;i<n;i++){const t=(i+.5)/n,x=x0+(x1-x0)*t,z=z0+(z1-z0)*t,h=secH(s,x,z);if(secs.every(q=>q===s||secH(q,x,z)<=h+1e-6))vis++}return L*vis/n};
   const seg=(s,u0,v0,u1,v1)=>s.along==='x'?open(s,u0,v0,u1,v1):open(s,v0,u0,v1,u1);
   let eave=0,rake=0,ridge=0,hip=0,valley=0,gable=0,valleys=0,high=0,head=0;const gab={};
-  secs.forEach(s=>{const B=s.B;
+  secs.forEach(s=>{if(!mine(s))return;const B=s.B;
     if(s.shed){const lo=s.shed===2?s.e1:s.e2,hi=s.shed===2?s.e2:s.e1;eave+=seg(s,s.u0,lo,s.u1,lo);if(s.lean)head+=s.u1-s.u0;else high+=seg(s,s.u0,hi,s.u1,hi)}
     else eave+=seg(s,s.u0,s.e1,s.u1,s.e1)+seg(s,s.u0,s.e2,s.u1,s.e2);
     [[s.hip0,s.bur0,s.u0,s.he0],[s.hip1,s.bur1,s.u1,s.he1]].forEach(([h,b,u,he])=>{if(b)return;
@@ -832,8 +834,9 @@ function roofCalc(secs){
     // a section whose eave side butts an earlier section meets it in a level valley about as long as the shared wall line
     s.side.forEach(([q,l])=>{if(s.shed&&s.lean)return;valleys++;valley+=l})});
   const foot=PLAN.outlines.length?PLAN.outlines.reduce((a,P)=>a+Math.abs(parea(slabPoly(P))),0):(()=>{const [x0,x1,z0,z1]=bbox(),t=roofBase().T;return(x1-x0+t)*(z1-z0+t)})();
-  return{area,plan,eave,rake,ridge,hip,valley,valleys,gable,gab,high,head,soffit:Math.max(0,plan-foot),hips:secs.some(s=>s.hip0||s.hip1),
-    pitches:[...new Set(secs.flatMap(s=>[s.p1,s.p2]).map(p=>Math.round(p*12*100)/100))].sort((a,b)=>a-b)}}
+  const own=secs.filter(mine);
+  return{area,plan,eave,rake,ridge,hip,valley,valleys,gable,gab,high,head,soffit:Math.max(0,planAll-foot)*(planAll?plan/planAll:1),hips:own.some(s=>s.hip0||s.hip1),
+    pitches:[...new Set(own.flatMap(s=>[s.p1,s.p2]).map(p=>Math.round(p*12*100)/100))].sort((a,b)=>a-b)}}
 /* a gable end wall above the end wall's top, in [v,y]: up each side to the roof underside and the ridge */
 function gablePts(s,he){if(s.shed){const a=s.H1,c=s.H2,b=he;if(b>=Math.max(a,c)-1e-6)return[];
     if(b<=Math.min(a,c))return[[s.w1,b],[s.w2,b],[s.w2,c],[s.w1,a]];const x=s.w1+(b-a)/(c-a)*(s.w2-s.w1);return a<c?[[x,b],[s.w2,b],[s.w2,c]]:[[s.w1,b],[x,b],[s.w1,a]]}
@@ -1566,7 +1569,9 @@ function takeoff(){
     const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0,byL:{},pc:0});F.studs+=n;F.lf+=n*w.h;F.plates+=3*l;const sl=studStock(w.h);F.byL[sl]=(F.byL[sl]||0)+n;F.pc+=3*Math.ceil(l/16-1e-9);
     if(w.int!=='none')dry[w.int]=(dry[w.int]||0)+net*(ext?1:2);
     if(ext){fin[w.ext]=(fin[w.ext]||0)+net;extA+=net;insu[w.frame]=(insu[w.frame]||0)+net}}));
-  const RC=roofCalc(RS),rs=S.roof?scopeOf(S.roof):null;if(RC&&rs==='new')Object.keys(RC.gab).forEach(k=>{fin[k]=(fin[k]||0)+RC.gab[k];extA+=RC.gab[k]});
+  const RC=roofCalc(RS),rs=S.roof?scopeOf(S.roof):null,secScope=q=>S.roof&&(S.roof.sec[q.k]||{}).scope||rs,RSn=RS.filter(q=>secScope(q)==='new'),RSd=RS.filter(q=>secScope(q)==='demo');
+  // the roof as new work: the whole roof, or only the sections marked new (each counted where it is the top surface, with its own edges and valleys)
+  const RCn=!RSn.length?null:RSn.length===RS.length?RC:roofCalc(RS,new Set(RSn)),RCd=!RSd.length?null:RSd.length===RS.length?RC:roofCalc(RS,new Set(RSd));if(RCn)Object.keys(RCn.gab).forEach(k=>{fin[k]=(fin[k]||0)+RCn.gab[k];extA+=RCn.gab[k]});
   const c={dr:(dr-pn.door)*R('door')+pp.door,wn:(wn-pn.window)*R('window')+pp.window};
   Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;c['st'+k]=(F.lf+F.plates)*R('lf'+k);
     G.frame.push([FRAMING[k].name+' studs ('+F.studs+') and plates ('+Math.round(F.plates)+' ft)',usd(c['st'+k])])});
@@ -1581,9 +1586,9 @@ function takeoff(){
   // skylights and chimneys are new work on a new or existing roof
   const PI=rs==='new'||rs==='existing'?roofItems().map((it,i)=>[it,PEN[i]||{err:1}]).filter(q=>!q[1].err):[],sky=PI.filter(q=>q[0].kind==='sky'),chim=PI.filter(q=>q[0].kind==='chim');
   const DV=rs==='new'||rs==='existing'?dorms().map((d,i)=>[d,DP[i]||{err:1}]).filter(q=>!q[1].err):[];
-  const cut=rs==='new'?sky.reduce((a,q)=>a+q[0].w*q[0].l,0)+chim.reduce((a,q)=>a+q[1].sq,0)+DV.reduce((a,q)=>a+q[1].cut-q[1].roof,0):0;
+  const onNew=it=>{const T=topSec(it.x,it.z);return!!T&&RSn.includes(T.s)},cut=RCn?sky.filter(q=>onNew(q[0])).reduce((a,q)=>a+q[0].w*q[0].l,0)+chim.filter(q=>onNew(q[0])).reduce((a,q)=>a+q[1].sq,0)+(rs==='new'?DV.reduce((a,q)=>a+q[1].cut-q[1].roof,0):0):0;
   if(DV.length)G.roof.push(['Dormers ('+DV.length+'): roofing on them '+Math.round(DV.reduce((a,q)=>a+q[1].roof,0))+' sq ft (in the roof area above), main roof cut away '+Math.round(DV.reduce((a,q)=>a+q[1].cut,0))+' sq ft, front and side walls '+Math.round(DV.reduce((a,q)=>a+q[1].walls,0))+' sq ft (not priced)','']);
-  if(RC&&rs==='new'){const A=Math.max(0,RC.area-cut),sq=A/100,waste=W(RC.hips||RC.valley?'wRoofCut':'wRoof')-1,M=S.roof.mat,ft=v=>Math.round(v)+' ft',hv=RC.hip+RC.valley;let mrow;
+  if(RCn){const RC=RCn,A=Math.max(0,RC.area-cut),sq=A/100,waste=W(RC.hips||RC.valley?'wRoofCut':'wRoof')-1,M=S.roof.mat,ft=v=>Math.round(v)+' ft',hv=RC.hip+RC.valley;let mrow;
     const osb=Math.ceil(A/32*W('wSheet')),und=Math.ceil(sq*W('wUnder')),drip=Math.ceil((RC.eave+RC.rake+RC.high)*W('wTrim')/10),cap=RC.ridge+RC.hip,trim=(RC.eave+RC.rake+RC.high)*W('wTrim');
     c.rafters=A*.75*R('rafter')+hv*R('hip');c.osb=osb*R('osb');c.underlay=und*R('underlay');
     if(M==='shakes'){const n=Math.ceil(sq*(1+waste)*4)/4;c.roofing=n*R('shakes');mrow=n+' squares'}
@@ -1591,13 +1596,13 @@ function takeoff(){
     else{const n=Math.ceil(sq*3*(1+waste));c.roofing=n*R('shingle');mrow=n+' bundles'}
     c.cap=cap*R('ridgecap');c.valley=RC.valley*R('valley');c.drip=drip*R('drip');c.fascia=trim*R(S.roof.trim==='cedar'?'cedar':'fascia');c.soffit=RC.soffit*R('soffit');
     G.frame.push(['Rafters, 2×8 at 16 in ('+Math.round(A*.75)+' ft)'+(hv?' + hip and valley rafters ('+Math.round(hv)+' ft)':''),usd(c.rafters)]);
-    G.roof.push(['Roof surface ('+RS.length+' section'+(RS.length===1?'':'s')+')'+(cut?', less '+Math.round(cut)+' sq ft of skylight and chimney openings':''),Math.round(A)+' sq ft, '+sq.toFixed(1)+' squares at '+RC.pitches.join(', ')+'/12'],
+    G.roof.push(['Roof surface ('+(RSn.length<RS.length?RSn.length+' of '+RS.length+' sections, new work':RS.length+' section'+(RS.length===1?'':'s'))+')'+(cut?', less '+Math.round(cut)+' sq ft of skylight and chimney openings':''),Math.round(A)+' sq ft, '+sq.toFixed(1)+' squares at '+RC.pitches.join(', ')+'/12'],
       ['Ridge / hips / valleys',ft(RC.ridge)+' / '+ft(RC.hip)+' / '+ft(RC.valley)],['Eaves / rakes',ft(RC.eave)+' / '+ft(RC.rake)],...(RC.high||RC.head?[['Shed high edge / against a wall',ft(RC.high)+' / '+ft(RC.head)]]:[]),
       ['Roof sheathing ('+osb+' sheets)',usd(c.osb)],['Underlayment ('+und+' squares)',usd(c.underlay)],
       [ROOFING[M].name+' ('+mrow+', '+Math.round(waste*100)+'% waste)',usd(c.roofing)],['Ridge and hip cap ('+Math.round(cap)+' ft)',usd(c.cap)]);
     if(RC.valley)G.roof.push(['Valley ice and water membrane ('+Math.round(RC.valley)+' ft)',usd(c.valley)]);
     G.roof.push(['Drip edge ('+drip+' × 10 ft)',usd(c.drip)],[TRIM[S.roof.trim].name+' 1×8 fascia and rake boards ('+Math.round(trim)+' ft)',usd(c.fascia)],['Soffit ('+Math.round(RC.soffit)+' sq ft)',usd(c.soffit)])}
-  if(RC&&rs==='demo'){const n=Math.ceil(RC.area/100*10)/10;c.droof=n*R('demoroof');G.demo.push(['Strip roofing and dispose ('+n.toFixed(1)+' squares)',usd(c.droof)])}
+  if(RCd){const n=Math.ceil(RCd.area/100*10)/10;c.droof=n*R('demoroof');G.demo.push(['Strip roofing and dispose ('+n.toFixed(1)+' squares'+(RSd.length<RS.length?', '+RSd.length+' of '+RS.length+' sections':'')+')',usd(c.droof)])}
   if(sky.length){c.sky=sky.length*R('skylight');c.skyf=sky.length*R('skyflash');const by={};sky.forEach(([it])=>{const k=ins(it.w)+' × '+ins(it.l);by[k]=(by[k]||0)+1});
     G.roof.push(['Skylights, generic ('+Object.keys(by).map(k=>by[k]+' at rough opening '+k).join(', ')+')'+(rs==='existing'?' in the existing roof':''),usd(c.sky)],['Skylight flashing kits ('+sky.length+')',usd(c.skyf)])}
   chim.forEach(([it,P],j)=>{c['ch'+j]=P.top*R('chimney');G.roof.push(['Chimney '+(j+1)+': '+ins(it.w)+' × '+ins(it.d)+', '+fmt(P.top)+' tall above the first floor',usd(c['ch'+j])]);
@@ -1640,7 +1645,7 @@ function takeoff(){
   if(dSt){c.dst=dSt*R('demostair');G.demo.push(['Remove '+dSt+' stair'+(dSt===1?'':'s')+' (the stairwell is left open)',usd(c.dst)])}
   if(dF){c.dfl=dF*R('demofloor');G.demo.push(['Remove flooring ('+Math.round(dF)+' sq ft)',usd(c.dfl)])}
   G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn]);
-  const kt=k=>{const q=kept[k],r=S.roof&&scopeOf(S.roof)===k,p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),q[4]&&q[4]+' stair'+(q[4]===1?'':'s'),r&&'the roof'].filter(Boolean);return p.join(', ')};
+  const kt=k=>{const q=kept[k],nk=RS.filter(s=>secScope(s)===k).length,r=nk&&(nk===RS.length?'the roof':nk+' roof section'+(nk===1?'':'s')),p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),q[4]&&q[4]+' stair'+(q[4]===1?'':'s'),r].filter(Boolean);return p.join(', ')};
   if(kt('existing'))G.sum.push(['Existing to remain, not priced',kt('existing')]);if(kt('out'))G.sum.push(['Not in contract, not priced',kt('out')]);
   const FC=fdnCalc();if(FC){const f=S.fdn,cy=v=>v/27,tot=cy(FC.foot+FC.wall+FC.slab)*W('wConc'),n=Math.ceil(tot*4)/4,rb=Math.ceil(FC.footL*2*1.1);
     c.fdnconc=n*R('concrete');G.fdn.push([FDN[f.type]+': concrete, footing '+cy(FC.foot).toFixed(2)+', walls '+cy(FC.wall).toFixed(2)+(FC.slab?', slab '+cy(FC.slab).toFixed(2):'')+' cu yd ('+n+' cu yd ordered)',usd(c.fdnconc)]);
@@ -2078,7 +2083,7 @@ $('rtrim').onchange=e=>{if(S.roof){S.roof.trim=e.target.value;rebuild()}};
 /* the selected roof section: its own style, pitch and ridge */
 function showSec(){const s=S.roof&&RS.find(q=>q.k===S.roof.cur);$('secp').hidden=!s;if(!s){if(S.roof)S.roof.cur=null;return}
   const ov=S.roof.sec[s.k]||{},r=s.r;$('sech').textContent='Roof section '+(RS.indexOf(s)+1)+' of '+RS.length+', '+fmt(r.x1-r.x0)+' × '+fmt(r.z1-r.z0);
-  $('ss').value=ov.type||'';$('sp').value=ov.pitch?String(ov.pitch):'';$('sr').value=ov.ridge||'';
+  $('ss').value=ov.type||'';$('sp').value=ov.pitch?String(ov.pitch):'';$('sr').value=ov.ridge||'';$('ssc').value=ov.scope||'';
   const ax=s.along==='x',n1=ax?'north':'west',n2=ax?'south':'east',hip=s.type==='hip',P=v=>(Math.round(v*12*100)/100)+'/12';
   $('shi').hidden=$('shil').hidden=!s.shed;$('shi').options[1].text=n1[0].toUpperCase()+n1.slice(1);$('shi').options[2].text=n2[0].toUpperCase()+n2.slice(1);$('shi').value=ov.high?String(ov.high):'';
   if(s.shed){$('sp').previousElementSibling.textContent='Pitch (blank: from the wall heights)';$('sp2l').textContent='Pitch, second side';$('sp2').disabled=$('sro').disabled=true;
@@ -2095,7 +2100,7 @@ $('sro').onchange=e=>{const t=e.target.value.trim(),s=RS.find(q=>q.k===S.roof.cu
 $('rsec').onclick=()=>{if(!S.roof||!RS.length)return;if(RS.length>1){setTool('roof');msg('Click a roof section to edit its sides, pitch or ridge.');return}S.roof.cur=RS[0].k;rebuild();showSec()};
 const secSet=(k,v)=>{const ov=S.roof&&S.roof.sec[S.roof.cur];if(!ov&&S.roof&&S.roof.cur!=null)S.roof.sec[S.roof.cur]={};const o=S.roof&&S.roof.sec[S.roof.cur];if(!o)return;
   if(v==='')delete o[k];else o[k]=k==='pitch'||k==='pitch2'||k==='roff'?+v:v;rebuild();showSec()};
-$('ss').onchange=e=>secSet('type',e.target.value);$('shi').onchange=e=>secSet('high',e.target.value?+e.target.value:'');$('sp').onchange=e=>secSet('pitch',e.target.value);$('sr').onchange=e=>secSet('ridge',e.target.value);
+$('ss').onchange=e=>secSet('type',e.target.value);$('shi').onchange=e=>secSet('high',e.target.value?+e.target.value:'');$('sp').onchange=e=>secSet('pitch',e.target.value);$('sr').onchange=e=>secSet('ridge',e.target.value);$('ssc').onchange=e=>secSet('scope',e.target.value);
 $('secdone').onclick=()=>{if(S.roof){S.roof.cur=null;rebuild()}showSec()};
 $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e.target.value)};
 /* rates panel */
@@ -2430,9 +2435,9 @@ function cutParts(sec){const A=sec.axis,P=[];// P: polygons of [u,y] in plan-and
 function drawCut(g,sec,W,H){const P=cutParts(sec),pt=(u,y)=>{const v=new THREE.Vector3(...(sec.axis==='z'?[u,y,sec.at]:[sec.at,y,u])).project(ECAM);return[(v.x+1)/2*W,(1-v.y)/2*H]};
   g.fillStyle='#39464d';g.strokeStyle='#1c2a31';g.lineWidth=1.5;P.forEach(Q=>{g.beginPath();Q.forEach(([u,y],i)=>{const [X,Y]=pt(u,y);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill();g.stroke()})}
 function secDefault(axis){const B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return 0;return q16(axis==='z'?(B.min.z+B.max.z)/2:(B.min.x+B.max.x)/2)}
-function showSec(){const s=S.sec;$('secax').value=s?s.axis:'';$('secatw').hidden=!s;if(s){$('secatl').textContent=s.axis==='z'?'Cut at z (down the plan)':'Cut at x (across the plan)';$('secat').value=fmt(s.at)}}
-$('secax').onchange=e=>{const a=e.target.value;S.sec=a?{axis:a,at:S.sec&&S.sec.axis===a?S.sec.at:secDefault(a)}:null;showSec();rebuild();autosave()};
-$('secat').onchange=e=>{if(!S.sec)return;const v=parseLen(e.target.value,'ft');if(v===null){msg('Enter a position like 12\'-6".');showSec();return}S.sec.at=q16(v);showSec();rebuild();autosave()};
+function showCut(){const s=S.sec;$('secax').value=s?s.axis:'';$('secatw').hidden=!s;if(s){$('secatl').textContent=s.axis==='z'?'Cut at z (down the plan)':'Cut at x (across the plan)';$('secat').value=fmt(s.at)}}
+$('secax').onchange=e=>{const a=e.target.value;S.sec=a?{axis:a,at:S.sec&&S.sec.axis===a?S.sec.at:secDefault(a)}:null;showCut();rebuild();autosave()};
+$('secat').onchange=e=>{if(!S.sec)return;const v=parseLen(e.target.value,'ft');if(v===null){msg('Enter a position like 12\'-6".');showCut();return}S.sec.at=q16(v);showCut();rebuild();autosave()};
 /* door and window schedule: every opening that will be there when the job is done (new and existing; demolished ones and openings
    in walls being removed are left out), marked D1, D2… and W1, W2… level by level, wall by wall, along each wall. Sizes are the unit
    and the rough opening; sill and head are rough-opening heights above that level's subfloor */
@@ -2679,7 +2684,7 @@ function fromJSON(d){
     else throw new Error('a roof item is not a skylight or chimney')});
   if(roof&&Array.isArray(d.roof.dormers))roof.dorm=d.roof.dormers.slice(0,50).map(o=>({x:num(o.x,-1e4,1e4),z:num(o.z,-1e4,1e4),w:num(o.width,2,30),fh:num(o.wallTop,1,60),p:num(o.pitch,1,14),style:o.style==='shed'?'shed':'gable'}));
   if(roof)(Array.isArray(d.roof.sections)?d.roof.sections:[]).forEach(o=>{const k=num(o.index,0,1e4)|0,q={};if(o.type==='gable'||o.type==='hip'||o.type==='shed')q.type=o.type;if(o.high===1||o.high===2)q.high=o.high;
-    if(o.pitch!=null)q.pitch=num(o.pitch,1,24);if(o.pitch2!=null)q.pitch2=num(o.pitch2,1,24);if(o.roff!=null)q.roff=num(o.roff,-200,200);if(o.ridge==='x'||o.ridge==='z')q.ridge=o.ridge;roof.sec[k]=q});
+    if(o.pitch!=null)q.pitch=num(o.pitch,1,24);if(o.pitch2!=null)q.pitch2=num(o.pitch2,1,24);if(o.roff!=null)q.roff=num(o.roff,-200,200);if(o.ridge==='x'||o.ridge==='z')q.ridge=o.ridge;if(SCOPES[o.scope])q.scope=o.scope;roof.sec[k]=q});
   const parseRooms=A=>(A||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
     let P;if(Array.isArray(m.points)){P=m.points.map(pt);if(P.length<3)throw new Error('a room has fewer than 3 corners');if(parea(P)<0)P.reverse()}
     else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
@@ -2711,7 +2716,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...(Number.isFinite(+q.rot)&&+q.rot?{rot:Math.max(-180,Math.min(180,+q.rot))}:{}),...(PTAG[q.tag]?{tag:q.tag}:{})}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showSec();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
@@ -3568,7 +3573,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
