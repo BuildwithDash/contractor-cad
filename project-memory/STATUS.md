@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Foundations: slab on grade, crawlspace, full basement, with footings and a concrete takeoff | Done, tested | this commit |
+| 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | this commit |
+| 2026-12-19 | Foundations: slab on grade, crawlspace, full basement, with footings and a concrete takeoff | Done, tested | 0e39aa9 |
 | 2026-12-19 | Gable and shed dormers, with the main roof cut under them | Done, tested | 1c2d8a8 |
 | 2026-12-19 | Vaulted ceilings, ceiling heights per room, walls whose top follows the roof (knee walls) | Done, tested | d67b913 |
 | 2026-12-19 | Shed roofs, including lean-tos on an addition | Done, tested | 2c1dba7 |
@@ -26,6 +27,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- Decks: rectangles on the first level only; no deck stairs, multi-level or angled decks, cantilevers, blocking, or ledger flashing and lateral load connectors; spans are not checked against IRC R507 tables (the panel says to check them); composite boards are generic. Porches (a deck with a roof) and screened porches are not done yet.
 - Foundations: one type for the whole building, under closed outlines on the first level only; no interior footings, piers, girders, steps in the footing, garage slabs, frost-protected shallow foundations, waterproofing, drainage or insulation; basement walls have no windows or doors; the basement is not a level you can draw on. Rates are placeholders.
 - Dormers: no window in the front wall yet (draw none, price none); walls drawn as single faces (no thickness, no interior finish); headers, doubled rafters, flashing and the dormer's own framing are not modeled; walls are listed by area in the takeoff but not priced; vaulted ceilings and roof-following walls ignore dormers. A dormer must sit on one plain slope.
 - Ceilings: drawn only while walking through (so views from above are not blocked); not in the takeoff (no ceiling drywall or insulation area yet); a vault follows the rafter underside with no allowance for insulation depth or a ceiling joist/collar tie, except a flat cap at the room's ceiling height. Walls that follow the roof are not reduced in the takeoff.
@@ -41,7 +43,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Decks and porches.
+1. Porches (deck with a roof), deck stairs.
 2. Framing view.
 3. U stairs (later).
 3. Foundations, footings, decks and porches.

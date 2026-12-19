@@ -94,7 +94,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <button data-t="wall">Draw wall</button><button data-t="door">Add door</button>
     <button data-t="window">Add window</button><button data-t="erase">Erase</button>
     <button data-t="roof">Gable roof</button><button data-t="hip">Hip roof</button>
-    <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="msel">Select several</button><button data-t="stair">Stair</button><button data-t="dim">Dimension</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="dorm">Dormer</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
+    <button data-t="move">Move / resize</button><button data-t="room">Draw room</button><button data-t="wsel">Edit wall</button><button data-t="msel">Select several</button><button data-t="stair">Stair</button><button data-t="dim">Dimension</button><button data-t="hole">Open to below</button><button data-t="sky">Skylight</button><button data-t="chim">Chimney</button><button data-t="dorm">Dormer</button><button data-t="deck">Deck</button><button data-t="fx">Cabinets and fixtures</button><button data-t="orbit">Look around</button>
   </div>
   <details id="cmdbox"><summary>Type a command</summary>
     <div class="row"><input id="cmd" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="12'6&quot; x 14' kitchen" aria-label="Command" style="flex:1;min-width:0"><button id="cmdgo">Do it</button></div>
@@ -281,6 +281,15 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note" id="seci" style="margin:4px 0"></p>
     <label for="sr">Ridge runs</label><select id="sr"><option value="">Automatic</option><option value="x">East–west</option><option value="z">North–south</option></select>
     <div class="row"><button id="secdone">Done</button></div></div>
+  <div id="dkp" hidden><h3 id="dkh">Deck</h3>
+    <div class="pair"><div><label for="dkx0">West edge, x</label><input id="dkx0" type="text" autocomplete="off" spellcheck="false"></div><div><label for="dkx1">East edge, x</label><input id="dkx1" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <div class="pair"><div><label for="dkz0">North edge, z</label><input id="dkz0" type="text" autocomplete="off" spellcheck="false"></div><div><label for="dkz1">South edge, z</label><input id="dkz1" type="text" autocomplete="off" spellcheck="false"></div></div>
+    <label for="dkt">Top of decking below the first floor</label><input id="dkt" type="text" autocomplete="off" spellcheck="false">
+    <div class="pair"><div><label for="dkj">Joists</label><select id="dkj"><option value="2x8">2×8</option><option value="2x10">2×10</option><option value="2x12">2×12</option></select></div><div><label for="dks">Spacing</label><select id="dks"><option value="12">12 in</option><option value="16">16 in</option><option value="24">24 in</option></select></div></div>
+    <div class="pair"><div><label for="dkd">Joists run</label><select id="dkd"><option value="">Away from the house</option><option value="x">East–west</option><option value="z">North–south</option></select></div><div><label for="dkb">Decking</label><select id="dkb"><option value="pt">Pressure-treated</option><option value="comp">Composite (generic)</option></select></div></div>
+    <label for="dkg">Guard</label><select id="dkg"><option value="">Where over 30 in above grade</option><option value="on">On every open edge</option><option value="off">None</option></select>
+    <p class="note" id="dki" style="margin:4px 0"></p>
+    <div class="row"><button id="dkdone">Done</button><button id="dkdel">Remove</button></div></div>
   <div id="drp" hidden><h3>Dormer</h3>
     <label for="drs">Style</label><select id="drs"><option value="gable">Gable</option><option value="shed">Shed</option></select>
     <label for="drx">Front, middle, x</label><input id="drx" type="text" autocomplete="off" spellcheck="false">
@@ -987,6 +996,8 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,color:0xc9a27a},tile
   carpet:{name:'Carpet',tex:'carpet',tile:3,color:0xa49b8e},vinyl:{name:'Vinyl plank',tex:'vinyl',tile:5,color:0xcfc3b0},concrete:{name:'Sealed concrete',tex:'concrete',tile:6,color:0xb3b2ad}};
 /* every price in the takeoff, editable in the Edit rates panel */
 const RATES=[
+ ['Decks','deckpt','Deck boards, pressure-treated 5/4×6','ft',2.2],['Decks','deckcomp','Deck boards, composite (generic)','ft',4.5],['Decks','dj8','2×8 pressure-treated joist','ft',1.6],['Decks','dj10','2×10 pressure-treated joist','ft',2.1],['Decks','dj12','2×12 pressure-treated joist','ft',2.9],
+ ['Decks','post6','6×6 pressure-treated post','ft',4.2],['Decks','pier','Concrete pier footing','each',45],['Decks','hanger','Joist hanger','each',2.5],['Decks','dguard','Deck guard (posts, rail, balusters)','ft',28],
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
@@ -1056,6 +1067,45 @@ function buildFdn(){if(!S.fdn||!PLAN.outlines.length)return null;const g=new THR
     // the first floor's rim joist and subfloor between the foundation and the walls, covered by the walls' exterior finish
     if(S.fdn.type!=='slab'){const RB=roofBase(),O=parea(Q)>0?Q:Q.slice().reverse(),sh=shp(O);sh.holes.push(new THREE.Path(insetPoly(O,RB.T).map(p=>new THREE.Vector2(p[0],-p[1]))));
       const geo=new THREE.ExtrudeGeometry(sh,{depth:S.fdn.ff,bevelEnabled:false});geo.rotateX(-Math.PI/2);geo.translate(0,-S.fdn.ff,0);const o=new THREE.Mesh(geo,extMat(RB.ext,false));o.castShadow=o.receiveShadow=true;o.userData.fdn='rim';g.add(o)}});return g}
+/* ---------- decks: a rectangular wood deck on the ground level ----------
+   A deck edge that lies along the outside face of the building is its ledger, and the joists run away from it to a dropped beam
+   (two plies of the joist size) near the far edge, on 6x6 posts at most 8 ft apart standing on pier footings at grade. A deck not
+   against the building gets a beam at each end, joists across the short way. Boards 5 1/2 in wide with 1/8 in gaps run across the
+   joists. Edges more than 30 in above grade get a 36 in guard (IRC R312.1.1). Layout, not an engineered design */
+const DECKB={pt:{n:'Pressure-treated 5/4×6 boards',rate:'deckpt',color:0x9c8463},comp:{n:'Composite boards (generic)',rate:'deckcomp',color:0x7d6d60}};
+const JOIST={'2x8':7.25,'2x10':9.25,'2x12':11.25};
+function deckGeo(k){const x0=Math.min(k.x0,k.x1),x1=Math.max(k.x0,k.x1),z0=Math.min(k.z0,k.z1),z1=Math.max(k.z0,k.z1),grade=S.fdn?-S.fdn.rev:-.3;
+  const out=PLAN.outlines.map(slabPoly),on=(c,ax,a,b)=>out.some(O=>O.some((p,i)=>{const q=O[(i+1)%O.length],k2=ax==='x'?0:1;
+      return Math.abs(p[k2]-c)<1/24&&Math.abs(q[k2]-c)<1/24&&Math.min(b,Math.max(p[1-k2],q[1-k2]))-Math.max(a,Math.min(p[1-k2],q[1-k2]))>.5}));
+  let ledger=k.dir?null:on(x0,'x',z0,z1)?'x0':on(x1,'x',z0,z1)?'x1':on(z0,'z',x0,x1)?'z0':on(z1,'z',x0,x1)?'z1':null;
+  const along=k.dir||(ledger?(ledger[0]==='x'?'x':'z'):(x1-x0<=z1-z0?'x':'z'));if(k.dir&&!ledger){const c=along==='x'?['x0','x1']:['z0','z1'];ledger=on(along==='x'?x0:z0,along,along==='x'?z0:x0,along==='x'?z1:x1)?c[0]:on(along==='x'?x1:z1,along,along==='x'?z0:x0,along==='x'?z1:x1)?c[1]:null}
+  const jd=JOIST[k.joist]/12,top=k.top,jt=top-1/12,beamTop=jt-jd,beamBot=beamTop-jd,u0=along==='x'?x0:z0,u1=along==='x'?x1:z1,v0=along==='x'?z0:x0,v1=along==='x'?z1:x1;
+  const nj=Math.max(1,Math.ceil((v1-v0-1.5/12)/(k.sp/12))),js=[];for(let i=0;i<=nj;i++)js.push(v0+.75/12+(v1-v0-1.5/12)*i/nj);
+  const bAt=[];if(ledger!==along+'1')bAt.push(u1-.25);if(ledger!==along+'0')bAt.push(u0+.25);if(!ledger&&bAt.length<2)bAt.push(u0+.25);
+  const posts=[];bAt.forEach(u=>{const n=Math.max(2,Math.ceil((v1-v0-.5)/8)+1);for(let i=0;i<n;i++)posts.push([u,v0+.25+(v1-v0-.5)*i/(n-1)])});
+  const hag=top-grade,edges=[['x0',[x0,z0],[x0,z1]],['x1',[x1,z0],[x1,z1]],['z0',[x0,z0],[x1,z0]],['z1',[x0,z1],[x1,z1]]];
+  const guard=k.guard==='on'||(k.guard!=='off'&&hag>2.5+1e-9);
+  return{x0,x1,z0,z1,top,grade,hag,ledger,along,span:u1-u0-(ledger?0:.25)-.25,jd,jt,beamTop,beamBot,u0,u1,v0,v1,js,bAt,posts,guard,guardEdges:guard?edges.filter(e=>e[0]!==ledger):[],
+    P:(u,v)=>along==='x'?[u,v]:[v,u]}}
+function buildDecks(){const A=S.decks||[];if(!A.length)return null;const g=new THREE.Group();
+  A.forEach((k,i)=>{const D=deckGeo(k),hl=S.ksel===k,B=DECKB[k.boards]||DECKB.pt,wood=c=>{const m=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:c,roughness:.8});if(!S.real)m.color.set(c);if(hl)glow(m);return m};
+    const bm=wood(B.color),fm=wood(0xa58e6c),box=(m,a,b,y0,y1,tag)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(Math.abs(b[0]-a[0])||1e-3,y1-y0,Math.abs(b[1]-a[1])||1e-3),m);o.position.set((a[0]+b[0])/2,(y0+y1)/2,(a[1]+b[1])/2);o.castShadow=o.receiveShadow=true;o.userData.dk=i;o.userData.part=tag;g.add(o)};
+    // boards across the joists
+    const bw=5.5/12,gap=1/96,len=D.u1-D.u0;for(let u=D.u0;u<D.u1-1e-6;u+=bw+gap){const e=Math.min(u+bw,D.u1);box(bm,D.P(u,D.v0),D.P(e,D.v1),D.jt,D.top,'board')}
+    D.js.forEach(v=>box(fm,D.P(D.u0+(D.ledger===D.along+'0'?0:0),v-.75/12),D.P(D.u1,v+.75/12),D.jt-D.jd,D.jt,'joist'));
+    if(D.ledger){const u=D.ledger.endsWith('0')?D.u0:D.u1,s2=D.ledger.endsWith('0')?1:-1;box(fm,D.P(u,D.v0),D.P(u+s2*1.5/12,D.v1),D.jt-D.jd,D.jt,'ledger')}
+    [[D.u0,1,D.along+'0'],[D.u1,-1,D.along+'1']].forEach(([u,s2,n])=>{if(D.ledger!==n)box(fm,D.P(u,D.v0),D.P(u+s2*1.5/12,D.v1),D.jt-D.jd,D.jt,'rim')});
+    D.bAt.forEach(u=>box(fm,D.P(u-1.5/12,D.v0),D.P(u+1.5/12,D.v1),D.beamBot,D.beamTop,'beam'));
+    D.posts.forEach(([u,v])=>{if(D.beamBot>D.grade)box(fm,D.P(u-2.75/12,v-2.75/12),D.P(u+2.75/12,v+2.75/12),D.grade,D.beamBot,'post')});
+    if(D.guard){const bar=railBar(g),pm=wood(0xa58e6c),H=3;D.guardEdges.forEach(([n,p,q])=>{const L=Math.hypot(q[0]-p[0],q[1]-p[1]),np=Math.max(2,Math.ceil(L/6)+1);
+        for(let j=0;j<np;j++){const f=j/(np-1),x=p[0]+(q[0]-p[0])*f,z=p[1]+(q[1]-p[1])*f;bar([x,D.top,z],[x,D.top+H,z],1.75/12,pm,true,'deckpost')}
+        bar([p[0],D.top+H-.75/12,p[1]],[q[0],D.top+H-.75/12,q[1]],2.75/12,pm,true,'deckrail');
+        const nb=Math.ceil(L*12/5.375);for(let j=1;j<nb;j++){const f=j/nb,x=p[0]+(q[0]-p[0])*f,z=p[1]+(q[1]-p[1])*f;bar([x,D.top+3.5/12,z],[x,D.top+H-1.5/12,z],.75/12,pm,true,'deckbaluster')}});
+      g.children.forEach(o=>{if(o.userData.rail)o.userData.dk=i})}});
+  return g}
+function deckCalc(){return(S.decks||[]).map(k=>{const D=deckGeo(k),A=(D.x1-D.x0)*(D.z1-D.z0),boards=Math.ceil(A/(5.625/12)*W('wFloor'));
+  const joistL=D.js.length*(D.u1-D.u0)+2*(D.v1-D.v0),beamL=D.bAt.length*2*(D.v1-D.v0),postL=D.posts.length*Math.max(0,D.beamBot-D.grade+1),guardL=D.guardEdges.reduce((a,e)=>a+Math.hypot(e[2][0]-e[1][0],e[2][1]-e[1][1]),0);
+  return{k,D,A,boards,joistL,beamL,posts:D.posts.length,postL,ledgerL:D.ledger?D.v1-D.v0:0,hangers:D.ledger?D.js.length:0,guardL}})}
 function buildFloor(){
   if(!PLAN.outlines.length)return null;const g=new THREE.Group();
   PLAN.outlines.forEach(P=>{const Q=slabPoly(P);if(Math.abs(parea(Q))<1)return;
@@ -1130,7 +1180,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
   eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
-    const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);if(i===0){const fd=buildFdn();fd&&g.add(fd)}
+    const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);if(i===0){const fd=buildFdn();fd&&g.add(fd);const dk=buildDecks();dk&&g.add(dk)}
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
     (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
     const il=buildInterior(i);il&&g.add(il);
@@ -1326,7 +1376,7 @@ function takeoff(){
      bottom plate and double top plate; drywall on the interior face (both faces of an interior wall); sheathing, insulation and finish
      outside. Existing and out-of-contract work is not priced; demolition is listed on its own */
   let L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0],out:[0,0,0,0]};
-  const G={sum:[],fdn:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
+  const G={sum:[],fdn:[],deck:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
   eachLevel(()=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w);
     if(ws==='demo'){dW++;dL+=l;dA+=l*w.h;return}
     if(ws!=='new')kept[ws][0]++;
@@ -1422,7 +1472,14 @@ function takeoff(){
     const sl=Math.ceil(FC.per);c.fdnsill=sl*R('sill');G.fdn.push(['Pressure-treated sill plate ('+sl+' ft)',usd(c.fdnsill)]);
     if(FC.slabA){const gv=Math.ceil(FC.slabA*(4/12)/27*4)/4;c.fdngravel=gv*R('gravel');G.fdn.push(['Gravel under the slab, 4 in ('+gv+' cu yd)',usd(c.fdngravel)])}
     if(!FC.frostOk)G.fdn.push(['The footing bottom is above the frost depth you set: deepen the basement walls or check the frost depth','']);}
-  const H={fdn:'Foundation',open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
+  deckCalc().forEach((q,n)=>{const k=q.k,B=DECKB[k.boards]||DECKB.pt,id='dk'+n,jr='dj'+k.joist.slice(2);
+    c[id+'b']=q.boards*R(B.rate);G.deck.push(['Deck '+(n+1)+', '+fmt(q.D.x1-q.D.x0)+' × '+fmt(q.D.z1-q.D.z0)+': '+B.n+' ('+Math.round(q.A)+' sq ft, '+q.boards+' ft)',usd(c[id+'b'])]);
+    c[id+'j']=(q.joistL+q.ledgerL)*W('wTrim')*R(jr);G.deck.push([k.joist.replace('x','×')+' joists, rims and ledger ('+Math.round(q.joistL+q.ledgerL)+' ft)',usd(c[id+'j'])]);
+    c[id+'m']=q.beamL*R(jr);G.deck.push(['Beam, two plies ('+Math.round(q.beamL)+' ft)',usd(c[id+'m'])]);
+    c[id+'p']=q.postL*R('post6')+q.posts*R('pier');G.deck.push(['6×6 posts on pier footings ('+q.posts+', '+Math.round(q.postL)+' ft with 1 ft into the footing)',usd(c[id+'p'])]);
+    if(q.hangers){c[id+'h']=q.hangers*R('hanger');G.deck.push(['Joist hangers and ledger fastening ('+q.hangers+')',usd(c[id+'h'])])}
+    if(q.guardL){c[id+'g']=q.guardL*R('dguard');G.deck.push(['Guard, 36 in ('+Math.round(q.guardL)+' ft)',usd(c[id+'g'])])}});
+  const H={fdn:'Foundation',deck:'Decks',open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
   const rows=G.sum.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`);
   Object.keys(H).forEach(k=>{if(!G[k].length)return;rows.push(`<tr class="h"><td colspan="2">${H[k]}</td></tr>`,...G[k].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`))});
   const mat=Object.values(c).reduce((a,b)=>a+b,0),lab=laborOf(c);
@@ -1432,8 +1489,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={msel:'Drag a box around walls, rooms and fixtures to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',dorm:'Click a roof slope where the front of the dormer goes. Click a dormer to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='dorm'&&S.drsel){S.drsel=null;$('drp').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={msel:'Drag a box around walls, rooms and fixtures to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',dorm:'Click a roof slope where the front of the dormer goes. Click a dormer to edit it.',deck:'Click two opposite corners of a deck on the first level; an edge along the house becomes its ledger. Click a deck to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
+function setTool(t){endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='deck'&&S.ksel){S.ksel=null;$('dkp').hidden=true;rebuild()}if(t!=='dorm'&&S.drsel){S.drsel=null;$('drp').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();
   ring.visible=false;msg(hints[t])}
@@ -1486,9 +1543,9 @@ cv.addEventListener('pointermove',e=>{
   if(!e.buttons&&['wsel','room','fx','msel'].includes(S.tool)&&(S.wsel||S.rsel||S.fsel||msCount()))cv.style.cursor=pdHit(e)?'grab':'';
   if(drag){dragTo(e);return}
   if(S.tool==='move'){const h=wallHit(e);cv.style.cursor=h&&h.object.userData.oi!==undefined?'grab':''}
-  if(S.tool==='room'||S.tool==='hole'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
+  if(S.tool==='room'||S.tool==='hole'||S.tool==='deck'){const p=groundPt(e);if(!p)return;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.rstart){const a=rg.attributes.position,q=S.rstart;a.setXYZ(0,q[0],.06,q[1]);a.setXYZ(1,p[0],.06,q[1]);a.setXYZ(2,p[0],.06,p[1]);a.setXYZ(3,q[0],.06,p[1]);a.needsUpdate=true;rect.visible=true;
-      msg((S.tool==='hole'?'Opening ':'Room ')+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
+      msg((S.tool==='hole'?'Opening ':S.tool==='deck'?'Deck ':'Room ')+fmt(Math.abs(p[0]-q[0]))+' × '+fmt(Math.abs(p[1]-q[1]))+'. Click the opposite corner. Esc to cancel.')}}
   if(S.tool==='wall'||S.tool==='dim'){const p=groundPt(e);if(!p)return;S.cur=p;ring.visible=true;ring.position.set(p[0],.05,p[1]);
     if(S.start){const a=lg.attributes.position;a.setXYZ(0,S.start[0],.05,S.start[1]);a.setXYZ(1,p[0],.05,p[1]);a.needsUpdate=true;line.visible=true;
       msg('Length '+fmt(Math.hypot(p[0]-S.start[0],p[1]-S.start[1]))+'. Esc to finish.')}}
@@ -1530,6 +1587,7 @@ cv.addEventListener('pointerup',e=>{
   if(S.tool==='hole'){holeClick(e);return}
   if(S.tool==='sky'||S.tool==='chim'){penClick(e);return}
   if(S.tool==='dorm'){dormClick(e);return}
+  if(S.tool==='deck'){deckClick(e);return}
   if(S.tool==='fx'){fxClick(e);return}
   if(S.tool==='wall'){const p=groundPt(e);if(!p)return;
     if(!S.start)S.start=p;else if(Math.hypot(p[0]-S.start[0],p[1]-S.start[1])<.5){S.start=null;line.visible=false;msg(hints.wall)}
@@ -1826,7 +1884,7 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 /* rates panel */
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
-const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$)/],
+const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
   ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
@@ -1940,7 +1998,7 @@ $('hr').oninput=e=>{S.hour=+e.target.value;applyLight()};
 $('undo').onclick=()=>histGo(true);$('redo').onclick=()=>histGo(false);
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
   const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();histGo(!e.shiftKey)}else if(k==='y'){e.preventDefault();histGo(false)}});
-$('clear').onclick=()=>{S.fdn=null;S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
+$('clear').onclick=()=>{S.fdn=null;S.decks=[];S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
 function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
@@ -2135,7 +2193,7 @@ $('sample').onclick=()=>{const O=(t,x)=>({...(t==='door'?newOp('door',38,82,0):n
   const X=(a,b,o)=>({...newWall(a,b),o,h:8,frame:'2x6',int:'drywall',ext:'plaster'});S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();
   S.walls=[X([0,0],[30,0],[O('door',8),O('window',21)]),X([30,0],[30,20],[O('window',10)]),X([30,20],[0,20],[O('window',7),O('window',22)]),
    X([0,20],[0,0],[O('window',10)]),{...X([18,0],[18,20],[O('door',6)]),frame:'2x4',ext:'none'}];S.rooms=[{name:'Living',floor:'hardwood',pts:rectPts(0,0,18,20)},{name:'Bedroom',floor:'carpet',pts:rectPts(18,0,30,20)}];S.rsel=null;$('roomp').hidden=true;
-  S.start=null;S.roof=null;S.fdn=null;setRoof($('rs').value);frame(false)};
+  S.start=null;S.roof=null;S.fdn=null;S.decks=[];setRoof($('rs').value);frame(false)};
 
 function resize(){const r=view.getBoundingClientRect();renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(r.width,r.height,false);const as=r.width/Math.max(r.height,1);ocam.left=-PH*as;ocam.right=PH*as;ocam.top=PH;ocam.bottom=-PH;ocam.updateProjectionMatrix();pcam.aspect=as;pcam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(view);
@@ -2187,6 +2245,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
+  decks:S.decks&&S.decks.length?S.decks.map(k=>({x0:k.x0,z0:k.z0,x1:k.x1,z1:k.z1,top:k.top,joists:k.joist,spacing:k.sp,decking:k.boards,joistsRun:k.dir||undefined,guard:k.guard||undefined})):undefined,
   rates:{...S.rates},
   photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
   rooms:roomsJ(L0.rooms),
@@ -2237,11 +2296,13 @@ function fromJSON(d){
     return{id:f.id,name:String(f.name||'Photo').slice(0,80),w:num(f.width,1,1e5),h:num(f.height,1,1e5),ref:q||null,m:(Array.isArray(f.measurements)?f.measurements:[]).slice(0,200).map(m=>{if(!Array.isArray(m)||m.length!==2)throw new Error('a photo measurement needs 2 points');return m.map(ip)})}});
   const F0=d.foundation,fdn=F0&&FDN[F0.type]?{type:F0.type,fw:num(F0.footingWidth,1,6),fth:num(F0.footingThickness,.5,3),wt:num(F0.wallThickness,.5,2),rev:num(F0.aboveGrade,0,4),frost:num(F0.frostDepth,0,10),ff:num(F0.floorFramingDepth,.25,3),bh:num(F0.basementWallHeight,4,12),st:num(F0.slabThickness,1/4,1)}:null;
   if(F0&&!FDN[F0.type])throw new Error('the foundation type is not known');
+  const decks=(Array.isArray(d.decks)?d.decks:[]).slice(0,50).map(k=>({x0:num(k.x0,-1e4,1e4),z0:num(k.z0,-1e4,1e4),x1:num(k.x1,-1e4,1e4),z1:num(k.z1,-1e4,1e4),top:num(k.top,-20,1),
+    joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:''}));
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
-  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
+  endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
@@ -2799,6 +2860,25 @@ function showFdn(){if(!FDF)return;const f=S.fdn;$('fdt').value=f?f.type:'';$('fd
   $('fdi').style.color=w.length?'#b45309':'';$('fdi').textContent=(FC?'Concrete '+((FC.foot+FC.wall+FC.slab)/27).toFixed(2)+' cu yd before waste. ':'Draw closed outside walls to place it. ')+w.join(' ')+' Typical layout values, not an engineered design: footing size depends on loads and soil bearing (IRC R403.1), and the frost depth comes from your building department.'}
 $('fdt').onchange=e=>{const t=e.target.value;S.fdn=t?{...(S.fdn||fdnNew(t)),type:t}:null;rebuild();showFdn()};
 Object.keys(FDF).forEach(id=>{$(id).onchange=()=>{const f=S.fdn;if(!f)return;const [k,lo,hi]=FDF[id],v=parseLen($(id).value);if(v===null||v<lo-1e-9||v>hi+1e-9){msg('Enter a length from '+fmt(lo)+' to '+fmt(hi)+'.');showFdn();return}f[k]=q16(v);rebuild();showFdn()}});
+/* ---------- decks: tool and panel ---------- */
+function deckClick(e){if(S.lv!==0){msg('Decks go on the first level. Pick it under Levels.');return}setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.userData.dk!==undefined);
+  if(h&&!S.rstart){S.ksel=S.decks[h.object.userData.dk];rebuild();showDeck();msg('Deck selected. Change it on the left.');return}
+  const p=groundPt(e);if(!p)return;if(!S.rstart){S.rstart=p;msg('Click the opposite corner.');return}
+  const q=S.rstart;S.rstart=null;rect.visible=false;if(Math.abs(p[0]-q[0])<3||Math.abs(p[1]-q[1])<3){msg('Decks need to be at least 3 ft each way. Click a first corner to try again.');return}
+  const k={x0:q16(Math.min(p[0],q[0])),z0:q16(Math.min(p[1],q[1])),x1:q16(Math.max(p[0],q[0])),z1:q16(Math.max(p[1],q[1])),top:-1/12,joist:'2x10',sp:16,boards:'pt',dir:'',guard:''};
+  if(!S.decks)S.decks=[];S.decks.push(k);S.ksel=k;rebuild();showDeck();msg('Deck added, '+fmt(k.x1-k.x0)+' × '+fmt(k.z1-k.z0)+'. Set its height and framing on the left.')}
+function showDeck(){const k=S.ksel;$('dkp').hidden=!k;if(!k)return;const D=deckGeo(k);
+  [['dkx0','x0'],['dkx1','x1'],['dkz0','z0'],['dkz1','z1']].forEach(([id,f])=>{if(document.activeElement!==$(id))$(id).value=fmt(k[f])});$('dkt').value=fmt(-k.top);
+  $('dkj').value=k.joist;$('dks').value=String(k.sp);$('dkd').value=k.dir||'';$('dkb').value=k.boards;$('dkg').value=k.guard||'';
+  const w=[];if(D.hag>2.5+1e-9&&!D.guard)w.push('It is more than 30 in above grade, so the IRC requires a guard on open sides (R312.1.1).');if(D.beamBot<=D.grade)w.push('It is too low for a dropped beam and posts: the beam would be below grade.');
+  $('dki').style.color=w.length?'#b45309':'';$('dki').textContent=fmt(D.hag)+' above grade. '+(D.ledger?'Ledger on the house side; ':'Freestanding (beams at both ends); ')+k.joist.replace('x','×')+' joists at '+k.sp+' in on center span '+fmt(D.span)+
+    ': check that span and the beam and post sizes against IRC R507 for your lumber. '+w.join(' ')+' Layout, not an engineered design; ledger flashing and lateral connections are not modeled.'}
+const dkSet=(id,f)=>{$(id).onchange=()=>{const k=S.ksel;if(!k)return;const v=parseLen($(id).value);if(v===null||f(k,v)===false){msg('Enter a length like 12\'-0".');showDeck();return}rebuild();showDeck()}};
+dkSet('dkx0',(k,v)=>v<k.x1-3?(k.x0=q16(v),true):false);dkSet('dkx1',(k,v)=>v>k.x0+3?(k.x1=q16(v),true):false);dkSet('dkz0',(k,v)=>v<k.z1-3?(k.z0=q16(v),true):false);dkSet('dkz1',(k,v)=>v>k.z0+3?(k.z1=q16(v),true):false);
+dkSet('dkt',(k,v)=>v>=0&&v<=20?(k.top=-q16(v),true):false);
+[['dkj','joist',String],['dks','sp',Number],['dkd','dir',String],['dkb','boards',String],['dkg','guard',String]].forEach(([id,f,T])=>{$(id).onchange=()=>{if(!S.ksel)return;S.ksel[f]=T($(id).value);rebuild();showDeck()}});
+$('dkdone').onclick=()=>{S.ksel=null;$('dkp').hidden=true;rebuild()};
+$('dkdel').onclick=()=>{const i=(S.decks||[]).indexOf(S.ksel);if(i<0)return;S.decks.splice(i,1);S.ksel=null;$('dkp').hidden=true;rebuild();msg('Deck removed.')};
 /* ---------- dormers: tool and panel ---------- */
 $('drpi').innerHTML=[1,2,3,4,5,6,7,8,9,10,12,14].map(v=>`<option value="${v}">${v}/12</option>`).join('');
 function dormClick(e){if(!S.roof||!RS.length){msg('Add a roof first.');return}setRay(e);const hits=ray.intersectObjects(root.children,true),hd=hits.find(x=>x.object.userData.di!==undefined);
@@ -2947,7 +3027,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

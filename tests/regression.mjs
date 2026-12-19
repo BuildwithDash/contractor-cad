@@ -372,6 +372,31 @@ check(Math.abs(r.base.slab - r.base.slabExp) < 1e-6 && Math.abs(r.base.wall - r.
 check(Math.abs(r.slab.slab - r.slab.slabExp) < 1e-6 && r.slab.bolts === r.slab.boltsExp && r.slab.take, 'a slab on grade covers the outline, with anchor bolts at 6 ft on center and the takeoff listing it', `${r.slab.bolts} bolts`);
 check(r.same && r.back && r.cleared, 'the foundation saves and reopens unchanged, and the sample starts without one');
 
+// ---- decks ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  const O = c.slabPoly(c.plan().outlines[0]), zs = Math.max(...O.map(p => p[1]));
+  // a 12 x 10 ft deck against the south wall, 1 in below the floor
+  S.decks = [{ x0: 5, z0: zs, x1: 17, z1: zs + 10, top: -1 / 12, joist: '2x10', sp: 16, boards: 'pt', dir: '', guard: '' }]; c.rebuild();
+  let D = c.deckGeo(S.decks[0]);
+  out.a = { ledger: D.ledger, along: D.along, joists: D.js.length, posts: D.posts.length, guard: D.guard, beams: D.bAt.length, gap: (D.js[1] - D.js[0]) * 12 };
+  // on a tall basement the deck is 4 ft above grade and gets a guard on its three open sides
+  const sel = document.getElementById('fdt'); sel.value = 'basement'; sel.dispatchEvent(new Event('change')); S.fdn.rev = 4; c.rebuild();
+  D = c.deckGeo(S.decks[0]); const q = c.deckCalc()[0];
+  out.b = { hag: D.hag, guard: D.guard, guardL: q.guardL, postBelow: D.beamBot > D.grade, take: document.getElementById('to').textContent.includes('Guard, 36 in (32 ft)') };
+  let n = 0; c.root.traverse(o => { if (o.userData.part === 'post' && o.userData.dk === 0) { o.geometry.computeBoundingBox(); n++; out.b.postBottom = o.position.y + o.geometry.boundingBox.min.y; } }); out.b.postMeshes = n; out.b.grade = D.grade;
+  // freestanding
+  S.decks.push({ x0: 40, z0: 0, x1: 52, z1: 10, top: -2, joist: '2x8', sp: 16, boards: 'comp', dir: '', guard: '' }); c.rebuild();
+  const F = c.deckGeo(S.decks[1]); out.c = { ledger: F.ledger, beams: F.bAt.length, along: F.along };
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.decks.length === 2 && c.S.decks[1].boards === 'comp';
+  return out;
+});
+check(r.a.ledger === 'z0' && r.a.along === 'z' && r.a.joists === 10 && r.a.posts === 3 && r.a.beams === 1 && !r.a.guard && r.a.gap <= 16, 'a deck against the house hangs from a ledger, joists at 16 in or less to one beam on posts at most 8 ft apart', `${r.a.joists} joists ${r.a.gap.toFixed(2)}" apart, ${r.a.posts} posts`);
+check(r.b.guard && Math.abs(r.b.guardL - 32) < 1e-6 && r.b.postBelow && r.b.take && r.b.postMeshes === 3 && Math.abs(r.b.postBottom - r.b.grade) < 1e-4, 'a deck over 30 in above grade gets a guard on its open sides; posts reach grade', `${(r.b.hag * 12).toFixed(1)}" above grade, ${r.b.guardL} ft of guard`);
+check(r.c.ledger === null && r.c.beams === 2, 'a deck away from the house is freestanding, with a beam at each end');
+check(r.same && r.back, 'decks save and reopen unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
