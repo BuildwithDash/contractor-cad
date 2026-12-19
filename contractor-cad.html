@@ -2525,19 +2525,22 @@ function dimHit(){const tol=Math.max(.5,cam===ocam?(ocam.top-ocam.bottom)/ocam.z
 const DFACE={c:'centerline',p:'finished face',n:'finished face',fp:'face of framing',fn:'face of framing'};
 function faceZ(w,f){if(f==='c')return 0;const t=wallT(w),sd=f.endsWith('p')?1:-1;if(f.length===1)return sd*t/2;const s=extSide(w),th=s&&sd===s?(SHEATH+EXTERIOR[w.ext].th)/12:INTERIOR[w.int].th/12;return sd*(t/2-th)}
 function refPt(w,r){const len=wlen(w);if(len<1e-9)return w.a.slice();const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1],u[0]],z=faceZ(w,r.f),t=wallT(w);
-  let x=r.x;if(r.e){const E=wallEnds(w)[r.e];x=E[0]+(E[1]-E[0])*(z+t/2)/t}return[w.a[0]+u[0]*x+n[0]*z,w.a[1]+u[1]*x+n[1]*z]}
-function dimRefs(L){L.dl.forEach(d=>[['ra','a'],['rb','b']].forEach(([k,e])=>{const r=d[k];if(!r)return;if(!L.walls.includes(r.w)){delete d[k];return}const p=refPt(r.w,r);d[e][0]=p[0];d[e][1]=p[1]}))}
+  let x=r.x;if(r.o)x=r.o.x+({l:-1,r:1,c:0}[r.k]||0)*r.o.w/2;else if(r.e){const E=wallEnds(w)[r.e];x=E[0]+(E[1]-E[0])*(z+t/2)/t}return[w.a[0]+u[0]*x+n[0]*z,w.a[1]+u[1]*x+n[1]*z]}
+function dimRefs(L){L.dl.forEach(d=>[['ra','a'],['rb','b']].forEach(([k,e])=>{const r=d[k];if(!r)return;if(!L.walls.includes(r.w)||(r.o&&!r.w.o.includes(r.o))){delete d[k];return}const p=refPt(r.w,r);d[e][0]=p[0];d[e][1]=p[1]}))}
 function dimPt(e){const g=groundPt(e);if(!g)return null;const tol=Math.max(.35,cam===ocam?(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*12:cam.position.distanceTo(pt)*.012),P=[pt.x,pt.z];
   let best=null,bd=tol;const FS=['p','n','fp','fn'];
   // face corners at the wall ends first
   S.walls.forEach(w=>{if(!shown(w))return;['a','b'].forEach(en=>FS.forEach(f=>{const r={w,f,e:en},q=refPt(w,r),d=Math.hypot(q[0]-P[0],q[1]-P[1]);if(d<bd){bd=d;best={p:q,r}}}))});
   if(best)return best;
+  // the rough opening edges and centerline of each door and window, on either face of its wall: the dimension follows the opening
+  S.walls.forEach(w=>{if(!shown(w))return;w.o.forEach(o=>{if(!shown(o))return;['l','c','r'].forEach(k=>FS.forEach(f=>{const r={w,f,o,k},q=refPt(w,r),d=Math.hypot(q[0]-P[0],q[1]-P[1]);if(d<bd){bd=d;best={p:q,r}}}))})});
+  if(best)return best;
   // a wall corner or grid point from the ordinary snap, unless the pointer is right on a wall face
   bd=Math.min(tol,.25);S.walls.forEach(w=>{if(!shown(w))return;const len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1],u[0]],x=(P[0]-w.a[0])*u[0]+(P[1]-w.a[1])*u[1],zp=(P[0]-w.a[0])*n[0]+(P[1]-w.a[1])*n[1];
     if(x<-wallT(w)/2||x>len+wallT(w)/2)return;FS.forEach(f=>{const d=Math.abs(zp-faceZ(w,f));if(d<bd){bd=d;const xs=q16(Math.round(x*PER_FT)/PER_FT),r={w,f,x:xs};best={p:refPt(w,r),r}}})});
   return best||{p:g,r:null}}
-function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;const rt=r=>r?'the '+DFACE[r.f]+(r.e?' at the wall\'s end':'')+' of a wall':'a point';
-  $('dml').textContent='Measures '+fmt(dimLen(d))+' from '+rt(d.ra)+' to '+rt(d.rb)+'.'+(d.ra||d.rb?' Ends on a wall follow it when it moves.':'');$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
+function showDim(){const d=S.dsel;$('dmp').hidden=!d;if(!d)return;const rt=r=>r?(r.o?(r.k==='c'?'the centerline of ':'a rough opening edge of ')+oname(r.o)+' on the '+DFACE[r.f]:'the '+DFACE[r.f]+(r.e?' at the wall\'s end':'')+' of a wall'):'a point';
+  $('dml').textContent='Measures '+fmt(dimLen(d))+' from '+rt(d.ra)+' to '+rt(d.rb)+'.'+(d.ra||d.rb?' Ends on a wall or an opening follow it when it moves.':'');$('dmo').value=(d.off<0?'-':'')+fmt(Math.abs(d.off))}
 function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.dims)return;
   const add=(x,y,z,cls,html,text)=>{const el=document.createElement('div');el.className='lbl'+(cls?' '+cls:'');el.innerHTML=html;box.appendChild(el);labels.push({p:new THREE.Vector3(x,y+LV().elev,z),el,cls,text})};
   S.walls.forEach(w=>{const l=fmt(wallLenAt(w,S.dref));add((w.a[0]+w.b[0])/2,w.h+.4,(w.a[1]+w.b[1])/2,'',l,[l])});
@@ -2620,7 +2623,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),openingGuards:L.gd||undefined,
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
-    dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
+    dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.o?{opening:r.w.o.indexOf(r.o),at:r.k}:r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
@@ -2670,7 +2673,7 @@ function fromJSON(d){
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   // dimension ends snapped to a wall face: the saved wall index becomes the wall itself
   levels.forEach(L=>L.dl.forEach(dm=>[['_ra','ra'],['_rb','rb']].forEach(([k,r])=>{const q=dm[k];delete dm[k];if(!q||typeof q!=='object')return;const w=L.walls[q.wall];
-    if(!w||!DFACE[q.face])return;dm[r]={w,f:q.face,...(q.end==='a'||q.end==='b'?{e:q.end}:{x:num(q.along??0,-1e4,1e4)})}})));
+    if(!w||!DFACE[q.face])return;dm[r]={w,f:q.face,...(Number.isInteger(q.opening)&&w.o[q.opening]&&['l','r','c'].includes(q.at)?{o:w.o[q.opening],k:q.at}:q.end==='a'||q.end==='b'?{e:q.end}:{x:num(q.along??0,-1e4,1e4)})}})));
   const ip=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a photo point is not a pair of numbers');return[num(q[0],-1e5,1e5),num(q[1],-1e5,1e5)]};
   const photos=(Array.isArray(d.photos)?d.photos:[]).slice(0,60).map(f=>{if(!f||typeof f.id!=='string'||!/^p[a-z0-9]{3,40}$/.test(f.id))throw new Error('a photo has no id');
     const r=f.reference,q=r&&{q:(Array.isArray(r.corners)&&r.corners.length===4?r.corners:[]).map(ip),W:num(r.width,.01,1000),H:num(r.height,.01,1000)};if(q&&q.q.length!==4)throw new Error('a photo reference needs 4 corners');

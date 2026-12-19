@@ -26,7 +26,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Wall tool snaps to midpoints and along walls; extend and trim wall ends | Done, tested | 3ffdea2 |
 | 2026-12-19 | Offset wall copies by a distance, clear or on centers | Done, tested (106 checks) | f05a389 |
 | 2026-12-19 | Elevations tag doors and windows with schedule marks and mark head heights; elevation margins widened so side labels are no longer clipped | Done, tested (108 checks) | 5a943af |
-| 2026-12-19 | Interior dimension strings: room clear widths across each partition | Done, tested (109 checks) | this commit |
+| 2026-12-19 | Interior dimension strings: room clear widths across each partition | Done, tested (109 checks) | b027bc1 |
+| 2026-12-19 | Dimension tool snaps to rough opening edges and centerlines; snapped ends follow the opening | Done, tested (111 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -67,7 +68,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Finish floor openings: room areas and flooring quantities do not deduct them; openings crossing a room edge are not cut.
 - Roof openings: only items wholly on one roof face are cut; no skylight shaft or ceiling opening below.
 - Wall joins: three or more walls meeting at one point keep square ends; siding courses do not line up across corners.
-- Associative dimensions: ends snapped to a wall face or centerline follow the wall; ends at an opening or a fixture do not.
+- Associative dimensions: ends snapped to a wall face, a centerline or a door or window edge follow it; ends at a fixture or stair do not. Room corners need no snap of their own: rooms are bounded by finished faces, whose corners the tool already snaps to.
 
 ## Blocked
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
@@ -76,5 +77,4 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
 
 Phase 3, in order:
-1. Snap to openings and room corners.
-2. Then Phase 4 (PDF reconstruction) improvements.
+1. Then Phase 4 (PDF reconstruction) improvements.

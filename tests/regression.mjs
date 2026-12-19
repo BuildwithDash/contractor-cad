@@ -516,6 +516,32 @@ r = await page.evaluate(() => {
 check(Math.abs(r.len - r.lenExp) < 1e-9 && Math.abs(r.frm - r.frmExp) < 1e-9, 'dimensions to the inside finished faces and to the framing of two walls measure the clear width', `finished ${(r.len * 12).toFixed(3)}" (expected ${(r.lenExp * 12).toFixed(3)}"), framing ${(r.frm * 12).toFixed(3)}"`);
 check(near(r.moved, r.lenExp + 2) && near(r.thin, r.thinExp), 'a dimension on a wall face follows the wall when it moves and when its thickness changes', `after the move ${(r.moved * 12).toFixed(3)}", thinner wall adds ${(r.thin * 12).toFixed(3)}"`);
 check(r.same && r.back && r.dropped, 'face references save and reopen; deleting the wall leaves the end where it was');
+
+// ---- dimensions snapped to door and window edges ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
+  const w = S.walls.find(v => v.o.some(o => o.type === 'window')), o = w.o.find(q => q.type === 'window'), west = S.walls.find(v => v.a[0] === 0 && v.b[0] === 0) || S.walls[3];
+  // the dimension tool snaps to a jamb when the pointer comes near it (plan view, pointer 1 in off)
+  document.getElementById('top').click(); document.querySelector('[data-t="dim"]').click();
+  const cv = document.querySelector('canvas'), R = cv.getBoundingClientRect(), jp = c.refPt(w, { f: 'p', o, k: 'l' });
+  const v = new c.cam.position.constructor(jp[0] + 1 / 12, 0, jp[1] + 1 / 12).project(c.cam);
+  cv.dispatchEvent(new PointerEvent('pointermove', { clientX: R.left + (v.x + 1) / 2 * R.width, clientY: R.top + (1 - v.y) / 2 * R.height, bubbles: true }));
+  out.snap = S.cur && Math.hypot(S.cur[0] - jp[0], S.cur[1] - jp[1]); dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); document.querySelector('[data-t="wall"]').click(); document.getElementById('p3d').click();
+  // jamb to jamb on the outside face measures the rough opening width; the centerline sits halfway
+  const d = { a: [0, 0], b: [0, 0], off: 2, ra: { w, f: 'p', o, k: 'l' }, rb: { w, f: 'p', o, k: 'r' } }; S.levels[0].dl.push(d); c.rebuild();
+  out.ro = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]); out.roExp = o.w;
+  const cpt = c.refPt(w, { f: 'p', o, k: 'c' }), mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2]; out.cen = Math.hypot(cpt[0] - mid[0], cpt[1] - mid[1]);
+  // move the window 1'-6" along its wall: both ends follow
+  const a0 = d.a.slice(); o.x += 1.5; c.rebuild(); out.moved = Math.hypot(d.a[0] - a0[0], d.a[1] - a0[1]);
+  // save and reopen: the reference names the opening by its place in the wall's list
+  const j = JSON.stringify(c.toJSON()); out.saved = /"opening":\d+,"at":"l"/.test(j); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON());
+  const D = c.S.levels[0].dl[0], w2 = c.S.levels[0].walls.find(v => v === D.ra.w); out.back = !!D.ra.o && w2.o.includes(D.ra.o) && D.ra.k === 'l';
+  // removing the window drops the references and keeps the points
+  const keep = D.a.slice(); w2.o.splice(w2.o.indexOf(D.ra.o), 1); c.rebuild(); out.dropped = !D.ra && !D.rb && D.a[0] === keep[0] && D.a[1] === keep[1];
+  return out;
+});
+check(r.snap < 1e-9 && Math.abs(r.ro - r.roExp) < 1e-9 && r.cen < 1e-9 && Math.abs(r.moved - 1.5) < 1e-9, 'a dimension snapped to a window\'s jambs measures its rough opening and follows the window when it moves', `${(r.ro * 12).toFixed(3)}" jamb to jamb`);
+check(r.saved && r.same && r.back && r.dropped, 'opening references save and reopen; removing the opening leaves the ends where they were');
 // clicking with the dimension tool near a face corner snaps to it
 r = await page.evaluate(async () => {
   const c = window.__cad, S = c.S; document.getElementById('sample').click();
