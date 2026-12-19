@@ -10,7 +10,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
-| 2026-12-19 | Associative dimensions and rooms (follow moved, stretched or turned walls) | Done, tested | this commit |
+| 2026-12-19 | Walls at T-junctions follow a moved wall | Done, tested | this commit |
+| 2026-12-19 | Associative dimensions and rooms (follow moved, stretched or turned walls) | Done, tested | 2ea5dd8 |
 | 2026-12-19 | Sliding glass patio doors | Done, tested; ChatGPT review pending | 000ff4d |
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
@@ -21,11 +22,10 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Walls at T-junctions follow a moved wall (only end-to-end joins follow today).
-2. Wall corners joined as real corners instead of butted boxes.
-3. Roof cut open under skylights and around chimneys.
-4. Finish floors cut around stairwells and open-to-below.
-5. Stair landings, railings and guards.
-6. Shed roofs, then dormers, vaulted ceilings and knee walls.
-7. Foundations, footings, decks and porches.
-8. Framing view (studs, plates, headers, joists, rafters).
+1. Wall corners joined as real corners instead of butted boxes.
+2. Roof cut open under skylights and around chimneys.
+3. Finish floors cut around stairwells and open-to-below.
+4. Stair landings, railings and guards.
+5. Shed roofs, then dormers, vaulted ceilings and knee walls.
+6. Foundations, footings, decks and porches.
+7. Framing view (studs, plates, headers, joists, rafters).

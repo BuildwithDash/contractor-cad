@@ -78,6 +78,33 @@ r = await page.evaluate(() => {
 });
 check(near(r[0], 0) && near(r[1], 0), 'a point stays when the walls that met there move apart');
 
+// ---- T-junctions ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  // move only the south wall 1'-0 1/2" south, with the corner ends of the walls that meet it end to end (as a drag does)
+  const d = 1 + .5 / 12, south = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0);
+  const part = S.walls.find(w => w.a[0] === 18 && w.b[0] === 18), door = part.o[0], doorZ = part.a[1] + door.x;
+  south.a[1] -= d; south.b[1] -= d;
+  S.walls.forEach(w => { if (w !== south && w !== part) ['a', 'b'].forEach(k => { if (w[k][1] === 0 && (w[k][0] === 0 || w[k][0] === 30)) w[k][1] -= d; }); });
+  c.rebuild();
+  const liv = S.rooms.find(m => m.name === 'Living');
+  return { a: part.a, b: part.b, doorZ, doorNow: part.a[1] + part.o[0].x, livMinZ: Math.min(...liv.pts.map(p => p[1])), d };
+});
+check(near(r.a[0], 18) && near(r.a[1], -r.d) && near(r.b[1], 20), 'a wall meeting a moved wall at a T stretches to stay attached', `partition now from z=${r.a[1].toFixed(4)}`);
+check(near(r.doorNow, r.doorZ), 'its door stays where it was in the building', `door center z ${r.doorNow.toFixed(4)}`);
+check(near(r.livMinZ, -r.d), 'rooms follow the moved wall and the T corner');
+
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  // sliding the south wall along its own length leaves the T wall where it is
+  const south = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0), part = S.walls.find(w => w.a[0] === 18 && w.b[0] === 18);
+  south.a[0] += 2; south.b[0] += 2; c.rebuild();
+  return part.a;
+});
+check(near(r[0], 18) && near(r[1], 0), 'sliding a wall along its length does not move a T wall that still meets it');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
