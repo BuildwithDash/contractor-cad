@@ -629,6 +629,27 @@ check(Math.abs(r.roofTop - r.ridge) < 1e-9 && r.thick, 'the section shows the ro
 check(r.pieces.length === 2 && Math.abs(r.pieces[0][1] - r.sill) < 1e-9 && Math.abs(r.pieces[1][0] - r.head) < 1e-9, 'a section through a window cuts the wall below the sill and above the head only', JSON.stringify(r.pieces));
 check(r.def && r.saved && r.marks === 2, 'the section line defaults to the middle of the building, is marked A on the plan, and saves');
 
+// ---- DXF export ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  S.levels[0].dl.push({ a: [0, -3], b: [30, -3], off: -1 }); c.rebuild();
+  const txt = c.toDXF(), t = txt.split('\r\n'), ents = []; let cur = null, sec = '';
+  for (let i = 0; i + 1 < t.length; i += 2) { const k = +t[i], v = t[i + 1]; if (k === 0 && v === 'SECTION') { sec = t[i + 3]; continue; } if (sec !== 'ENTITIES') continue; if (k === 0) { cur = { type: v, g: {} }; ents.push(cur); } else if (cur) (cur.g[k] = cur.g[k] || []).push(v); }
+  const on = l => ents.filter(e => e.g[8] && e.g[8][0] === l), lines = l => on(l).filter(e => e.type === 'LINE').map(e => [+e.g[10], +e.g[20], +e.g[11], +e.g[21]]);
+  const W = lines('A-WALL'), tw = c.wallT(S.walls[0]) * 12, corner = [-tw / 2, tw / 2];
+  // the two outside faces at the northwest corner meet exactly at the outside corner (mitred), in inches with y up the plan
+  out.atCorner = W.filter(l => [[l[0], l[1]], [l[2], l[3]]].some(p => Math.abs(p[0] - corner[0]) < 1e-3 && Math.abs(p[1] - corner[1]) < 1e-3)).length;
+  // per wall: each face broken at k openings gives k+1 runs, plus two jambs per opening; no end lines where walls meet
+  out.walls = W.length; out.wallsExp = S.walls.reduce((a, w) => a + 4 * w.o.length + 2, 0);
+  out.patt = lines('A-WALL-PATT').length > 0; out.insl = lines('A-WALL-INSL').length > 10; out.cntr = lines('A-WALL-CNTR').length === S.walls.length;
+  out.marks = on('A-ANNO-SYMB').map(e => e.g[1][0]).sort(); out.dimText = on('A-ANNO-DIMS').some(e => e.type === 'TEXT' && e.g[1][0] === c.fmt(30));
+  out.eof = t[t.length - 2] === 'EOF' && txt.split('\r\n').length % 2 === 1;
+  return out;
+});
+check(r.atCorner === 2 && r.walls === r.wallsExp, 'DXF walls: faces meet at mitred corners, break at openings, and have no end lines where walls join', `${r.walls} wall lines (expected ${r.wallsExp})`);
+check(r.patt && r.insl && r.cntr && r.marks.length === 7 && r.marks.includes('D1') && r.dimText && r.eof, 'DXF export carries wall layers, insulation, centerlines, door and window marks and placed dimensions', r.marks.join(' '));
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};

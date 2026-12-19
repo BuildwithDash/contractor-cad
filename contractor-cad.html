@@ -3230,21 +3230,42 @@ function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3)
   const text=(l,p,h,t)=>E.push('0','TEXT','8',l,'10',X(p[0]),'20',Y(p[1]),'30','0','40',(h*IN).toFixed(2),'1',String(t).replace(/[\r\n]+/g,' '),'72','1','73','2','11',X(p[0]),'21',Y(p[1]),'31','0');
   const arc=(l,c,r,a0,a1)=>E.push('0','ARC','8',l,'10',X(c[0]),'20',Y(c[1]),'30','0','40',(r*IN).toFixed(3),'50',a0.toFixed(3),'51',a1.toFixed(3));
   const ang=(v)=>Math.atan2(-v[1],v[0])*180/Math.PI;
-  S.walls.forEach(w=>{const len=wlen(w);if(len<1e-6)return;const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],t=wallT(w)/2;
-    const P=(x,o)=>[w.a[0]+d[0]*x+n[0]*o,w.a[1]+d[1]*x+n[1]*o];
+  /* walls as drawn on a plan: both finished faces with mitred ends, broken at doors and windows, an end line only where a wall stops
+     free, the layer lines and insulation symbol (as on screen), and the centerline on its own layer (what Import DXF reads back) */
+  const same=(p,q)=>Math.abs(p[0]-q[0])<1e-3&&Math.abs(p[1]-q[1])<1e-3,shownW=S.walls.filter(shown);
+  const onSeg=(p,q)=>{const L=wlen(q);if(L<1e-9)return false;const ux=(q.b[0]-q.a[0])/L,uz=(q.b[1]-q.a[1])/L,s=(p[0]-q.a[0])*ux+(p[1]-q.a[1])*uz;return s>-1e-3&&s<L+1e-3&&Math.abs((p[0]-q.a[0])*uz-(p[1]-q.a[1])*ux)<1e-3};
+  shownW.forEach(w=>{const len=wlen(w);if(len<1e-6)return;const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],T=wallT(w),t=T/2,E=wallEnds(w);
+    const P=(x,o)=>[w.a[0]+d[0]*x+n[0]*o,w.a[1]+d[1]*x+n[1]*o],xAt=(k,o)=>E[k][0]+(E[k][1]-E[k][0])*(o+t)/T;
     line('A-WALL-CNTR',w.a,w.b);
-    const ops=w.o.slice().sort((p,q)=>p.x-q.x);let x=-t;
-    ops.forEach(o=>{const x0=o.x-o.w/2,x1=o.x+o.w/2;[-t,t].forEach(off=>line('A-WALL',P(x,off),P(x0,off)));line('A-WALL',P(x0,-t),P(x0,t));line('A-WALL',P(x1,-t),P(x1,t));
+    const ops=w.o.filter(shown).slice().sort((p,q)=>p.x-q.x);
+    [-t,t].forEach(off=>{let x=xAt('a',off);ops.forEach(o=>{const x0=o.x-o.w/2;if(x0>x+1e-9)line('A-WALL',P(x,off),P(x0,off));x=Math.max(x,o.x+o.w/2)});const xe=xAt('b',off);if(xe>x+1e-9)line('A-WALL',P(x,off),P(xe,off))});
+    ['a','b'].forEach(k=>{const p=k==='a'?w.a:w.b;if(!shownW.some(q=>q!==w&&(same(q.a,p)||same(q.b,p)||onSeg(p,q))))line('A-WALL',P(xAt(k,-t),-t),P(xAt(k,t),t))});
+    ops.forEach(o=>{const x0=o.x-o.w/2,x1=o.x+o.w/2;line('A-WALL',P(x0,-t),P(x0,t));line('A-WALL',P(x1,-t),P(x1,t));
       if(o.type==='window'){[-t/3,t/3].forEach(off=>line('A-GLAZ',P(x0,off),P(x1,off)))}
+      else if(o.style==='slide'){[-t/6,t/6].forEach((off,i)=>line('A-GLAZ',P(i?o.x-1/24:x0,off),P(i?x1:o.x+1/24,off)))}
       else{const h=P(x0,t),tip=P(x0,t+o.w);line('A-DOOR',h,tip);const a0=ang(n),a1=ang(d);
         // swing from the closed position (along the wall) to open (perpendicular), counter-clockwise in plan
-        let s0=a1,s1=a0;if(((s1-s0)%360+360)%360>180){const k=s0;s0=s1;s1=k}arc('A-DOOR',h,o.w,s0,s1)}
-      x=x1});
-    [-t,t].forEach(off=>line('A-WALL',P(x,off),P(len+t,off)));
-    text('A-ANNO-DIMS',P(len/2,t+1),.5,fmt(len))});
+        let s0=a1,s1=a0;if(((s1-s0)%360+360)%360>180){const k=s0;s0=s1;s1=k}arc('A-DOOR',h,o.w,s0,s1)}});
+    if(w.t==null&&S.lyr!==false){const Lg=wallLayers(w,len);if(Lg){const q=Lg.geometry.attributes.position;for(let i=0;i<q.count;i+=2){const z0=q.getZ(i),z1=q.getZ(i+1);
+      line(Math.abs(z0-z1)<1e-6?'A-WALL-PATT':'A-WALL-INSL',P(q.getX(i),z0),P(q.getX(i+1),z1))}Lg.geometry.dispose();Lg.material.dispose()}}
+    text('A-ANNO-DIMS',P(len/2,t+1),.5,fmt(wallLenAt(w,S.dref)))});
+  // placed dimensions: the dimension line, extension lines and the measured length
+  LV().dl.forEach(dm=>{const {u,n,pa,pb}=dimGeo(dm),sg=Math.sign(dm.off)||1,l=dimLen(dm);line('A-ANNO-DIMS',pa,pb);
+    if(Math.abs(dm.off)>.3){line('A-ANNO-DIMS',[dm.a[0]+n[0]*sg*.25,dm.a[1]+n[1]*sg*.25],[pa[0]+n[0]*sg*.4,pa[1]+n[1]*sg*.4]);line('A-ANNO-DIMS',[dm.b[0]+n[0]*sg*.25,dm.b[1]+n[1]*sg*.25],[pb[0]+n[0]*sg*.4,pb[1]+n[1]*sg*.4])}
+    [pa,pb].forEach(p=>line('A-ANNO-DIMS',[p[0]-(u[0]+n[0])*.2,p[1]-(u[1]+n[1])*.2],[p[0]+(u[0]+n[0])*.2,p[1]+(u[1]+n[1])*.2]));
+    text('A-ANNO-DIMS',[(pa[0]+pb[0])/2+n[0]*sg*.4,(pa[1]+pb[1])/2+n[1]*sg*.4],.4,fmt(l))});
+  // door and window marks, as on the screen plan
+  openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],off=(extSide(w)||1)*(wallT(w)/2+.9);
+    text('A-ANNO-SYMB',[w.a[0]+u[0]*q.o.x-u[1]*off,w.a[1]+u[1]*q.o.x+u[0]*off],.4,q.mark)});
+  // stairs rising from this level: the stairwell outline and a line at each riser
+  LV().stairs.forEach(st=>{const G=stairGeo(S.lv,st);G.foot.forEach((p,i)=>line('A-FLOR-STRS',p,G.foot[(i+1)%G.foot.length]));
+    G.flights.forEach(F=>{for(let j=0;j<=F.m;j++)line('A-FLOR-STRS',F.P(j*G.t,-st.w/2),F.P(j*G.t,st.w/2))});if(G.land)G.land.forEach((p,i)=>line('A-FLOR-STRS',p,G.land[(i+1)%4]))});
+  // cabinets, fixtures and appliances as their footprints
+  LV().fx.forEach(f=>{if(!shown(f))return;const r=(f.r||0)*Math.PI/180,c=Math.cos(r),sn=Math.sin(r),W=f.w/2,D=f.d/2,Q=[[-W,-D],[W,-D],[W,D],[-W,D]].map(([x,z])=>[f.x+x*c+z*sn,f.z-x*sn+z*c]);
+    Q.forEach((p,i)=>line('A-FLOR-CASE',p,Q[(i+1)%4]))});
   S.rooms.forEach(m=>{const c=rnet(m);c.forEach((p,i)=>line('A-AREA',p,c[(i+1)%c.length]));
     const [cx,cz]=labelPt(c);text('A-AREA-IDEN',[cx,cz-.5],.75,m.name);text('A-AREA-IDEN',[cx,cz+.6],.5,Math.round(rarea(m))+' SF '+FLOORS[m.floor].name.toUpperCase())});
-  const layers=[['A-WALL',7],['A-WALL-CNTR',8],['A-DOOR',3],['A-GLAZ',5],['A-AREA',4],['A-AREA-IDEN',4],['A-ANNO-DIMS',2]];
+  const layers=[['A-WALL',7],['A-WALL-CNTR',8],['A-WALL-PATT',8],['A-WALL-INSL',9],['A-DOOR',3],['A-GLAZ',5],['A-AREA',4],['A-AREA-IDEN',4],['A-ANNO-DIMS',2],['A-ANNO-SYMB',2],['A-FLOR-STRS',6],['A-FLOR-CASE',30]];
   const L=['0','SECTION','2','HEADER','9','$ACADVER','1','AC1009','9','$INSUNITS','70','1','0','ENDSEC',
     '0','SECTION','2','TABLES','0','TABLE','2','LAYER','70',String(layers.length),...layers.flatMap(([n,c])=>['0','LAYER','2',n,'70','0','62',String(c),'6','CONTINUOUS']),'0','ENDTAB','0','ENDSEC',
     '0','SECTION','2','ENTITIES',...E,'0','ENDSEC','0','EOF'];
@@ -3284,7 +3305,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

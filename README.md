@@ -21,7 +21,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
 - Save the current view as a PNG
 - Print project sheet: one page with the current 3D view and the plan of the level being edited (with its dimensions and door and window marks, roof hidden), then the four exterior elevations, the building section if one is set, the door and window schedule and the full takeoff. The browser's Print dialog can save it as a PDF
-- Export the 3D model as glTF (.glb, in meters) and the plan as DXF (inches, on A-WALL, A-DOOR, A-GLAZ, A-AREA and A-ANNO-DIMS layers, with door swings, room names and wall lengths)
+- Export the 3D model as glTF (.glb, in meters) and the plan of the level being edited as DXF (inches, AIA-style layers: walls with mitred corners broken at openings on A-WALL, centerlines on A-WALL-CNTR, framing and sheathing lines on A-WALL-PATT, insulation on A-WALL-INSL, door swings on A-DOOR, glazing on A-GLAZ, rooms on A-AREA and A-AREA-IDEN, placed dimensions and wall lengths on A-ANNO-DIMS, door and window marks on A-ANNO-SYMB, stairs on A-FLOR-STRS, cabinets and fixtures on A-FLOR-CASE)
 - Import a DXF as walls (lines and polylines, in the file's units; centerlines are used when the file has an A-WALL-CNTR layer), or a glTF model as a reference object
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
 - Live material takeoff: wall length and area, studs, plates, drywall, finish, doors, windows, roof surface area measured over the union of the roof sections (where two overlap the higher surface counts once), ridge, hip, valley, eave and rake lengths, rafters, hip and valley rafters, sheathing, underlayment, roofing with 10% waste (15% with hips or valleys), ridge cap, valley membrane, drip edge, fascia and rake boards, soffit, each room's flooring, interior paint, and a rough cost
@@ -57,6 +57,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Door and window schedule: marks D1… and W1… on the plan, and a schedule on the printed project sheet with type, level, unit and rough-opening sizes, sill and head heights, product and scope (tests/regression.mjs)
 - [x] Exterior elevations (north, south, east, west) on the project sheet: orthographic, with drafting lines, a ground line and a scale bar true to the picture (tests/regression.mjs)
 - [x] Building section on the project sheet: an east–west or north–south cut at a chosen line, with the walls it crosses (less their openings), each floor and the roof slab filled at their real profiles, and the cut marked A on the plan (tests/regression.mjs)
+- [x] DXF plan export as a drawing: mitred wall corners, faces broken at openings, wall layers and insulation, placed dimensions, door and window marks, stairs and fixtures on their own layers; checked with ezdxf (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 
