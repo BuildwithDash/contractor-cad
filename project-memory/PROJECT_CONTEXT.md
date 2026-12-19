@@ -8,7 +8,7 @@ Contractor CAD is a single-file browser application (`contractor-cad.html`, Thre
 ## Roles
 - **Owner (Trevor):** approves tasks, budgets, major design decisions and anything that costs money.
 - **Developer (Claude Code):** the only AI that changes source files. Implements, tests, and answers review findings.
-- **Reviewer (an OpenAI model):** reads diffs and test output and returns PASS, REVISE or BLOCKED. It never edits code.
+- **Reviewer (ChatGPT, through GitHub):** reads pushed commits and returns PASS, REVISE or BLOCKED; the owner relays its reply (see `CHATGPT_REVIEWS.md`). It never edits code. No paid API is used: the review bridge is inactive by the owner's decision.
 
 ## Rules that are never traded away
 - Keep the single HTML file architecture. Development tools under `tools/` are optional and never required to run the app.

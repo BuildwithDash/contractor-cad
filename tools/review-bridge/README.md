@@ -10,6 +10,8 @@ owner approves a task ─► Claude Code implements and tests ─► tests ─�
      BLOCKED / 3 rounds / budget / repeated test failure ─► waits for the owner
 ```
 
+> **Status: inactive (owner decision, 2026-12-19).** No paid API use is authorized. On the owner's Mac the bridge is installed and its offline tests pass, but its OpenAI key is disabled and `BUDGET_APPROVED=false`, so it cannot make a paid request. Do not start or re-enable it without the owner's written go-ahead. Reviews go through GitHub instead: see `project-memory/CHATGPT_REVIEWS.md`.
+
 ## What is verified, and what is not yet
 | | Status |
 |---|---|

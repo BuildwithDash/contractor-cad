@@ -241,7 +241,9 @@ Open the folder in Claude Code and ask for what you want, for example:
 
 Claude Code edits `contractor-cad.html`, tests it, and pushes the commit to GitHub.
 
-### Automated review with an OpenAI model (optional)
+### Automated review with an OpenAI model (inactive)
+
+**Inactive by the owner's decision: no paid API use.** ChatGPT reviews pushed commits through GitHub instead; see [project-memory/CHATGPT_REVIEWS.md](project-memory/CHATGPT_REVIEWS.md). The bridge code is kept for later.
 
 `tools/review-bridge/` runs a local loop: Claude Code implements an approved task, the tests run, an OpenAI model reviews the change, and Claude fixes the findings until the review passes. The bridge commits only after that. It has a dashboard at http://127.0.0.1:4317/, spending limits, and makes no paid request until you supply a key and approve a budget. See [tools/review-bridge/README.md](tools/review-bridge/README.md). The app itself never needs it.
 

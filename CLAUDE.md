@@ -68,6 +68,15 @@ Add a roadmap for the following advanced capabilities:
 
 Clearly distinguish estimated dimensions from verified measurements. Do not claim accurate reconstruction from photographs or videos without appropriate scale references and validation.
 
+## Spending rules (owner decision, 2026-12-19)
+
+These override anything else in this repository, including the review bridge's documentation.
+
+* No paid API requests of any kind. Development uses only the owner's Claude Pro subscription.
+* The review bridge (`tools/review-bridge/`) stays inactive. Do not start it, install it at login, set or ask for API keys, set `BUDGET_APPROVED=true`, or make any OpenAI or Anthropic API call, unless the owner re-enables it in writing.
+* Never turn on or rely on Claude extra usage or pay-as-you-go credits. When the subscription's usage limit is reached, stop and leave the work in a committed, pushed state; continue only after the limit resets.
+* ChatGPT reviews happen through GitHub, at no extra cost: see `project-memory/CHATGPT_REVIEWS.md`.
+
 ## Development Requirements
 
 * Preserve the single HTML file architecture.
