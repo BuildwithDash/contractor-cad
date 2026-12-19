@@ -105,6 +105,39 @@ r = await page.evaluate(() => {
 });
 check(near(r[0], 18) && near(r[1], 0), 'sliding a wall along its length does not move a T wall that still meets it');
 
+// ---- wall joins ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  const south = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0 && w.a[0] === 0), part = S.walls.find(w => w.a[0] === 18 && w.b[0] === 18);
+  const t = c.wallT(south), E = c.wallEnds(south), P = c.wallEnds(part), pt = c.wallT(part);
+  // a straight run split in two: the pieces meet flush
+  S.walls.push({ ...south, a: [30, 0], b: [40, 0], o: [] }); const E2 = c.wallEnds(S.walls[S.walls.length - 1]);
+  S.walls.pop();
+  // a 2x4 wall meeting a 2x6 wall at a corner: faces meet the matching faces of the other wall
+  const thin = { ...S.walls.find(w => w.a[0] === 30 && w.a[1] === 0), t: 4.5 / 12 };
+  return { t, E, P, pt, len: 30, E2 };
+});
+// sample walls run clockwise in plan (x right, z down), so the local +z face of the south wall is the inside (z > 0)
+check(near(r.E.a[0], -r.t / 2) && near(r.E.a[1], r.t / 2), 'an L corner is mitred: the outer face runs to the outside corner, the inner face stops at the inside corner', `start faces at ${(r.E.a[0] * 12).toFixed(3)}" and ${(r.E.a[1] * 12).toFixed(3)}"`);
+check(near(r.E.b[0], 30 + r.t / 2) && near(r.E.b[1], 30 - r.t / 2), 'the other end of the wall is mitred the same way');
+check(near(r.P.a[0], r.t / 2) && near(r.P.a[1], r.t / 2) && near(r.P.b[0], 20 - r.t / 2), 'a wall ending at a T stops at the near face of the wall it meets', `partition starts ${(r.P.a[0] * 12).toFixed(3)}" from the centerline`);
+
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  // straight continuation: split the south wall at x = 12 into two pieces
+  document.getElementById('sample').click();
+  const south = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0 && w.a[0] === 0);
+  const B = { ...south, a: [12, 0], b: [30, 0], o: [] }; south.b = [12, 0]; south.o = []; S.walls.push(B); c.rebuild();
+  const t = c.wallT(south);
+  // different thickness at a corner: make the east wall 4 1/2 in thick
+  const east = S.walls.find(w => w.a[0] === 30 && w.a[1] === 0 && w.b[0] === 30); east.t = 4.5 / 12; c.rebuild();
+  return { e1: c.wallEnds(south).b, e2: c.wallEnds(B).a, cb: c.wallEnds(B).b, t, te: c.wallT(east) };
+});
+check(near(r.e1[0], 12) && near(r.e1[1], 12) && near(r.e2[0], 0) && near(r.e2[1], 0), 'walls continuing in a straight line meet flush, without overlapping');
+// wall ends are measured from each wall's own start: the second piece starts at x = 12, so its far end is at 18
+check(near(r.cb[0], 18 + r.te / 2) && near(r.cb[1], 18 - r.te / 2), 'walls of different thickness meet face to face at a corner', `outer face runs ${((r.cb[0] - 18) * 12).toFixed(3)}" past the corner, inner stops ${((18 - r.cb[1]) * 12).toFixed(3)}" short (east wall ${(r.te * 12).toFixed(3)}" thick)`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');

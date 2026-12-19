@@ -530,6 +530,30 @@ function gableTop(w){for(const s of GCLIP){const k=s.along==='x'?0:1;
       // break points: wall ends, the ridge, and where each roof plane crosses the wall top
       const d=[s.vr,s.w1+(w.h-s.H1)/s.p1,s.w2-(w.h-s.H2)/s.p2].map(v=>(v-va)*dir);
       return {y,d}}}return null}
+/* wall ends, as local x positions (from the wall start) of the face on the local -z side and the face on the +z side.
+   A free end runs half the thickness past the corner point. Where exactly one other wall ends at the same point the faces are
+   mitred: each face stops where it meets the matching face of the other wall (inner with inner, outer with outer), which also
+   joins walls of different thickness. Walls continuing in a straight line meet flush. A wall ending in the middle of another
+   wall (a T) stops at that wall's near face */
+function wallEnds(w){const len=wlen(w),t=wallT(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len,n=[-dz,dx],out={a:[-t/2,-t/2],b:[len+t/2,len+t/2]};
+  if(len<1e-6)return out;const same=(p,q)=>Math.abs(p[0]-q[0])<1e-3&&Math.abs(p[1]-q[1])<1e-3;
+  [['a',w.a,[dx,dz]],['b',w.b,[-dx,-dz]]].forEach(([k,E,u])=>{const toX=lam=>k==='a'?lam:len-lam;
+    const others=S.walls.filter(o=>o!==w&&shown(o)&&(same(o.a,E)||same(o.b,E)));
+    if(others.length===1){const o=others[0],ol=wlen(o);if(ol<1e-6)return;const ot=wallT(o),sgn=same(o.a,E)?1:-1,v=[(o.b[0]-o.a[0])/ol*sgn,(o.b[1]-o.a[1])/ol*sgn],m=[-v[1],v[0]];
+      const cr=u[0]*v[1]-u[1]*v[0];
+      if(Math.abs(cr)<.02){if(u[0]*v[0]+u[1]*v[1]<0)out[k]=[toX(0),toX(0)];return}// straight on: flush; folding back: leave as is
+      const res=[-1,1].map(sd=>{const s=sd*t/2,inner=(n[0]*v[0]+n[1]*v[1])*s>0,r=((m[0]*u[0]+m[1]*u[1])>0)===inner?ot/2:-ot/2;
+        // E + s n + lam u = E + r m + mu v  ->  lam u - mu v = r m - s n
+        const bx=r*m[0]-s*n[0],bz=r*m[1]-s*n[1],den=u[0]*(-v[1])-(-v[0])*u[1];if(Math.abs(den)<1e-9)return k==='a'?-t/2:len+t/2;
+        let lam=(bx*(-v[1])-(-v[0])*bz)/den;lam=Math.max(-3*Math.max(t,ot),Math.min(lam,len/2));return toX(lam)});
+      out[k]=res;return}
+    if(others.length)return;
+    // a T: this end lies inside another wall's length
+    for(const o of S.walls){if(o===w||!shown(o))continue;const ol=wlen(o);if(ol<1e-6)continue;const ox=(o.b[0]-o.a[0])/ol,oz=(o.b[1]-o.a[1])/ol,
+      tt=(E[0]-o.a[0])*ox+(E[1]-o.a[1])*oz;if(tt<=1e-3||tt>=ol-1e-3)continue;const off=(E[0]-o.a[0])*(-oz)+(E[1]-o.a[1])*ox;if(Math.abs(off)>1e-3)continue;
+      const along=u[0]*(-oz)+u[1]*ox;if(Math.abs(along)<.02)continue;// parallel overlap: leave
+      const lam=(wallT(o)/2)/Math.abs(along);out[k]=[toX(lam),toX(lam)];break}});
+  return out}
 function buildWall(w,i){
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w),gt=gableTop(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);
@@ -537,6 +561,8 @@ function buildWall(w,i){
   else{sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H)}sh.closePath();
   w.o.forEach(o=>{if(!shown(o))return;const p=new THREE.Path(),x0=o.x-o.w/2,x1=o.x+o.w/2,y0=o.sill,y1=o.sill+o.h;p.moveTo(x0,y0);p.lineTo(x0,y1);p.lineTo(x1,y1);p.lineTo(x1,y0);p.closePath();sh.holes.push(p)});
   const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);
+  {const E=wallEnds(w),P=g.attributes.position;for(let j=0;j<P.count;j++){const x=P.getX(j),z=P.getZ(j);
+    if(x<-t/2+1e-6)P.setX(j,z<0?E.a[0]:E.a[1]);else if(x>len+t/2-1e-6)P.setX(j,z<0?E.b[0]:E.b[1])}P.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()}
   // the first group holds both big faces: the first half is the local -z face, the second half the +z face
   const cap=g.groups[0],half=cap.count/2;g.groups.splice(0,1,{start:cap.start,count:half,materialIndex:0},{start:cap.start+half,count:half,materialIndex:2});
   const side=extSide(w),hl=w===S.wsel||S.ms.w.has(w),dm=S.phase==='all'&&scopeOf(w)==='demo',face=s=>dm?demoMat(hl):side===s?extMat(w.ext,hl):intMat(hl);
@@ -2638,7 +2664,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
