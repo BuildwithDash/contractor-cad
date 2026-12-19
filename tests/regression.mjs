@@ -138,6 +138,22 @@ check(near(r.e1[0], 12) && near(r.e1[1], 12) && near(r.e2[0], 0) && near(r.e2[1]
 // wall ends are measured from each wall's own start: the second piece starts at x = 12, so its far end is at 18
 check(near(r.cb[0], 18 + r.te / 2) && near(r.cb[1], 18 - r.te / 2), 'walls of different thickness meet face to face at a corner', `outer face runs ${((r.cb[0] - 18) * 12).toFixed(3)}" past the corner, inner stops ${((18 - r.cb[1]) * 12).toFixed(3)}" short (east wall ${(r.te * 12).toFixed(3)}" thick)`);
 
+// ---- real roof openings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  // 30 x 20 ft gable, ridge along x at z = 10; a 2 x 4 ft skylight on the north slope and a chimney on the south slope
+  S.roof.items = [{ kind: 'sky', x: 10, z: 5, w: 2, l: 4 }, { kind: 'chim', x: 22, z: 15, w: 2, d: 2, top: null, mat: 'brick' }];
+  c.rebuild();
+  const ray = new THREE.Raycaster(), hitsRoof = (x, z) => { ray.set(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(c.root.children, true).some(h => h.object.userData.roof); };
+  const s0 = c.rs()[0];
+  return { sky: hitsRoof(10, 5), skyEdge: hitsRoof(10, 5 + 2.2), beside: hitsRoof(13, 5), chim: hitsRoof(22, 15), holes: c.roofHoles(s0, s0.e1, s0.vr).length + c.roofHoles(s0, s0.e2, s0.vr).length };
+});
+check(!r.sky && !r.chim && r.holes === 2, 'the roof is cut open under a skylight and around a chimney', `${r.holes} openings`);
+check(r.skyEdge && r.beside, 'the roof is still there next to the openings');
+r = await page.evaluate(() => { const c = window.__cad; const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
+check(r, 'a project with skylights and a chimney saves and reopens identically');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');

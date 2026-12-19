@@ -698,6 +698,15 @@ function roofSurfMat(hl){const R=ROOFING[S.roof.mat]||ROOFING.asphalt;
 function trimMat(hl){const m=S.real&&S.roof.trim==='cedar'?pbr('cedar',1):new THREE.MeshStandardMaterial({color:S.real?0xf1efe9:0xe9eef0,roughness:.7});return hl?glow(m):m}
 /* one section as a closed slab: roofing on top, fascia and rake boards on the edges, rafter underside below, a boxed soffit
    under the eaves, and gable-end walls under each open gable end */
+/* plan outlines (u, v) of the openings cut in one long face of a roof section: skylights (their width across the slope and
+   their length up the slope, seen in plan) and chimneys (their plan rectangle). An opening is cut only when it lies wholly on
+   that face, clear of the eave, ridge and ends; otherwise the face stays whole and the item sits on it as before */
+function roofHoles(s,v,c){const ax=s.along==='x',lo=Math.min(v,c),hi=Math.max(v,c),out=[],m=1/48;
+  roofItems().forEach(it=>{const u=ax?it.x:it.z,w=ax?it.z:it.x;let hu,hv;
+    if(it.kind==='sky'){const pp=v===s.e1?s.p1:s.p2;hu=it.w/2;hv=it.l/Math.hypot(1,pp)/2}else{hu=(ax?it.w:it.d)/2;hv=(ax?it.d:it.w)/2}
+    if(u-hu<s.r0+m||u+hu>s.r1-m||w-hv<lo+m||w+hv>hi-m)return;
+    out.push([[u-hu,w-hv],[u+hu,w-hv],[u+hu,w+hv],[u-hu,w+hv]])});
+  return out}
 function buildSection(s){
   const B=s.B,c=s.vr,p=s.p1,ye=s.ye1,yt=s.yt,F=FASCIA,sl=Math.hypot(1,p),bk={roof:[],trim:[],soffit:[],gable:[]};
   const Wp=(u,v,y)=>s.along==='x'?[u,y,v]:[v,y,u],ctr=Wp((s.u0+s.u1)/2,c,ye);
@@ -712,7 +721,11 @@ function buildSection(s){
   const sides=[[s.e1,s.ye1,s.p1],[s.e2,s.ye2,s.p2]];
   sides.forEach(([v,ye,pp])=>{const run=Math.abs(c-v)*Math.hypot(1,pp)*k3;// the two long faces, roofing laid in 3 ft texture tiles up the slope
     const q=[[s.u0,v,ye,s.u0*k3,0],[s.u1,v,ye,s.u1*k3,0],[s.r1,c,yt,s.r1*k3,run],[s.r0,c,yt,s.r0*k3,run]];
-    poly(bk.roof,q,up);poly(bk.soffit,q.map(a=>[a[0],a[1],a[2]-F,a[3],a[4]]),dn);
+    const holes=roofHoles(s,v,c);
+    if(!holes.length){poly(bk.roof,q,up);poly(bk.soffit,q.map(a=>[a[0],a[1],a[2]-F,a[3],a[4]]),dn)}
+    else{// the face with real openings under skylights and around chimneys, triangulated in plan (u, v)
+      const at=(u,w)=>{const d=Math.abs(w-v);return[u,w,ye+d*pp,u*k3,d*Math.hypot(1,pp)*k3]},C=q.map(a=>new THREE.Vector2(a[0],a[1])),H=holes.map(h=>h.map(a=>new THREE.Vector2(a[0],a[1])));
+      const V=C.concat(...H);THREE.ShapeUtils.triangulateShape(C,H).forEach(tr=>{const P=tr.map(j=>at(V[j].x,V[j].y));poly(bk.roof,P,up);poly(bk.soffit,P.map(a=>[a[0],a[1],a[2]-F,a[3],a[4]]),dn)})}
     poly(bk.trim,[[s.u0,v,ye-F,s.u0/4,0],[s.u1,v,ye-F,s.u1/4,0],[s.u1,v,ye,s.u1/4,F/4],[s.u0,v,ye,s.u0/4,F/4]],'away')});
   [[s.hip0,s.u0,s.r0],[s.hip1,s.u1,s.r1]].forEach(([h,u,r])=>{
     if(h){const run=Math.abs(u-r)*sl*k3,t=[[u,c-B,ye,(c-B)*k3,0],[u,c+B,ye,(c+B)*k3,0],[r,c,yt,c*k3,run]];
@@ -773,7 +786,6 @@ function buildPens(E){const A=roofItems();PEN=A.map(it=>it.kind==='sky'?skyPlace
       const fw=2/12,ch=4/12,W=it.w,L=it.l,fm=new THREE.MeshStandardMaterial({color:0x3d3a35,roughness:.6,metalness:.05});if(hl)glow(fm);
       add(new THREE.BoxGeometry(fw,ch,L+2*fw),fm,-W/2-fw/2,ch/2,0,k);add(new THREE.BoxGeometry(fw,ch,L+2*fw),fm.clone(),W/2+fw/2,ch/2,0,k);
       add(new THREE.BoxGeometry(W,ch,fw),fm.clone(),0,ch/2,-L/2-fw/2,k);add(new THREE.BoxGeometry(W,ch,fw),fm.clone(),0,ch/2,L/2+fw/2,k);
-      add(new THREE.PlaneGeometry(W,L).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x2b2f33,roughness:.9}),0,.03,0,k);
       add(new THREE.PlaneGeometry(W,L).rotateX(-Math.PI/2),glassMat(),0,ch*.8,0,k);return}
     const base=-E,h=P.top-E-base,mm=S.real?pbr(EXTERIOR[it.mat].tex,.25):new THREE.MeshStandardMaterial({color:0xc9b8a8,roughness:1});if(hl)glow(mm);
     add(boxUV(new THREE.BoxGeometry(it.w,h,it.d)),mm,it.x,base+h/2,it.z);
@@ -2664,7 +2676,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
