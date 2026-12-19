@@ -193,6 +193,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="oprod">Product</label><select id="oprod" style="width:100%"></select>
     <p class="note" id="oprodi" style="margin:4px 0 0"></p>
     <label for="os">Rough sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
+    <label for="ost" id="ostl">Door type</label><select id="ost"><option value="">Hinged door</option><option value="slide">Sliding glass door (two panels)</option></select>
     <label for="osc">Scope</label><select id="osc" class="scope"></select>
     <div id="ochk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing. Its width was measured on the drawing; its height and sill are defaults. Check them against the plans.</p><div class="row"><button id="sook">Mark as checked</button></div></div>
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
@@ -549,6 +550,12 @@ function buildWall(w,i){
       b.castShadow=!m.transparent;b.receiveShadow=true;b.userData.wi=i;b.userData.oi=k;grp.add(b);return b};
     if(sel){fm.emissive=new THREE.Color(0xf0b400);fm.emissiveIntensity=.55}
     add(fm,fw,o.uh,dep,o.x-o.uw/2+fw/2,cy);add(fm,fw,o.uh,dep,o.x+o.uw/2-fw/2,cy);add(fm,o.uw-2*fw,fw,dep,o.x,y0+o.uh-fw/2);
+    if(d&&o.style==='slide'){const sw=2.5/12,lap=1/12,iw=o.uw-2*fw,ih=o.uh-2*fw,pw=(iw+lap)/2,tr=Math.min(dep/4,.75/12),base=y0+fw;
+      add(fm,iw,fw,dep,o.x,y0+fw/2);// sill and track
+      [[-1,-tr],[1,tr]].forEach(([sd,z])=>{const cx=o.x+sd*(iw-pw)/2,stile=(x,gw)=>{const b=add(fm,gw,ih,sw*.5,x,base+ih/2);b.position.z=z};
+        stile(cx-pw/2+sw/2,sw);stile(cx+pw/2-sw/2,sw);[base+sw/2,base+ih-sw/2].forEach(y=>{const b=add(fm,pw-2*sw,sw,sw*.5,cx,y);b.position.z=z});
+        const g=add(glassMat(),pw-2*sw,ih-2*sw,.04,cx,base+ih/2);g.position.z=z;if(sel){g.material.emissive=new THREE.Color(0xf0b400);g.material.emissiveIntensity=.55}});
+      return}
     if(!d)add(fm,o.uw-2*fw,fw,dep,o.x,y0+fw/2);
     const leaf=add(d?doorMat():glassMat(),o.uw-2*fw,o.uh-(d?1:2)*fw,d?1.75/12:.05,o.x,d?y0+(o.uh-fw)/2:cy);
     if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}});
@@ -875,7 +882,7 @@ function buildFloor(){
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
-  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door';$('osc').value=scopeOf(o);$('ochk').hidden=!o.chk;showProd(o)}
+  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door';$('ost').hidden=$('ostl').hidden=o.type!=='door';$('ost').value=o.style||'';$('osc').value=scopeOf(o);$('ochk').hidden=!o.chk;showProd(o)}
 function setSel(o){S.sel=o;showSel();rebuild()}
 function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
   const n={type:o.type,uw:parseLen($('uw').value),uh:parseLen($('uh').value),w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
@@ -1536,7 +1543,7 @@ $('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeof
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 document.querySelectorAll('select.scope').forEach(el=>el.innerHTML=Object.keys(SCOPES).map(k=>`<option value="${k}">${SCOPES[k]}</option>`).join(''));
 const setScope=(x,v)=>{if(!x)return;if(v==='new')delete x.scope;else x.scope=v;rebuild()};
-$('swsc').onchange=e=>{setScope(S.wsel,e.target.value);showWall()};$('osc').onchange=e=>{setScope(S.sel,e.target.value);showSel()};
+$('swsc').onchange=e=>{setScope(S.wsel,e.target.value);showWall()};$('osc').onchange=e=>{setScope(S.sel,e.target.value);showSel()};$('ost').onchange=e=>{const o=S.sel;if(!o||o.type!=='door')return;if(e.target.value)o.style=e.target.value;else delete o.style;rebuild();showSel()};
 $('rmsc').onchange=e=>setScope(S.rsel,e.target.value);$('rfsc').onchange=e=>setScope(S.roof,e.target.value);
 S.lights=false;$('ilights').onchange=e=>{S.lights=e.target.checked;if(S.lights&&!S.real)setMode(true);else rebuild()};
 S.phase='all';$('phase').onchange=e=>{S.phase=e.target.value;rebuild();msg(S.phase==='before'?'Showing existing conditions: new work is hidden.':S.phase==='after'?'Showing the finished project: demolition is hidden.':'Showing everything; demolition is drawn in red.')};
@@ -1866,7 +1873,7 @@ $('aoc').checked=S.ao;$('aoc').onchange=e=>{S.ao=e.target.checked;if(!S.ao)aoDro
 let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const now=performance.now();walkStep(Math.min(.1,(now-lastT)/1000));lastT=now;ctl.update();renderer.render(scene,cam);aoRender();placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
-const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
+const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,style:o.style||undefined,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
@@ -1897,7 +1904,8 @@ function fromJSON(d){
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const parseWalls=A=>{if(!Array.isArray(A))throw new Error('a level has no wall list');return A.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
     scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
-    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined}})}))};
+    if(o.style!=null&&o.style!=='slide')throw new Error('a door has an unknown type ('+o.style+')');
+    return{type:o.type,...(o.type==='door'&&o.style?{style:o.style}:{}),x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined}})}))};
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null,items:[],scope:scp(d.roof.scope)};
   if(roof)(Array.isArray(d.roof.items)?d.roof.items:[]).slice(0,200).forEach(o=>{const x=num(o.x,-1e4,1e4),z=num(o.z,-1e4,1e4);
