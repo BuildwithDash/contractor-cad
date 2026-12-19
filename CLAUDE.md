@@ -1,5 +1,26 @@
 # Contractor CAD — Development Instructions
 
+## Current direction (owner decision, 2026-12-19) — overrides the older priority list below
+
+Goal: a usable, realistic architectural rendering application as quickly as possible. Priorities, in order:
+
+1. Photorealistic rendering: realistic lighting, shadows, reflections, glass and physically based materials.
+2. Accurate construction dimensions down to 1/16 inch.
+3. Easily editable walls, floors, roofs, windows and doors.
+4. Real manufacturer dimensions and rough openings, starting with Andersen 400 Series (published data only, with its source).
+5. Realistic cedar shakes, clapboards, AZEK trim, hardwood flooring, cabinetry and roofing.
+6. Floor plans imported as scaled backgrounds for manual tracing.
+7. Save and reopen projects.
+8. High-resolution rendering exports for homeowner presentations.
+
+**Benchmark:** the Vanderlin project in Wellfleet. A convincing, dimensionally accurate rendering of it comes before expanding the application. Its plan set and project file are customer documents and stay out of the repository.
+
+**Paused:** the review bridge, automated takeoffs, automatic PDF recognition, advanced CAD documentation and other secondary features. Keep what exists working; do not extend it.
+
+Use free, commercially permitted open-source libraries, rendering engines, textures and models (for example three.js add-ons, CC0 textures and HDRIs from Poly Haven or ambientCG) rather than building them. Keep the single HTML file. Test each feature before moving on, commit working improvements regularly, and spend little time on dashboards, infrastructure or documentation.
+
+## Earlier brief
+
 Following an independent code review by ChatGPT, implement the following improvements in priority order.
 
 ## 1. Construction Accuracy and Modeling

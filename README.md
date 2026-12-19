@@ -29,7 +29,14 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 
 ## Roadmap
 
-Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. An item is ticked only after it has been tested.
+**Current focus (since 2026-12-19): realistic architectural renderings, benchmarked on a real project (Vanderlin, Wellfleet).** In order: photorealistic rendering; 1/16 in accuracy; easy editing of walls, floors, roofs, windows and doors; Andersen 400 Series sizes and rough openings; realistic cedar shakes, clapboards, AZEK trim, hardwood, cabinetry and roofing; plans as scaled tracing backgrounds; save and reopen; high-resolution exports. Takeoffs, automatic PDF recognition, CAD documentation and the review bridge are paused: they keep working but are not being extended. See [CLAUDE.md](CLAUDE.md).
+
+- [x] Walls under a gable end stop at the roof line, so a saltbox's tall front and back walls no longer stand through the low side of the roof, and windows high in those walls (lofts, upper floors) are cut and glazed
+- [ ] Glass sliding patio doors
+- [ ] Andersen 400 Series unit and rough-opening sizes
+- [ ] Photographic CC0 materials and HDRI sky lighting
+
+The lists below record earlier work. An item is ticked only after it has been tested.
 
 ### Done before CLAUDE.md
 

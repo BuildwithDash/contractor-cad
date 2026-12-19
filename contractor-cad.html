@@ -518,9 +518,22 @@ const wlen=w=>Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
 const newOp=(type,ro_w,ro_h,sill)=>({type,w:ro_w/12,h:ro_h/12,uw:(ro_w-.5)/12,uh:(ro_h-.5)/12,sill});
 const unitFill=o=>{if(!(o.uw>0)||o.uw>o.w)o.uw=Math.max(o.w-1/24,o.w/2);if(!(o.uh>0)||o.uh>o.h)o.uh=Math.max(o.h-1/24,o.h/2)};
 const trimOpMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xf3f1ec:0xeef2f3,roughness:.6});
+/* the roof line over a wall that stands under an open gable end: the top of the wall follows the two roof planes, so a wall taller
+   than the eave on the low side (a saltbox's front and back walls) ends at the roof instead of standing through it. null when not under a gable */
+let GCLIP=[];
+function gableTop(w){for(const s of GCLIP){const k=s.along==='x'?0:1;
+    for(const [open,u] of [[!s.hip0&&!s.bur0,s.ru0],[!s.hip1&&!s.bur1,s.ru1]]){if(!open||Math.abs(w.a[k]-u)>.05||Math.abs(w.b[k]-u)>.05)continue;
+      const va=w.a[1-k],vb=w.b[1-k],len=Math.abs(vb-va),dir=vb>=va?1:-1;if(len<1e-6)continue;
+      const prof=v=>v<=s.vr?s.H1+(v-s.w1)*s.p1:s.H2+(s.w2-v)*s.p2,y=d=>Math.max(.25,Math.min(w.h,prof(va+dir*d)));
+      if(prof(va)>=w.h&&prof(vb)>=w.h&&prof(s.vr)>=w.h)return null;
+      // break points: wall ends, the ridge, and where each roof plane crosses the wall top
+      const d=[s.vr,s.w1+(w.h-s.H1)/s.p1,s.w2-(w.h-s.H2)/s.p2].map(v=>(v-va)*dir);
+      return {y,d}}}return null}
 function buildWall(w,i){
-  const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w);
-  const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H);sh.closePath();
+  const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w),gt=gableTop(w);
+  const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);
+  if(gt){const ds=[len+t/2,...gt.d.filter(q=>q>-t/2&&q<len+t/2),-t/2].sort((a,b)=>b-a);ds.forEach(q=>sh.lineTo(q,gt.y(q)))}
+  else{sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H)}sh.closePath();
   w.o.forEach(o=>{if(!shown(o))return;const p=new THREE.Path(),x0=o.x-o.w/2,x1=o.x+o.w/2,y0=o.sill,y1=o.sill+o.h;p.moveTo(x0,y0);p.lineTo(x0,y1);p.lineTo(x1,y1);p.lineTo(x1,y0);p.closePath();sh.holes.push(p)});
   const g=new THREE.ExtrudeGeometry(sh,{depth:t,bevelEnabled:false});g.translate(0,0,-t/2);
   // the first group holds both big faces: the first half is the local -z face, the second half the +z face
@@ -603,7 +616,7 @@ function roofSections(){
       if(ov.roff!=null){const r=cv+ov.roff,q=(H1+(r-w1)*p1-H2)/(w2-r);if(r>w1+.5&&r<w2-.5&&q>=.5/12){vr=r;p2=q}else s.note='The ridge cannot go there with these wall heights and pitch, so it is placed where the two pitches meet.'}
       if(vr===cv&&!(H1===H2&&p1===p2&&ov.roff==null))vr=(H2-H1+w2*p2+w1*p1)/(p1+p2);
       if(!(vr>w1+.25&&vr<w2-.25)){s.note='The walls differ in height too much for these pitches to meet over the building: both sides use the first pitch on the taller walls.';H1=H2=Math.max(H1,H2);p2=p1;vr=cv}}
-    const hE=u=>{const k=ax?0:1,h=hOn(u,k);return Math.min(h||Math.min(H1,H2),H1,H2)};
+    const hE=u=>{const k=ax?0:1,h=hOn(u,k);return h||Math.min(H1,H2)};
     Object.assign(s,{H1,H2,p1,p2,vr,w1,w2,e1:w1-o,e2:w2+o,ye1:H1-o*p1+FASCIA,ye2:H2-o*p2+FASCIA,he0:hE(ru0),he1:hE(ru1)});
     s.yt=s.ye1+(vr-s.e1)*p1;s.sym=H1===H2&&p1===p2&&vr===cv;
     s.plan=ax?[s.u0,s.u1,s.e1,s.e2]:[s.e1,s.e2,s.u0,s.u1];out.push(s)});
@@ -645,7 +658,8 @@ function roofCalc(secs){
   return{area,plan,eave,rake,ridge,hip,valley,valleys,gable,gab,soffit:Math.max(0,plan-foot),hips:secs.some(s=>s.hip0||s.hip1),
     pitches:[...new Set(secs.flatMap(s=>[s.p1,s.p2]).map(p=>Math.round(p*12*100)/100))].sort((a,b)=>a-b)}}
 /* a gable end wall above the end wall's top, in [v,y]: up each side to the roof underside and the ridge */
-function gablePts(s,he){const b=Math.min(he,s.H1,s.H2),P=[[s.w1,b],[s.w2,b],[s.w2,s.H2],[s.vr,s.yt-FASCIA],[s.w1,s.H1]];return P.filter((q,i)=>{const r=P[(i+1)%P.length];return Math.hypot(q[0]-r[0],q[1]-r[1])>1e-9})}
+function gablePts(s,he){const top=s.yt-FASCIA;if(he>=top-1e-6)return[];const b=he,L=b<s.H1?[[s.w1,s.H1]]:[],R=b<s.H2?[[s.w2,s.H2]]:[],
+    P=[[b<s.H1?s.w1:s.w1+(b-s.H1)/s.p1,b],[b<s.H2?s.w2:s.w2-(b-s.H2)/s.p2,b],...R,[s.vr,top],...L];return P.filter((q,i)=>{const r=P[(i+1)%P.length];return Math.hypot(q[0]-r[0],q[1]-r[1])>1e-9})}
 function roofSurfMat(hl){const R=ROOFING[S.roof.mat]||ROOFING.asphalt;
   const m=S.real?pbr(R.tex,1,{metalness:R.metal||0}):new THREE.MeshStandardMaterial({color:0x8e9aa1,roughness:1});return hl?glow(m):m}
 function trimMat(hl){const m=S.real&&S.roof.trim==='cedar'?pbr('cedar',1):new THREE.MeshStandardMaterial({color:S.real?0xf1efe9:0xe9eef0,roughness:.7});return hl?glow(m):m}
@@ -676,7 +690,7 @@ function buildSection(s){
   const uw0=s.ru0-s.T/2,uw1=s.ru1+s.T/2,box=(a0,a1,b0,b1,ys)=>poly(bk.soffit,[[a0,b0,ys,a0/4,b0/4],[a1,b0,ys,a1/4,b0/4],[a1,b1,ys,a1/4,b1/4],[a0,b1,ys,a0/4,b1/4]],dn);
   box(s.u0,s.u1,s.w2,s.e2,s.ye2-F);box(s.u0,s.u1,s.e1,s.w1,s.ye1-F);if(s.hip0)box(s.u0,uw0,s.w1,s.w2,s.ye1-F);if(s.hip1)box(uw1,s.u1,s.w1,s.w2,s.ye1-F);
   // gable-end walls: the triangle above the wall top, as thick as the wall
-  [[!s.hip0&&!s.bur0,s.ru0,s.he0],[!s.hip1&&!s.bur1,s.ru1,s.he1]].forEach(([g,u,he])=>{if(!g)return;const t=s.T/2,G=gablePts(s,he),gc=[G.reduce((a,q)=>a+q[0],0)/G.length,G.reduce((a,q)=>a+q[1],0)/G.length];
+  [[!s.hip0&&!s.bur0,s.ru0,s.he0],[!s.hip1&&!s.bur1,s.ru1,s.he1]].forEach(([g,u,he])=>{const G=g?gablePts(s,he):[];if(G.length<3)return;const t=s.T/2,gc=[G.reduce((a,q)=>a+q[0],0)/G.length,G.reduce((a,q)=>a+q[1],0)/G.length];
     [u-t,u+t].forEach(a=>poly(bk.gable,G.map(([v,y])=>[a,v,y,v,y]),'away'));
     G.forEach((q,i)=>{if(i===0)return;const r=G[(i+1)%G.length];if(i===G.length-1&&false)return;const dv=r[0]-q[0],dy=r[1]-q[1];let n=[dy,-dv];
       const m=[(q[0]+r[0])/2-gc[0],(q[1]+r[1])/2-gc[1]];if(n[0]*m[0]+n[1]*m[1]<0)n=[-dy,dv];
@@ -892,7 +906,7 @@ function rebuild(){lvElevs();msPrune();
   if(S.dsel&&!LV().dl.includes(S.dsel)){S.dsel=null;$('dmp').hidden=true}
   const act=S.lv,rl=roofLevel();RS=[];PEN=[];
   if(S.psel&&!roofItems().includes(S.psel)){S.psel=null;$('pnp').hidden=true}
-  eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;
+  eachLevel((L,i)=>{const g=new THREE.Group();g.position.y=L.elev;g.visible=i<=act||S.allLv;g.userData.lv=i;GCLIP=i===rl&&S.roof&&shown(S.roof)?roofSections():[];
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
     const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
