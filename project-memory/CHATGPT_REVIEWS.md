@@ -29,3 +29,11 @@ _Status: waiting for review._
 - Look closely at: whether stair, guard and roof numbers match residential practice (IRC R311.7, R312.1; shed roofs at low pitch); older project files; edge cases listed under "Partly done" in `project-memory/STATUS.md`.
 
 _Status: waiting for review._
+
+### Request 3: ceilings, dormers, foundations, decks, porches, framing, wall length references
+- Commits on branch `claude/wizardly-pasteur-2ab4kx`, oldest first: [d67b913](https://github.com/BuildwithDash/contractor-cad/commit/d67b913) vaulted ceilings and knee walls; [1c2d8a8](https://github.com/BuildwithDash/contractor-cad/commit/1c2d8a8) dormers; [0e39aa9](https://github.com/BuildwithDash/contractor-cad/commit/0e39aa9) foundations; [501799d](https://github.com/BuildwithDash/contractor-cad/commit/501799d) decks; [44ed48e](https://github.com/BuildwithDash/contractor-cad/commit/44ed48e) framing view; [98f06bf](https://github.com/BuildwithDash/contractor-cad/commit/98f06bf) wall length references; [3a7e3a7](https://github.com/BuildwithDash/contractor-cad/commit/3a7e3a7) porches.
+- What changed (all in `contractor-cad.html`): `roofUnder()`/`roofTop()` cut walls to the rafters and `vaultGeo()` builds vaulted ceilings; `dormPlace()`/`buildDorms()` place dormers and cut the main roof; `fdnParts()`/`fdnCalc()`/`buildFdn()` model foundations; `deckGeo()`/`buildDecks()`/`deckCalc()` and `porchGeo()`/`buildPorch()` model decks and porches; `wallFraming()`/`sectionRafters()` draw framing; `wallLenAt()` measures walls on any face.
+- Tested: `node tests/regression.mjs` (69 checks, all passing), smoke test 6/6, a render of each feature.
+- Look closely at: whether defaults and checks match residential practice (IRC R403.1 footings, R312.1.1 deck guards, R507 decks, R602.7 headers); concrete and lumber quantities; anything presented as more exact than it is. All of these are layout geometry, not engineered designs.
+
+_Status: waiting for review._
