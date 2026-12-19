@@ -913,6 +913,14 @@ r = await page.evaluate(() => {
 });
 check(r.n === 2 && r.hOk && r.vBad && (!r.open || (/1 chain checked against its overall: 1 does not add up/.test(r.note) && r.marked === 3)), 'written dimension chains are checked against the overall dimension that spans them', `${r.n} chains; across adds up, down is 6 in over; ${r.open ? r.marked + " entries marked in the list" : "list not checked (no page open)"}`);
 
+// ---- reading written dimensions ----
+r = await page.evaluate(() => {
+  const P = window.__cad.dimParse, cases = [["12'-6 1/2\"", 12 + 6.5 / 12], ["12\u2019\u20136\u00bd\u201d", 12 + 6.5 / 12], ["12'-6-1/2\"", 12 + 6.5 / 12], ["1O'-O\"", 10], ["8'-0\"", 8],
+    ["6-1/2\"", 6.5 / 12], ["3'-4\u215d\"", 3 + 4.625 / 12], ["5\u2032 3\u20448\u2033", 5 + .375 / 12], ["14' 11 15/16\"", 14 + 11.9375 / 12], ["BEDROOM", null], ["12", null], ["7'-13\"", null]];
+  return cases.map(([t, v]) => { const g = P(t); return { t, ok: v === null ? g === null : g !== null && Math.abs(g - v) < 1e-9, g }; });
+});
+check(r.every(q => q.ok), 'written dimensions read with typographic marks, dashes, single-character and slash fractions, hyphenated inch fractions and O for zero', r.filter(q => !q.ok).map(q => q.t + ' → ' + q.g).join('; ') || `${r.length} cases`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);

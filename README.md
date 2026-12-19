@@ -103,6 +103,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Add rooms in every enclosed space on a level, named from room labels read on the drawing (common room words such as KITCHEN or BEDROOM)
    - [x] Read dimension text (Tesseract.js OCR, free, loaded on demand) and measure each dimension's line on the page; flag dimensions that conflict with the calibrated scale, or, on an uncalibrated page, with the scale most dimensions agree on (and say when they agree on none, as on drawings that are not to scale); suggest likely misreadings; every entry is editable; calibrate from one dimension or from all that agree
    - [x] Check dimension chains against their overall dimension: written dimensions running end to end along one line are added up and compared with the overall dimension spanning the same ends; a chain off by more than 1/8 in is marked on the page and in the list (tests/regression.mjs)
+   - [x] Dimension text read in the forms drawings and the text reader produce: typographic quotes and primes, dashes of any width, single-character fractions (½, ⅝), the fraction slash, inch fractions joined by a hyphen (6-1/2"), and O read for a zero (tests/regression.mjs)
    - [ ] Flag walls with no dimension
 3. Multi-level buildings
    - [x] Levels with their own name, floor elevation (following the walls below, or set by hand) and floor framing depth; each level's walls, rooms, stairs and openings are edited on that level, with levels above hidden unless shown
