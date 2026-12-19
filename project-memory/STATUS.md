@@ -20,7 +20,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Exterior elevations on the project sheet (orthographic, edges, ground line, scale bar) | Done, tested | d626467 |
 | 2026-12-19 | Building section on the project sheet (cut walls, floors and roof filled; A marks on the plan) | Done, tested | e1f368b |
 | 2026-12-19 | DXF plan export as a drawing (mitred walls, layers, insulation, dimensions, marks, stairs, fixtures) | Done, tested | 2c31a4b |
-| 2026-12-19 | Drawing set: sheets with title blocks, named scales, plans of every level | Done, tested | this commit |
+| 2026-12-19 | Drawing set: sheets with title blocks, named scales, plans of every level | Done, tested | bed41f8 |
+| 2026-12-19 | Level marks and overall width dimension on elevations and sections | Done, tested | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -43,7 +44,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Wall length references: apply to wall labels and the wall panel; placed dimensions measure between their two ends, which can snap to a wall's finished face, framing face or centerline (and then follow that face); there is no snap to openings, stairs or room corners yet.
 - Plan wall layers: drawn on the level being edited only, for walls without a thickness override; no layer lines in sections or in 3D, no hatch for masonry or stone veneer, and the insulation symbol does not turn the corner or wrap around openings' framing.
 - Door and window schedule: marks are renumbered from the model each time (they are not stored), so adding an opening can shift later marks; no hardware, glazing or fire rating columns; marks are not shown on the 3D view.
-- Elevations: pictures, not vector drawings: shaded model with every crease over 30 degrees drawn as a line, so hidden-line removal comes from the renderer and minor creases show; no dimensions, level marks or material notes yet; scale is a bar, not a named scale such as 1/4" = 1'-0"; the elevation looks straight along the plan axes, so angled walls are foreshortened.
+- Elevations: pictures, not vector drawings: shaded model with every crease over 30 degrees drawn as a line, so hidden-line removal comes from the renderer and minor creases show; level marks (floor, plate, ridge) and the overall width, but no opening dimensions or material notes yet; scale is a bar, not a named scale such as 1/4" = 1'-0"; the elevation looks straight along the plan axes, so angled walls are foreshortened.
 - Building section: one section, straight along a plan axis; foundations, stairs, decks, cabinets and dormers are not filled where cut (they are drawn clipped but hollow); wall cuts are solid, not drawn layer by layer; the floor fill is the framing depth (or a 0.3 ft slab), not joists; no section line drawn across the plan, only an A at each end.
 - DXF export: the level being edited only, all as LINE, ARC and TEXT entities (R12, no blocks, no true DIMENSION entities, no hatches); door swings always open toward the wall's +n side from the first jamb; a wall face continues straight through a T junction. Checked with ezdxf 1.x (0 audit errors), not yet opened in AutoCAD itself.
 - Drawing set: the scale holds only when printed at 100 % (browsers may default to fit-to-page; the scale bar is there to check); elevations go two to a sheet only when both fit at the shared scale; the 3D view sheet is not to scale; the schedule and takeoff pages have no title block. Verified by printing to PDF in headless Chromium and measuring the plan (30 ft 7 5/16 in at 3/16" = 5.74 in); Safari's print engine not yet checked.
@@ -68,4 +69,6 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
 
 Phase 3, in order:
-1. Dimensions and level marks on elevations and sections.
+1. Opening dimensions on elevations (window head heights, widths); dimension strings on the printed plan (overall and opening locations).
+2. Snapping and editing tools: snap to midpoints and openings, trim/extend walls, offset walls.
+3. Then Phase 4 (PDF reconstruction) improvements.

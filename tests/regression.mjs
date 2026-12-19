@@ -650,6 +650,15 @@ r = await page.evaluate(() => {
 check(r.atCorner === 2 && r.walls === r.wallsExp, 'DXF walls: faces meet at mitred corners, break at openings, and have no end lines where walls join', `${r.walls} wall lines (expected ${r.wallsExp})`);
 check(r.patt && r.insl && r.cntr && r.marks.length === 7 && r.marks.includes('D1') && r.dimText && r.eof, 'DXF export carries wall layers, insulation, centerlines, door and window marks and placed dimensions', r.marks.join(' '));
 
+// ---- level marks and dimensions on elevations ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  const t = c.wallT(S.walls[0]), R = c.houseRoof(), ridge = Math.max(...R.secs.map(q => c.secH(q, 15, 10))), m = c.elevMarks('south'), e = c.elevMarks('east');
+  return { labels: m.levels.map(x => x.label + ' ' + x.y.toFixed(4)), ridge, top: m.levels[m.levels.length - 1].y, ws: m.width[2], we: e.width[2], t };
+});
+check(r.labels[0] === 'Floor 0.0000' && r.labels[1] === 'Top of plate 8.0000' && Math.abs(r.top - r.ridge) < 1e-9, 'elevations mark the floor, the top of plate and the ridge', r.labels.join(', '));
+check(Math.abs(r.ws - (30 + r.t)) < 1e-9 && Math.abs(r.we - (20 + r.t)) < 1e-9, 'elevations dimension the building\'s outside width from that side', `${(r.ws * 12).toFixed(3)}" south, ${(r.we * 12).toFixed(3)}" east`);
+
 // ---- drawing set: sheets, scales, title block ----
 r = await page.evaluate(async () => {
   const c = window.__cad, S = c.S, out = {};

@@ -2290,8 +2290,24 @@ function elevShot(dir,sec){const W=1800,H=1000,q=elevCam(dir,W/H);if(!q)return n
   const gy=H/2-(ground.position.y-q.cy)*ppf;g.strokeStyle='#1c2a31';g.lineWidth=2.5;g.beginPath();g.moveTo(0,gy);g.lineTo(W,gy);g.stroke();g.fillStyle='#fff';g.fillRect(0,gy+1.5,W,H-gy);
   // the drawing's extent: the building's box seen from this side, 1 1/2 ft around it, down to 3 ft below grade for the scale bar
   const E=ELEV[dir],B=q.B,ux=v=>W/2+((v.x-q.c.x)*E.r[0]+(v.z-q.c.z)*E.r[1])*ppf,lo=Math.min(...[B.min,B.max].map(ux)),hi=Math.max(...[B.min,B.max].map(ux));
-  const box=[lo-1.5*ppf,H/2-(B.max.y-q.cy)*ppf-1.5*ppf,hi+1.5*ppf,gy+3*ppf];
+  // level marks at the right (floor, top of plate, ridge) and the outside width of the building under grade
+  const M=elevMarks(dir),k=Math.max(.6,ppf/22),Y=y=>H/2-(y-q.cy)*ppf,fs=Math.max(11,ppf*.36);g.font='500 '+fs+"px 'Barlow Semi Condensed',sans-serif";g.fillStyle='#1c2a31';g.strokeStyle='#1c2a31';g.lineWidth=1.2*k;
+  let tw=0;M.levels.forEach(m=>{const y=Y(m.y),x0=hi+.4*ppf,x1=hi+4.5*ppf;g.setLineDash([6*k,4*k]);g.beginPath();g.moveTo(hi-.2*ppf,y);g.lineTo(x1,y);g.stroke();g.setLineDash([]);
+    g.beginPath();g.moveTo(x0,y);g.lineTo(x0-.35*ppf,y-.5*ppf);g.lineTo(x0+.35*ppf,y-.5*ppf);g.closePath();g.fill();g.textAlign='left';g.textBaseline='bottom';const t=m.label+' '+fmt(m.y);g.fillText(t,x0+.6*ppf,y-2*k);tw=Math.max(tw,g.measureText(t).width)});
+  if(M.width){const a=ux(M.width[0]),b=ux(M.width[1]),x0=Math.min(a,b),x1=Math.max(a,b),y=gy+1.4*ppf;g.beginPath();g.moveTo(x0,y);g.lineTo(x1,y);[x0,x1].forEach(x=>{g.moveTo(x,y-.5*ppf);g.lineTo(x,y+.5*ppf);g.moveTo(x-.25*ppf,y+.25*ppf);g.lineTo(x+.25*ppf,y-.25*ppf)});g.stroke();
+    g.textAlign='center';g.textBaseline='bottom';g.fillText(fmt(M.width[2]),(x0+x1)/2,y-2*k)}
+  const box=[lo-1.5*ppf,H/2-(B.max.y-q.cy)*ppf-1.5*ppf,Math.max(hi+1.5*ppf,hi+5*ppf+tw),gy+4*ppf];
   return finishDrawing(out,ppf,box,sec?'Section A–A':dir[0].toUpperCase()+dir.slice(1)+' elevation')}
+/* heights to mark on an elevation or section: each level's floor and top of plate, and the ridge (the top of the roof); and the
+   outside width of the first level's outline seen from that side, as two plan points and the length between them */
+function elevMarks(dir){const E=ELEV[dir],out=[];S.levels.forEach((L,i)=>{if(!L.walls.length&&i)return;const nm=S.levels.length>1?L.name:'Floor';out.push({label:nm,y:L.elev});if(L.walls.length)out.push({label:(S.levels.length>1?L.name+', plate':'Top of plate'),y:L.elev+lvTop(L)})});
+  const R=houseRoof();if(R&&R.secs.length){let top=-Infinity;R.secs.forEach(q=>{const a=q.along==='x';for(let u=q.u0;u<=q.u1+1e-9;u+=Math.max(.25,(q.u1-q.u0)/40))for(let v=q.e1;v<=q.e2+1e-9;v+=Math.max(.25,(q.e2-q.e1)/80)){const h=secH(q,a?u:v,a?v:u);if(h>top)top=h}});
+    // the ridge itself: sample the ridge line exactly
+    R.secs.forEach(q=>{if(Number.isFinite(q.vr)){const a=q.along==='x',h=secH(q,a?(q.u0+q.u1)/2:q.vr,a?q.vr:(q.u0+q.u1)/2);if(h>top)top=h}});if(top>-Infinity)out.push({label:'Ridge',y:top+R.dy})}
+  const lv=out.sort((a,b)=>a.y-b.y).filter((m,i,A)=>!i||m.y-A[i-1].y>.25);
+  const keep=S.lv;let width=null;try{S.lv=0;PLAN=planGraph();const P=PLAN.outlines.map(slabPoly).flat();if(P.length){const pr=p=>p[0]*E.r[0]+p[1]*E.r[1];let a=P[0],b=P[0];P.forEach(p=>{if(pr(p)<pr(a))a=p;if(pr(p)>pr(b))b=p});
+    width=[new THREE.Vector3(a[0],0,a[1]),new THREE.Vector3(b[0],0,b[1]),pr(b)-pr(a)]}}finally{S.lv=keep;PLAN=planGraph()}
+  return{levels:lv,width}}
 /* a drawing cut out of its picture (white beyond the picture), with its title at the top left and a scale bar under it at the bottom
    left: a round length near a fifth of the width. `wft`/`hft` are its size in feet, for printing it at a named scale */
 function finishDrawing(src,ppf,box,title){const w=Math.max(1,Math.round(box[2]-box[0])),h=Math.max(1,Math.round(box[3]-box[1])),out=document.createElement('canvas');out.width=w;out.height=h;
@@ -3357,7 +3373,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
