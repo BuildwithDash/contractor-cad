@@ -151,7 +151,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Show everything (demolition in red), before (existing conditions) or after (finished project)
    - [x] Scope for stairs: new stairs are priced; existing and not-in-contract stairs are listed but not priced; a demolished stair is priced as a removal allowance and hidden in the after view (tests/regression.mjs)
    - [x] Scope for roof sections one by one: a section marked existing, demolish or not in contract is left out of the new roofing (each section counted where it is the top surface, with its own edges and valleys, so the parts add up to the whole roof); skylights and chimneys reduce the new roofing only on new sections (tests/regression.mjs)
-   - [ ] Scope for floor framing level by level
+   - [x] Scope for floor framing level by level: an upper level's floor framing and subfloor can be marked existing or not in contract (listed, not priced) (tests/regression.mjs)
 
 ### 1. Construction accuracy and modeling
 

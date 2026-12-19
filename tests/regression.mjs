@@ -1023,6 +1023,17 @@ r = await page.evaluate(() => {
 check(r.n === 2 && r.panel && Math.abs(r.sumA) < 1e-6 && Math.abs(r.sumE) < 1e-6 && Math.abs(r.sumV) < 1e-6, 'roof quantities split by section add back up to the whole roof; the roof section panel opens', `area ${r.sumA}, eaves ${r.sumE}, valleys ${r.sumV}`);
 check(r.label && +r.area === r.areaExp && r.kept && r.back, 'a roof section marked existing is left out of the new roofing and listed as existing; saved with the project', `new roof ${r.area} sq ft (wing alone ${r.areaExp})`);
 
+// ---- scope for floor framing ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); document.getElementById('lvadd').click(); document.getElementById('lvcopy').click(); c.rebuild();
+  const T = () => document.getElementById('to').textContent, out = { priced: /floor framing, /.test(T()) && /subfloor \(/.test(T()) };
+  const sel = document.getElementById('lvfs'); sel.value = 'existing'; sel.dispatchEvent(new Event('change'));
+  out.kept = !/floor framing, /.test(T()) && /Existing to remain, not priced[^]*1 floor framing level/.test(T());
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.back = c.S.levels[1].fs === 'existing' && JSON.stringify(c.toJSON()) === j;
+  return out;
+});
+check(r.priced && r.kept && r.back, 'an upper level\'s floor framing and subfloor can be marked existing: listed, not priced, and saved', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
