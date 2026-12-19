@@ -20,7 +20,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - Dimension labels for every wall length, plus each room's name, size and area, which you can turn off. They are included in saved images
 - Path-traced render of the current view: sunlight with soft shadows, sky light, light bouncing between surfaces, and sun through window glass. It refines while it runs, and you can stop it and save the image
 - Save the current view as a PNG
-- Print project sheet: one page with the current 3D view and the plan of the level being edited (with its dimensions and door and window marks, roof hidden), then the four exterior elevations, the door and window schedule and the full takeoff. The browser's Print dialog can save it as a PDF
+- Print project sheet: one page with the current 3D view and the plan of the level being edited (with its dimensions and door and window marks, roof hidden), then the four exterior elevations, the building section if one is set, the door and window schedule and the full takeoff. The browser's Print dialog can save it as a PDF
 - Export the 3D model as glTF (.glb, in meters) and the plan as DXF (inches, on A-WALL, A-DOOR, A-GLAZ, A-AREA and A-ANNO-DIMS layers, with door swings, room names and wall lengths)
 - Import a DXF as walls (lines and polylines, in the file's units; centerlines are used when the file has an A-WALL-CNTR layer), or a glTF model as a reference object
 - Save and open projects as JSON files. Your work is also autosaved in the browser and comes back when you reopen the page
@@ -56,6 +56,7 @@ Everything runs in one file, `contractor-cad.html`. Open it in any modern browse
 - [x] Glass sliding patio doors: a door can be set to "Sliding glass door", drawn as a framed unit with two glass panels in offset tracks; saved with the project
 - [x] Door and window schedule: marks D1… and W1… on the plan, and a schedule on the printed project sheet with type, level, unit and rough-opening sizes, sill and head heights, product and scope (tests/regression.mjs)
 - [x] Exterior elevations (north, south, east, west) on the project sheet: orthographic, with drafting lines, a ground line and a scale bar true to the picture (tests/regression.mjs)
+- [x] Building section on the project sheet: an east–west or north–south cut at a chosen line, with the walls it crosses (less their openings), each floor and the roof slab filled at their real profiles, and the cut marked A on the plan (tests/regression.mjs)
 - [ ] Andersen 400 Series unit and rough-opening sizes
 - [ ] Photographic CC0 materials and HDRI sky lighting
 

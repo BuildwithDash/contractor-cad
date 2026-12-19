@@ -595,6 +595,40 @@ r = await page.evaluate(() => {
 check(Math.abs(r.width - r.widthExp) < 1 / 192 && Math.abs(r.h8 - 8) < 1 / 192, 'elevations are orthographic at one scale: 30 ft between wall centerlines plus a wall thickness across, 8 ft up', `${(r.width * 12).toFixed(3)}" across (expected ${(r.widthExp * 12).toFixed(3)}"), ${(r.h8 * 12).toFixed(3)}" up`);
 check(r.url && r.views && r.barPx >= 1800 / 6, 'all four elevations render, each with a scale bar of a round length', `${r.bar} ft bar`);
 
+// ---- building section ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; c.rebuild();
+  const t = c.wallT(S.walls[0]);
+  // a north-south cut at x = 12 crosses the north and south walls square: each cut is one wall thickness wide and 8 ft tall
+  let P = c.cutParts({ axis: 'x', at: 12 });
+  const bb = Q => { const u = Q.map(p => p[0]), y = Q.map(p => p[1]); return { u0: Math.min(...u), u1: Math.max(...u), y0: Math.min(...y), y1: Math.max(...y) }; };
+  const walls = P.map(bb).filter(b => b.y0 === 0 && b.y1 === 8);
+  out.walls = walls.map(b => +(b.u1 - b.u0).toFixed(9)); out.t = +t.toFixed(9); out.at = walls.map(b => (b.u0 + b.u1) / 2).sort((a, b) => a - b);
+  // the roof: its top reaches the ridge height at the cut, and the slab is the fascia depth thick everywhere
+  const R = c.houseRoof(), ridge = Math.max(...R.secs.map(q => c.secH(q, 12, 10)));
+  const roof = P.filter(Q => Q.length > 4)[0], n = roof.length / 2;
+  out.ridge = ridge; out.roofTop = Math.max(...roof.map(p => p[1])); out.thick = roof.slice(0, n).every((p, i) => Math.abs(p[1] - roof[roof.length - 1 - i][1] - 7.25 / 12) < 1e-9);
+  // the floor slab runs between the outside faces of the walls
+  const fl = P.map(bb).find(b => b.y1 === 0 && b.y0 < 0); out.floor = fl && fl.u1 - fl.u0;
+  // a cut through the middle of a window leaves the wall below its sill and above its head
+  const w = S.walls.find(q => q.o.some(o => o.type === 'window') && q.a[1] === q.b[1]), o = w.o.find(o => o.type === 'window'), len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const x = w.a[0] + (w.b[0] - w.a[0]) / len * o.x; P = c.cutParts({ axis: 'x', at: x });
+  const zw = w.a[1], pieces = P.map(bb).filter(b => b.u0 < zw && b.u1 > zw && b.y0 >= 0 && b.y1 <= 8 + 1e-9);
+  out.pieces = pieces.map(b => [b.y0, b.y1]).sort((a, b) => a[0] - b[0]); out.sill = o.sill; out.head = o.sill + o.h;
+  // the setting saves
+  const sel = document.getElementById('secax'); sel.value = 'z'; sel.dispatchEvent(new Event('change'));
+  out.def = S.sec && S.sec.axis === 'z' && Math.abs(S.sec.at - 10) < 1; const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
+  out.saved = c.S.sec && c.S.sec.axis === 'z' && j === JSON.stringify(c.toJSON());
+  let a = 0; document.querySelectorAll('#labels .lbl.mark').forEach(e => { if (e.textContent === 'A') a++; }); out.marks = a;
+  sel.value = ''; sel.dispatchEvent(new Event('change'));
+  return out;
+});
+check(r.walls.length === 2 && r.walls.every(w => Math.abs(w - r.t) < 1e-9) && Math.abs(r.at[0]) < 1e-9 && Math.abs(r.at[1] - 20) < 1e-9 && Math.abs(r.floor - (20 + r.t)) < 1e-9, 'a building section cuts the walls it crosses at their thickness and the floor between their outside faces', `walls ${r.walls.map(w => (w * 12).toFixed(3)).join('", ')}" wide`);
+check(Math.abs(r.roofTop - r.ridge) < 1e-9 && r.thick, 'the section shows the roof slab at its real profile up to the ridge', `ridge top ${(r.roofTop * 12).toFixed(3)}"`);
+check(r.pieces.length === 2 && Math.abs(r.pieces[0][1] - r.sill) < 1e-9 && Math.abs(r.pieces[1][0] - r.head) < 1e-9, 'a section through a window cuts the wall below the sill and above the head only', JSON.stringify(r.pieces));
+check(r.def && r.saved && r.marks === 2, 'the section line defaults to the middle of the building, is marked A on the plan, and saves');
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};
