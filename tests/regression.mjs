@@ -314,6 +314,37 @@ check(near(r.low, 4), 'a wall lower than the roof keeps its own height');
 check(near(r.open, r.openExp) && near(r.atRidge, 12) && near(r.atEdge, r.edgeExp), 'a vaulted ceiling follows the rafters, capped by its own height when it has one', `open vault ${(r.open * 12).toFixed(2)}" at the ridge (expected ${(r.openExp * 12).toFixed(2)}"), capped ${(r.atRidge*12).toFixed(2)}", edge ${(r.atEdge*12).toFixed(2)}" vs ${(r.edgeExp*12).toFixed(2)}"`);
 check(r.back && r.bw === 3 && r.same, 'vaulted ceilings and roof-following walls save and reopen unchanged');
 
+// ---- dormers ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; S.roof.items = []; const pitch0 = S.pitch; S.pitch = 12; c.rebuild();
+  // 30 x 20 gable at 12/12, ridge along x at z = 10; a 5 ft gable dormer at 8/12 whose front stands 3 ft up the north slope
+  let s = c.rs()[0]; const V = s.w1 + 3, Y0 = s.ye1 + (V - s.e1) * s.p1, F = 7.25 / 12;
+  S.roof.dorm = [{ x: 15, z: V, w: 5, fh: Y0 - F + 4.5, p: 8, style: 'gable' }]; c.rebuild(); s = c.rs()[0];
+  let P = c.dp()[0];
+  const ray = new THREE.Raycaster(), hit = (x, z, k) => { ray.set(new THREE.Vector3(x, 80, z), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObjects(c.root.children, true).filter(x => x.object.isMesh && x.object.visible)[0]; return h ? (h.object.userData.di !== undefined ? 'dormer' : h.object.userData.roof ? 'roof' : 'other') : 'none'; };
+  const yr = (Y0 - F + 4.5) + F + 2.5 * 8 / 12, te = (yr - Y0) / s.p1;
+  out.g = { err: P.err, te: P.te, teExp: te, yr: P.yr, yrExp: yr, holes: c.roofHoles(s, s.e1, s.vr).length, onDormer: hit(15, V + 1), beside: hit(10, V + 1), behind: hit(15, V + te + .5), holeA: P.err ? -1 : Math.abs(P.hole.reduce((a, p, i) => { const q = P.hole[(i + 1) % P.hole.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2) };
+  // area of the hole: rectangle to the cheek line plus the triangle to the ridge end
+  out.g.holeExp = P.err ? 0 : 5 * P.tc + 5 * (P.te - P.tc) / 2;
+  const roofA = c.rcalc().area; out.g.takeoff = (document.getElementById('to') || document.body).textContent.includes('Dormers (1)');
+  // a shed dormer at 2/12
+  S.roof.dorm[0].style = 'shed'; S.roof.dorm[0].p = 2; c.rebuild(); s = c.rs()[0]; P = c.dp()[0];
+  out.sh = { err: P.err, te: P.te, teExp: (S.roof.dorm[0].fh + F - Y0) / (s.p1 - 2 / 12) };
+  // too steep for a shed, and too tall: refused with a reason
+  S.roof.dorm[0].p = 12; c.rebuild(); out.steep = c.dp()[0].err || '';
+  S.roof.dorm[0].p = 2; S.roof.dorm[0].fh += 20; c.rebuild(); out.tall = c.dp()[0].err || ''; S.roof.dorm[0].fh -= 20; c.rebuild();
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.roof.dorm.length === 1 && c.S.roof.dorm[0].style === 'shed';
+  S.pitch = pitch0;
+  return out;
+});
+check(!r.g.err && near(r.g.te, r.g.teExp) && near(r.g.yr, r.g.yrExp), 'a gable dormer\'s ridge runs back until it meets the main roof', `${(r.g.te * 12).toFixed(3)}" up the slope, ridge ${(r.g.yr * 12).toFixed(3)}"`);
+check(r.g.holes === 1 && r.g.onDormer === 'dormer' && r.g.beside === 'roof' && r.g.behind === 'roof', 'the main roof is cut under the dormer and left whole beside and behind it', `${r.g.onDormer}/${r.g.beside}/${r.g.behind}`);
+check(Math.abs(r.g.holeA - r.g.holeExp) < 1e-6 && r.g.takeoff, 'the dormer opening is the area between its cheek walls and valleys, and the takeoff lists it', `${r.g.holeA.toFixed(2)} sq ft`);
+check(!r.sh.err && near(r.sh.te, r.sh.teExp), 'a shed dormer\'s flatter roof runs back until it meets the main roof', `${(r.sh.te * 12).toFixed(3)}"`);
+check(/flatter/.test(r.steep) && /ridge/.test(r.tall), 'dormers that cannot be built as asked are refused with a reason');
+check(r.same && r.back, 'dormers save and reopen unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
