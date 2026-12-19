@@ -942,7 +942,10 @@ else check(false, 'traced walls are checked against the written dimensions on th
   // a plan at 1/4" = 1'-0" (18 pt per ft): a 12 ft wall across, then a 45 degree bay wall 8 ft long running down from its end;
   // each wall is two lines 6 in (9 pt) apart
   const L = (x0, y0, x1, y1) => `${x0.toFixed(3)} ${y0.toFixed(3)} m ${x1.toFixed(3)} ${y1.toFixed(3)} l S`, k = Math.SQRT1_2, e = [316 + 144 * k, 600 - 144 * k], o = 4.5 * k;
-  const body = ['1.5 w 0 0 0 RG', L(100, 604.5, 316, 604.5), L(100, 595.5, 316, 595.5), L(316 + o, 600 + o, e[0] + o, e[1] + o), L(316 - o, 600 - o, e[0] - o, e[1] - o)].join(' ');
+  // a 3 ft window in the bay wall, 2'-6" from its top end: a glazing line down the middle of the wall and a jamb line across at each side
+  const at = f => [316 + 18 * f * k, 600 - 18 * f * k], g0 = at(2.5), g1 = at(5.5);
+  const body = ['1.5 w 0 0 0 RG', L(100, 604.5, 316, 604.5), L(100, 595.5, 316, 595.5), L(316 + o, 600 + o, e[0] + o, e[1] + o), L(316 - o, 600 - o, e[0] - o, e[1] - o),
+    L(g0[0], g0[1], g1[0], g1[1]), L(g0[0] - o, g0[1] - o, g0[0] + o, g0[1] + o), L(g1[0] - o, g1[1] - o, g1[0] + o, g1[1] + o)].join(' ');
   const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
   let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((q, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${q}\nendobj\n`; });
   const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(q => String(q).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
@@ -956,10 +959,19 @@ else check(false, 'traced walls are checked against the written dimensions on th
       const a = ang[0], h = sq[0], dir = a && Math.atan2(a.b[1] - a.a[1], a.b[0] - a.a[0]) * 180 / Math.PI;
       // the bay wall's top end meets the square wall's centerline end
       const meet = a && h && Math.min(...[a.a, a.b].flatMap(p => [h.a, h.b].map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))));
-      return { n: ang.length, dir, len: a && a.len, t: a && a.t, th: h && h.t, hl: h && h.len, meet, likely: a && a.likely };
+      const win = R.ops.find(q => q.u && q.kind === 'window');
+      return { n: ang.length, dir, len: a && a.len, t: a && a.t, th: h && h.t, hl: h && h.len, meet, likely: a && a.likely, win: win && win.w, winAt: win && a && Math.hypot(win.c[0] - (a.a[0] + (a.b[0] - a.a[0]) * 4 / a.len), win.c[1] - (a.a[1] + (a.b[1] - a.a[1]) * 4 / a.len)) };
     });
+    // accept everything through the panel: the bay wall keeps its angle and gets its window
+    await page.evaluate(() => { const c = window.__cad; c.S.walls.splice(0); c.rebuild(); document.getElementById('pdfdet').click(); });
+    await page.waitForFunction(() => window.__cad.prop() && window.__cad.prop().list.length, null, { timeout: 30000 });
+    const r2 = await page.evaluate(() => { const c = window.__cad, P = c.prop(); P.list.forEach(q => q.on = true); P.ops.forEach(q => q.on = true); document.getElementById('propok').click();
+      const w = c.S.walls.find(q => Math.abs(Math.abs(q.b[0] - q.a[0]) - Math.abs(q.b[1] - q.a[1])) < 1e-6 && Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) > 4);
+      return { added: !!w, len: w && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ow: w && w.o.length === 1 ? w.o[0].w : null }; });
+    r.added = r2.added; r.alen = r2.len; r.ow = r2.ow;
     check(r.n === 1 && Math.abs(Math.abs(r.dir) % 90 - 45) < 0.5 && Math.abs(r.len - 8) < 0.35 && Math.abs(r.t - r.th) < 1 / 12, 'a 45° wall on a PDF plan is proposed at its angle, length and thickness', r.n ? `${r.dir.toFixed(2)}°, ${(r.len * 12).toFixed(1)}" long, ${(r.t * 12).toFixed(2)}" thick (square wall ${(r.th * 12).toFixed(2)}")` : 'none found');
     check(r.n === 1 && r.meet < 1 / 12, 'the angled wall meets the square wall at the corner', r.n ? `ends ${(r.meet * 12).toFixed(2)}" apart` : '');
+    check(Math.abs(r.win - 3) < 0.15 && r.winAt < 0.15 && r.added && Math.abs(r.alen - r.len) < 1 / 16 && Math.abs(r.ow - 3) < 0.15, 'a window in an angled wall is found, and the wall and window are added at the wall\'s angle', `window ${r.win && (r.win * 12).toFixed(1)}" wide, ${r.winAt && (r.winAt * 12).toFixed(1)}" from where drawn; added wall ${r.alen && (r.alen * 12).toFixed(1)}" with a ${r.ow && (r.ow * 12).toFixed(1)}" opening`);
   }
 }
 

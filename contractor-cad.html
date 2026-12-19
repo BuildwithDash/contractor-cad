@@ -2971,7 +2971,7 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   // they fall inside a square wall (hatching drawn in the wall)
   angledWalls(bin,W,H,minlen,tmin,tmax).forEach(q=>{const m=[(q.a[0]+q.b[0])/2,(q.a[1]+q.b[1])/2];
     if(keep.some(k=>{const u=k.horiz?m[0]:m[1],v=k.horiz?m[1]:m[0];return u>=k.a&&u<=k.b&&v>=k.r0-1&&v<=k.r1+1}))return;
-    const likely=med!==null&&Math.abs(q.th-med)<=pxin*1.5&&q.len>=pxin*48;list.push({a:toW(...q.a),b:toW(...q.b),t:q.th*ftPerPx,len:q.len*ftPerPx,likely,on:likely,px:{ang:q.deg}})});
+    const likely=med!==null&&Math.abs(q.th-med)<=pxin*1.5&&q.len>=pxin*48;list.push({a:toW(...q.a),b:toW(...q.b),t:q.th*ftPerPx,len:q.len*ftPerPx,likely,on:likely,px:{ang:q.deg,...q.f}})});
   // run each centerline end on to a perpendicular proposal it stops short of, so corners and T-junctions meet
   list.forEach(p=>{if(p.px.ang)return;const hz=Math.abs(p.a[1]-p.b[1])<1e-9;['a','b'].forEach(k=>{const e=p[k];let best=null,bd=Infinity;
     list.forEach(q=>{if(q===p||q.px.ang)return;const qh=Math.abs(q.a[1]-q.b[1])<1e-9;if(qh===hz)return;
@@ -2988,18 +2988,24 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   const stairs=detectStairs(bin,W,H,pxin,ftPerPx,toW);
   // double lines inside a stair are its stringers or treads, not walls
   walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2];if(stairs.some(t=>inPoly(m[0],m[1],t.foot))){w.on=false;w.likely=false}});
-  return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls.filter(w=>!w.px.ang),bin,W,pxin,ftPerPx,toW),stairs}}
+  const ops=detectOpenings(walls.filter(w=>!w.px.ang),bin,W,pxin,ftPerPx,toW);
+  // openings in angled walls: read on the page turned to that angle, where the wall runs across as a square one does
+  [...new Set(walls.filter(w=>w.px.ang).map(w=>w.px.ang))].forEach(deg=>{const T=turnBin(bin,W,H,deg),r=deg*Math.PI/180,u=[Math.cos(r),Math.sin(r)];
+    detectOpenings(walls.filter(w=>w.px.ang===deg),T.b2,T.W2,pxin,ftPerPx,(x,y)=>toW(...T.back(x,y))).forEach(o=>{o.horiz=null;o.u=u;ops.push(o)})});
+  return{list:walls,med:med&&med/pxin,ops,stairs}}
 /* walls at the common angles of house plans (22.5, 30, 45, 60 and 67.5 degrees, either way): the black-and-white page is turned so that
    angle runs across, and the same search for two long parallel lines a wall's thickness apart is made there; what it finds is turned
    back. Square walls do not run across a turned page, so they are not found twice. Returns centerline ends in page pixels */
+function turnBin(bin,W,H,deg){const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),W2=Math.ceil(Math.abs(W*cs)+Math.abs(H*sn)),H2=Math.ceil(Math.abs(W*sn)+Math.abs(H*cs)),b2=new Uint8Array(W2*H2),cx=W/2,cy=H/2,cx2=W2/2,cy2=H2/2;
+  for(let y=0;y<H2;y++){const dy=y-cy2;let sx=cx-cx2*cs-dy*sn+.5,sy=cy-cx2*sn+dy*cs+.5;for(let x=0;x<W2;x++,sx+=cs,sy+=sn){if(sx<0||sy<0||sx>=W||sy>=H)continue;if(bin[(sy|0)*W+(sx|0)])b2[y*W2+x]=1}}
+  return{b2,W2,H2,back:(x,y)=>[cx+(x-cx2)*cs-(y-cy2)*sn,cy+(x-cx2)*sn+(y-cy2)*cs]}}
 function angledWalls(bin,W,H,minlen,tmin,tmax){const out=[];
-  for(const deg of[22.5,30,45,60,67.5,112.5,120,135,150,157.5]){const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),W2=Math.ceil(Math.abs(W*cs)+Math.abs(H*sn)),H2=Math.ceil(Math.abs(W*sn)+Math.abs(H*cs)),b2=new Uint8Array(W2*H2),cx=W/2,cy=H/2,cx2=W2/2,cy2=H2/2;
-    for(let y=0;y<H2;y++){const dy=y-cy2;let sx=cx-cx2*cs-dy*sn+.5,sy=cy-cx2*sn+dy*cs+.5;for(let x=0;x<W2;x++,sx+=cs,sy+=sn){if(sx<0||sy<0||sx>=W||sy>=H)continue;if(bin[(sy|0)*W+(sx|0)])b2[y*W2+x]=1}}
-    const S=strokes(b2,W2,H2,true,minlen).sort((p,q)=>p.r0-q.r0),cand=[],back=(x,y)=>[cx+(x-cx2)*cs-(y-cy2)*sn,cy+(x-cx2)*sn+(y-cy2)*cs];
+  for(const deg of[22.5,30,45,60,67.5,112.5,120,135,150,157.5]){const {b2,W2,H2,back}=turnBin(bin,W,H,deg);
+    const S=strokes(b2,W2,H2,true,minlen).sort((p,q)=>p.r0-q.r0),cand=[];
     for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const s=S[i],t=S[j],gap=t.r0-s.r1;if(gap>tmax)break;if(gap<1)continue;
       const a=Math.max(s.a,t.a),b=Math.min(s.b,t.b);if(b-a<minlen)continue;const th=t.r1-s.r0+1;if(th<tmin||th>tmax)continue;cand.push({r0:s.r0,r1:t.r1,a,b,len:b-a})}
     cand.sort((p,q)=>q.len-p.len);const keep=[];cand.forEach(p=>{if(keep.some(q=>Math.min(p.r1,q.r1)-Math.max(p.r0,q.r0)>0&&Math.min(p.b,q.b)-Math.max(p.a,q.a)>.5*p.len))return;keep.push(p)});
-    keep.forEach(p=>{const m=(p.r0+p.r1+1)/2;out.push({a:back(p.a,m),b:back(p.b,m),th:p.r1-p.r0+1,len:p.len,deg})})}
+    keep.forEach(p=>{const m=(p.r0+p.r1+1)/2;out.push({a:back(p.a,m),b:back(p.b,m),th:p.r1-p.r0+1,len:p.len,deg,f:{horiz:true,r0:p.r0,r1:p.r1,a:p.a,b:p.b}})})}
   return out}
 /* stairs: five or more thin parallel lines of one length (2 to 5 ft, the stair width), evenly spaced 8 to 13 in apart (the treads).
    The drawing does not say which end is the bottom, so each stair is proposed rising away from its first line and marked to check */
@@ -3048,8 +3054,8 @@ function detectOpenings(walls,bin,W,pxin,ftPerPx,toW){const ops=[],dk=(horiz,r,c
     if(run<s0||Math.abs(start-end)<pxin*20)return;let e=start;while(in_(e+dir)&&Math.abs(e-start)<pxin*18&&(face(e+dir)||face(e+2*dir)))e+=dir;
     if(Math.abs(e-start)<pxin*6)return;const a=Math.min(end,start),b=Math.max(end,start);let hit=0;
     for(let c=a+1;c<b;c++){let n=0;for(let r=P.r0-(th>>1);r<=P.r1+(th>>1);r++)n+=dk(P.horiz,r,c)||0;if(n)hit++}
-    const k=P.horiz?0:1,lo=Math.min(start,e),hi=Math.max(start,e)+1,A=p.a.slice(),B=p.a.slice();A[k]=q16(at(p,lo)[k]);B[k]=q16(at(p,hi)[k]);
-    const stub={a:A,b:B,t:p.t,len:B[k]-A[k],likely:p.likely,px:{horiz:P.horiz,r0:P.r0,r1:P.r1,a:lo,b:hi}};
+    const k=P.horiz?0:1,lo=Math.min(start,e),hi=Math.max(start,e)+1;let A=p.a.slice(),B=p.a.slice();if(P.ang){A=at(p,lo).map(q16);B=at(p,hi).map(q16)}else{A[k]=q16(at(p,lo)[k]);B[k]=q16(at(p,hi)[k])}
+    const stub={a:A,b:B,t:p.t,len:P.ang?Math.hypot(B[0]-A[0],B[1]-A[1]):B[k]-A[k],likely:p.likely,px:{...(P.ang?{ang:P.ang}:{}),horiz:P.horiz,r0:P.r0,r1:P.r1,a:lo,b:hi}};
     const likely=p.likely&&hit>.6*(b-a-1);ops.push({kind:'door',c:at(p,(a+b+1)/2).map(q16),w:q16((b-a-1)*ftPerPx),t:p.t,horiz:P.horiz,p,q:stub,stub:true,likely,on:likely})}
   return ops}
 
@@ -3061,7 +3067,7 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0xea580c,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.5,gapSize:.35,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=11;m.frustumCulled=false;propObj.add(m)});
   [true,false].forEach(on=>{const v=[];PROP.ops.filter(o=>o.on===on).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,
-      q=o.horiz?[[c[0]-hw,c[1]-ht],[c[0]+hw,c[1]-ht],[c[0]+hw,c[1]+ht],[c[0]-hw,c[1]+ht]]:[[c[0]-ht,c[1]-hw],[c[0]+ht,c[1]-hw],[c[0]+ht,c[1]+hw],[c[0]-ht,c[1]+hw]];
+      q=o.u?[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>[c[0]+o.u[0]*hw*i-o.u[1]*ht*j,c[1]+o.u[1]*hw*i+o.u[0]*ht*j]):o.horiz?[[c[0]-hw,c[1]-ht],[c[0]+hw,c[1]-ht],[c[0]+hw,c[1]+ht],[c[0]-hw,c[1]+ht]]:[[c[0]-ht,c[1]-hw],[c[0]+ht,c[1]-hw],[c[0]+ht,c[1]+hw],[c[0]-ht,c[1]+hw]];
       for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];v.push(a[0],.32,a[1],b[0],.32,b[1])}if(o.kind==='door'){v.push(q[0][0],.32,q[0][1],q[2][0],.32,q[2][1],q[1][0],.32,q[1][1],q[3][0],.32,q[3][1])}});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
@@ -3086,7 +3092,7 @@ $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(ulNotPlan()){msg(ulNotPlan());r
 function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
   PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
     d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
-  const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5;return o.horiz?Math.abs(p[0]-o.c[0])<=hw&&Math.abs(p[1]-o.c[1])<=ht:Math.abs(p[1]-o.c[1])<=hw&&Math.abs(p[0]-o.c[0])<=ht});
+  const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5;if(o.u){const dx=p[0]-o.c[0],dz=p[1]-o.c[1];return Math.abs(dx*o.u[0]+dz*o.u[1])<=hw&&Math.abs(-dx*o.u[1]+dz*o.u[0])<=ht}return o.horiz?Math.abs(p[0]-o.c[0])<=hw&&Math.abs(p[1]-o.c[1])<=ht:Math.abs(p[1]-o.c[1])<=hw&&Math.abs(p[0]-o.c[0])<=ht});
   const sp=!op&&PROP.stairs.find(t=>inPoly(p[0],p[1],t.foot));if(sp){sp.on=!sp.on;propDraw();msg((sp.on?'Included':'Left out')+': stair, '+sp.lines+' tread lines '+ins(sp.tread/12)+' apart, '+fmt(sp.w)+' wide.');return}
   if(op){op.on=!op.on;propDraw();msg((op.on?'Included':'Left out')+': '+op.kind+' '+ins(op.w)+' wide'+(op.likely?'.':' (uncertain).')+(op.on&&op.kind==='door'&&!(op.p.on&&(op.stub||op.q.on))?' Include the walls on both sides too, or it cannot be added.':''));return}
   if(!best){msg('Click on a proposed wall or opening to include or leave it out.');return}best.on=!best.on;propDraw();
@@ -3095,7 +3101,10 @@ $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops
   // walls joined by an accepted door become one wall, so the door has wall on both sides
   const grp=new Map(add.map(p=>[p,[p]]));let skipped=0;ops.forEach(o=>{if(o.stub&&o.on&&grp.has(o.p))grp.set(o.q,[o.q])});
   ops.filter(o=>o.kind==='door').forEach(o=>{if(!grp.has(o.p)||!grp.has(o.q)){skipped++;o.on=false;return}const A=grp.get(o.p),B=grp.get(o.q);if(A===B)return;A.push(...B);B.forEach(p=>grp.set(p,A))});
-  const made=[];new Set(grp.values()).forEach(G=>{const hz=G[0].px.horiz,k=hz?0:1,lo=G.reduce((m,p)=>p.a[k]<m.a[k]?p:m),hi=G.reduce((m,p)=>p.b[k]>m.b[k]?p:m),main=G.reduce((m,p)=>p.len>m.len?p:m);
+  const made=[];new Set(grp.values()).forEach(G=>{const main0=G.reduce((m,p)=>p.len>m.len?p:m);
+    if(main0.px.ang){const d=[main0.b[0]-main0.a[0],main0.b[1]-main0.a[1]],L=Math.hypot(...d)||1,u=[d[0]/L,d[1]/L],s=q=>(q[0]-main0.a[0])*u[0]+(q[1]-main0.a[1])*u[1],ss=G.flatMap(p=>[s(p.a),s(p.b)]),
+        lo=Math.min(...ss),hi=Math.max(...ss),w=newWall([main0.a[0]+u[0]*lo,main0.a[1]+u[1]*lo].map(q16),[main0.a[0]+u[0]*hi,main0.a[1]+u[1]*hi].map(q16));w.t=main0.t;w.chk=G.some(p=>!p.likely);made.push(w);S.walls.push(w);return}
+    const hz=G[0].px.horiz,k=hz?0:1,lo=G.reduce((m,p)=>p.a[k]<m.a[k]?p:m),hi=G.reduce((m,p)=>p.b[k]>m.b[k]?p:m),main=G.reduce((m,p)=>p.len>m.len?p:m);
     const a=lo.a.slice(),b=hi.b.slice();a[1-k]=b[1-k]=main.a[1-k];const w=newWall(a,b);w.t=main.t;w.chk=G.some(p=>!p.likely);made.push(w);S.walls.push(w)});
   let placed=0;ops.filter(o=>o.on).forEach(o=>{let best=null,bd=Infinity;
     S.walls.forEach(w=>{const len=wlen(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len,x=(o.c[0]-w.a[0])*dx+(o.c[1]-w.a[1])*dz,d=Math.abs((o.c[0]-w.a[0])*dz-(o.c[1]-w.a[1])*dx);
