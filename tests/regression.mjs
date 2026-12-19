@@ -557,6 +557,25 @@ r = await page.evaluate(() => {
 check(r.zs.length === 3 && r.zs.every((z, i) => Math.abs(z - r.exp[i]) < 1e-3) && Math.abs(r.stud - 5.5) < 1e-9 && r.zig > 10 && r.intZig === 0, 'plan wall layers: lines at both faces of the studs and between finish and sheathing, insulation in exterior walls only', `${JSON.stringify(r.zs)} vs ${JSON.stringify(r.exp)} in from the centerline, ${r.zig} insulation strokes, interior ${r.intZig}`);
 check(r.drawn >= 5 && r.off === 0 && r.saved, 'wall layers draw for every wall, turn off, and the setting saves');
 
+// ---- door and window schedule ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, out = {};
+  document.getElementById('sample').click();
+  let R = c.openSchedule(); const all = S.walls.flatMap(w => w.o);
+  out.n = R.length; out.all = all.length; out.marks = R.map(q => q.mark);
+  out.doors = R.filter(q => q.mark[0] === 'D').length; out.dExp = all.filter(o => o.type === 'door').length;
+  out.sizes = R.every(q => q.uw === q.o.uw && q.w === q.o.w && Math.abs(q.head - (q.o.sill + q.o.h)) < 1e-12);
+  out.unique = new Set(out.marks).size === out.marks.length;
+  // a demolished window leaves the schedule and the rest renumber
+  const win = all.find(o => o.type === 'window'); win.scope = 'demo'; c.rebuild(); R = c.openSchedule();
+  out.afterDemo = R.length; out.wMarks = R.filter(q => q.mark[0] === 'W').map(q => q.mark);
+  let m = 0; document.querySelectorAll('#labels .lbl.mark').forEach(() => m++); out.labels = m;
+  out.html = c.schedHTML(); delete win.scope; c.rebuild();
+  return out;
+});
+check(r.n === r.all && r.doors === r.dExp && r.sizes && r.unique, 'the door and window schedule lists every opening with a unique mark, its unit and rough-opening sizes and head height', r.marks.join(' '));
+check(r.afterDemo === r.n - 1 && r.wMarks.join() === r.wMarks.map((_, i) => 'W' + (i + 1)).join() && r.labels === r.afterDemo && r.html.includes('Door and window schedule') && r.html.includes('Generic'), 'demolished openings leave the schedule, marks stay in sequence, and each mark is labelled on the plan', `${r.labels} marks on the plan`);
+
 // ---- porch roof tie-in ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {};

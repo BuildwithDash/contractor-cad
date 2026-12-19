@@ -15,7 +15,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Porch roofs that tie into the house roof (over-framed, side infill, valley takeoff) | Done, tested | 3221681 |
 | 2026-12-19 | Placed dimensions that snap to wall faces (finished, framing, centerline) and follow them | Done, tested | 21577f4 |
 | 2026-12-19 | Wall assemblies layer by layer on the plan (framing faces, sheathing line, batt insulation symbol) | Done, tested | 4856e2b |
-| 2026-12-19 | U stairs (one landing as wide as both flights) | Done, tested | this commit |
+| 2026-12-19 | U stairs (one landing as wide as both flights) | Done, tested | 001558f |
+| 2026-12-19 | Door and window schedule with plan marks (Phase 3 start) | Done, tested | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -37,6 +38,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 ## Partly done
 - Wall length references: apply to wall labels and the wall panel; placed dimensions measure between their two ends, which can snap to a wall's finished face, framing face or centerline (and then follow that face); there is no snap to openings, stairs or room corners yet.
 - Plan wall layers: drawn on the level being edited only, for walls without a thickness override; no layer lines in sections or in 3D, no hatch for masonry or stone veneer, and the insulation symbol does not turn the corner or wrap around openings' framing.
+- Door and window schedule: marks are renumbered from the model each time (they are not stored), so adding an opening can shift later marks; no hardware, glazing or fire rating columns; marks are not shown on the 3D view.
 - Framing view: walls and common rafters only. No floor joists, ceiling joists, hip, valley or jack rafters, gable-end studs above the wall plate, dormer or skylight framing, blocking, corner or T-junction backing studs; studs on a raked wall top are not cut to the slope (the top plate steps). Header depth is a rule of thumb by span. The stud count in the takeoff still uses its own estimate, not this layout.
 - Porches: a shed roof over a deck only (no gable or hip porch roofs, a porch roof that rises above the house's rafters is over-framed onto the house roof and stops at the line where the two roof tops meet; the house roofing under it is not deducted, valley rafters are not drawn, and a porch too high to meet the roof below its ridge is flagged); posts are plain 6×6 boxes; screens are generic panels; the porch roof is not in the main roof's quantities (it has its own takeoff row).
 - Decks: rectangles on the first level only; deck stairs run straight to grade only (no landings or bottom pads; stair guards are 36 in handrails, not a full baluster guard), no multi-level or angled decks, cantilevers, blocking, or ledger flashing and lateral load connectors; spans are not checked against IRC R507 tables (the panel says to check them); composite boards are generic. Porches (a deck with a roof) and screened porches are not done yet.
@@ -55,5 +57,10 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-1. Deck stairs with a landing; winders (later).
-2. Then Phase 3 (plans, elevations, sections, schedules, sheets).
+Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
+
+Phase 3, in order:
+1. Exterior elevations (north, south, east, west) as orthographic drawings on the project sheet.
+2. A building section through a chosen line.
+3. Drawing scales and a title block on the sheet; more than one sheet.
+4. DXF export of the plan.
