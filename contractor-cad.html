@@ -125,6 +125,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="lvname">Level name</label><input id="lvname" type="text" autocomplete="off" maxlength="40">
     <label for="lvel">Floor elevation (top of subfloor)</label><input id="lvel" type="text" autocomplete="off" spellcheck="false">
     <label for="lvfd">Floor framing depth</label><input id="lvfd" type="text" autocomplete="off" spellcheck="false">
+    <label class="chk"><input id="lvgd" type="checkbox"> Guards around stairwells and openings</label>
     <div class="row"><button id="lvcopy">Copy outside walls from below</button><button id="lvdel">Remove level</button></div>
   </div>
   <label class="chk"><input id="lvall" type="checkbox"> Show levels above</label>
@@ -1029,6 +1030,7 @@ function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.ma
   const v=[];H.forEach(h=>h.forEach((p,k)=>{const q=h[(k+1)%h.length];v.push(p[0],.02,p[1],q[0],.02,q[1])}));
   if(v.length){const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));const e=new THREE.LineSegments(lg,new THREE.LineDashedMaterial({color:0x1f2a30,dashSize:.5,gapSize:.3}));
     e.computeLineDistances();e.raycast=()=>{};g.add(e)}
+  if(L.gd)wellGuards(i,g);
   return g}
 /* stairs run from (x,z) on their level up to the next level, in one of four directions. Risers are as many as it takes to stay
    at or under the maximum riser, all the same height; treads are one fewer. Defaults follow the IRC (7 3/4 in riser, 10 in tread):
@@ -1051,14 +1053,31 @@ function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math
 /* handrails and guards along a stair. Heights are measured plumb above the nosing line (each tread's front edge), which rises
    one riser per tread. Left and right are as seen walking up. A handrail is a 1 1/2" round rail held 1 1/2" off the wall; a guard
    has 3 1/2" newel posts, a rail and 1 1/2" balusters spaced so the clear gap stays under 4". Layout geometry only */
+/* a straight member from a to b ([x,y,z]) of radius r (half the side when square), tagged for tests */
+const railBar=g=>(a,b,r,m,sq,tag)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),L=A.distanceTo(B);if(L<1e-4)return;
+    const o=new THREE.Mesh(sq?new THREE.BoxGeometry(r*2,L,r*2):new THREE.CylinderGeometry(r,r,L,12),m);o.position.copy(A).add(B).multiplyScalar(.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());o.castShadow=true;o.receiveShadow=true;o.userData.rail=tag;g.add(o)};
+/* guards on level i around its open-to-below areas and the stairwells of stairs rising from the level below, when the level asks for
+   them: 36" high (IRC R312.1.2 minimum for residential guards), 3 1/2" posts, a 2 1/2" rail and 1 1/2" balusters under 4" clear,
+   standing on the floor just outside the opening. The edge a stair arrives at, and edges along a wall, get no guard */
+function wellGuards(i,g){const L=S.levels[i],B=S.levels[i-1],E=[],H=3,bar=railBar(g),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6}),
+    wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7}),same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6;
+  L.holes.forEach(h=>h.pts.forEach((p,k)=>E.push([p,h.pts[(k+1)%h.pts.length],h.pts])));
+  if(B)B.stairs.forEach(s=>{const G=stairGeo(i-1,s);if(!G.n)return;const F=G.flights[G.flights.length-1],a=F.P(F.m*G.t,-s.w/2),b=F.P(F.m*G.t,s.w/2);
+    G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%G.foot.length];if((same(p,a)&&same(q,b))||(same(p,b)&&same(q,a)))return;E.push([p,q,G.foot])})});
+  E.forEach(([p,q,P])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(len<.3)return;const ux=dx/len,uz=dz/len,mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
+    if(L.walls.some(w=>{const wx=w.b[0]-w.a[0],wz=w.b[1]-w.a[1],wl=Math.hypot(wx,wz);if(wl<1e-6||Math.abs(wx*uz-wz*ux)/wl>1e-3)return false;
+      const t=((mx-w.a[0])*wx+(mz-w.a[1])*wz)/(wl*wl);return t>0&&t<1&&Math.abs((mx-w.a[0])*wz-(mz-w.a[1])*wx)/wl<=wallT(w)/2+.05}))return;
+    let nx=-uz,nz=ux;if(inPoly(mx+nx*.05,mz+nz*.05,P)){nx=-nx;nz=-nz}const o=1.75/12,at=(f,y)=>[p[0]+dx*f+nx*o,y,p[1]+dz*f+nz*o];
+    bar(at(0,0),at(0,H+2/12),1.75/12,paint,true,'wellpost');bar(at(1,0),at(1,H+2/12),1.75/12,paint,true,'wellpost');
+    bar(at(0,H-1.25/12),at(1,H-1.25/12),1.25/12,wood,true,'wellrail');
+    const m=Math.max(1,Math.ceil((len*12-3.5)/5.375));for(let j=1;j<m;j++)bar(at(j/m,3.5/12),at(j/m,H-2.5/12),.75/12,paint,true,'wellbaluster');
+    bar(at(0,3.5/12),at(1,3.5/12),.75/12,paint,true,'wellshoe')})}
 function buildRails(G,s,g,hl){G.flights.forEach(F=>{if(F.m>=1)railFlight(G,F,s,g,hl)})}
 function railFlight(G,F,s,g,hl){const H=(s.rht||36)/12,u1=F.m*G.t,ny=u=>F.base+G.rh+u*G.rh/G.t,hw=s.w/2;
   const wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7}),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6});
   if(hl){[wood,paint].forEach(m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.35})}
-  const bar=(a,b,r,m,sq,tag)=>{const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),L=A.distanceTo(B);if(L<1e-4)return;
-    const o=new THREE.Mesh(sq?new THREE.BoxGeometry(r*2,L,r*2):new THREE.CylinderGeometry(r,r,L,12),m);o.position.copy(A).add(B).multiplyScalar(.5);
-    o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize());o.castShadow=true;o.receiveShadow=true;o.userData.rail=tag;g.add(o)};
-  const at=(u,v,y)=>{const p=F.P(u,v);return[p[0],y,p[1]]};
+  const bar=railBar(g),at=(u,v,y)=>{const p=F.P(u,v);return[p[0],y,p[1]]};
   [[-1,s.rl],[1,s.rr]].forEach(([sd,k])=>{if(!k)return;
     if(k==='rail'){const v=sd*(hw-2.25/12);bar(at(0,v,ny(0)+H),at(u1,v,ny(u1)+H),.75/12,wood,false,'handrail');
       [.15,.5,.85].forEach(f=>{const u=u1*f;bar(at(u,v,ny(u)+H-.75/12),at(u,sd*hw,ny(u)+H-.75/12),.25/12,paint,false,'bracket')});return}
@@ -1994,7 +2013,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
-  levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
+  levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),openingGuards:L.gd||undefined,
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
@@ -2032,7 +2051,7 @@ function fromJSON(d){
     else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
     if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P,scope:scp(m.scope)}});
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
-  const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),
+  const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),...(i&&q.openingGuards===true?{gd:true}:{}),
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
         const im=f.type==='model';if(im&&!(f.model&&typeof f.model.id==='string'&&/^m[a-z0-9]{3,40}$/.test(f.model.id)))throw new Error('an imported model has no id');
         const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,im?.05:.5,im?60:20),d:num(f.depth,im?.05:.5,im?60:10),h:num(f.height,im?.05:.25,im?40:10),m:num(f.bottom??0,0,im?40:10),
@@ -2528,7 +2547,7 @@ $('dimclose').onclick=()=>{dimEnd();msg('Dimension check closed.')};
 function lvSync(){pl.constant=-LV().elev;prevG.position.y=LV().elev;S.start=null;line.visible=false;S.rstart=null;rect.visible=false;ulPlace()}
 function lvPanel(){const sel=$('lvsel');sel.innerHTML=S.levels.map((L,i)=>`<option value="${i}">${esc(L.name)}${i?' · '+fmt(L.elev):''}</option>`).join('');sel.value=String(S.lv);
   const L=LV(),up=S.lv>0;$('lvup').hidden=!up;$('lvall').checked=S.allLv;
-  if(up){if(document.activeElement!==$('lvname'))$('lvname').value=L.name;if(document.activeElement!==$('lvel'))$('lvel').value=fmt(L.elev);if(document.activeElement!==$('lvfd'))$('lvfd').value=fmt(L.fd)}
+  if(up){if(document.activeElement!==$('lvname'))$('lvname').value=L.name;if(document.activeElement!==$('lvel'))$('lvel').value=fmt(L.elev);if(document.activeElement!==$('lvfd'))$('lvfd').value=fmt(L.fd);$('lvgd').checked=!!L.gd}
   const B=up&&S.levels[S.lv-1];$('lvn').textContent=up?(L.auto?'Elevation follows the tallest wall below ('+fmt(lvTop(B))+') plus the floor framing. Type an elevation to set it yourself, or clear it to follow again.':'Elevation set by hand: '+fmt(L.elev-B.elev-L.fd)+' from the floor below to the underside of this floor\'s framing.')
     :S.levels.length>1?'Editing the first floor. Levels above are '+(S.allLv?'shown.':'hidden while you work here.'):''}
 $('lvsel').onchange=e=>{S.lv=+e.target.value;S.ssel=null;$('stp').hidden=true;setTool(S.tool);lvSync();rebuild();frame(cam===ocam);msg('Editing '+LV().name+'. Walls, rooms, stairs and openings you add go on this level.')};
@@ -2539,6 +2558,7 @@ $('lvname').onchange=e=>{LV().name=e.target.value.trim().slice(0,40)||'Level '+(
 $('lvel').onchange=e=>{const L=LV(),B=S.levels[S.lv-1],t=e.target.value.trim();if(!t){L.auto=true;rebuild();lvSync();msg('Elevation follows the walls below again.');return}
   const v=parseLen(t);if(v===null||v<B.elev+L.fd+1){msg('Enter an elevation above '+fmt(B.elev+L.fd+1)+', like 8\'-7 1/4".');lvPanel();return}
   L.auto=false;L.elev=v;lvSync();rebuild();msg(L.name+' floor set at '+fmt(v)+'.')};
+$('lvgd').onchange=e=>{const L=LV();if(e.target.checked)L.gd=true;else delete L.gd;rebuild()};
 $('lvfd').onchange=e=>{const v=parseLen(e.target.value);if(v===null||v<.25||v>3){msg('Enter a floor framing depth between 3" and 3\'.');lvPanel();return}LV().fd=v;rebuild();lvSync()};
 $('lvall').onchange=e=>{S.allLv=e.target.checked;rebuild()};
 $('lvcopy').onclick=()=>{const i=S.lv;let n=0;const keep=[];

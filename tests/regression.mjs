@@ -221,6 +221,32 @@ check(Math.abs(r.area - r.expectArea) < 1e-9, 'the stairwell footprint covers bo
 check(Math.abs(r.top - r.expectTop) < 1e-6 && r.side > 3, 'the top tread is one riser below the floor above, on the turned side', `top ${(r.top * 12).toFixed(3)}"`);
 check(r.back.turn === 'r' && r.back.at === 7 && r.same, 'L stair settings save and reopen unchanged');
 
+// ---- guards around stairwells and floor openings ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S;
+  document.getElementById('sample').click();
+  document.getElementById('lvadd').click();
+  const up = S.levels[1];
+  S.levels[0].walls.forEach(w => up.walls.push({ ...w, a: w.a.slice(), b: w.b.slice(), o: [] }));
+  up.holes = [{ pts: [[20, 5], [24, 5], [24, 9], [20, 9]] }];
+  const st = { x: 8, z: 4, dir: 0, w: 3, tread: 10, maxr: 7.75 };
+  S.levels[0].stairs = [st];
+  const count = () => { const n = {}; c.root.traverse(o => { if (o.userData.rail && o.userData.rail.startsWith('well')) n[o.userData.rail] = (n[o.userData.rail] || 0) + 1; }); return n; };
+  c.rebuild(); const off = count();
+  up.gd = true; c.rebuild(); const on = count();
+  const G = c.stairGeo(0, st), rails = []; c.root.traverse(o => { if (o.userData.rail === 'wellrail') rails.push(o); });
+  // the arrival edge is at u = run: no guard rail centre should lie across it
+  const arrival = rails.filter(o => { const p = o.position, u = (p.x - st.x) * G.d[0] + (p.z - st.z) * G.d[1], v = (p.x - st.x) * G.ac[0] + (p.z - st.z) * G.ac[1]; return Math.abs(u - G.run) < .3 && Math.abs(v) < st.w / 2; }).length;
+  const bal = []; c.root.traverse(o => { if (o.userData.rail === 'wellbaluster') bal.push(o); });
+  const railTop = Math.max(...rails.map(o => o.position.y + 1.25 / 12)); // group-local heights
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
+  return { off: Object.keys(off).length, rails: on.wellrail || 0, arrival, railTop, back: c.S.levels[1].gd === true, base: c.S.levels[0].gd, same: j === JSON.stringify(c.toJSON()) };
+});
+// hole: 4 edges; straight stairwell: 4 edges less the arrival edge = 3 (an edge on a wall would also be skipped)
+check(r.off === 0 && r.rails === 7 && r.arrival === 0, 'guards go around a floor opening and a stairwell, leaving the stair\'s arrival edge open', `${r.rails} guard runs`);
+check(Math.abs(r.railTop - 3) < 1e-6, 'opening guards are 36" high', `${(r.railTop * 12).toFixed(3)}"`);
+check(r.back && r.base === undefined && r.same, 'the guard setting saves and reopens unchanged');
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); return a === JSON.stringify(c.toJSON()); });
 check(r, 'sample project saves and reopens identically');
