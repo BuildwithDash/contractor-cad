@@ -34,7 +34,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Dimension text parser: single-character and slash fractions, dashes, hyphenated inch fractions, O for zero | Done, tested (116 checks) | e1e0146 |
 | 2026-12-19 | Walls checked against written dimensions on the page; take the written length; walls with no dimension marked | Done, tested (117 checks, synthetic readings) | a91bb46 |
 | 2026-12-19 | Angled walls in PDF recognition (22.5, 30, 45, 60, 67.5 degrees) | Done, tested (119 checks, synthetic PDF) | c885c9e |
-| 2026-12-19 | Openings in angled walls; fixed accepted angled walls being flattened to vertical when added | Done, tested (120 checks) | this commit |
+| 2026-12-19 | Openings in angled walls; fixed accepted angled walls being flattened to vertical when added | Done, tested (120 checks) | e995ac6 |
+| 2026-12-19 | Chimney crickets modeled at the roof pitch | Done, tested (121 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -81,7 +82,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders.
+Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), winders, pitch per side on hip roofs, attic rooms.
 
 Phase 4, in order:
 1. Walls at other angles (only the common angles are searched).

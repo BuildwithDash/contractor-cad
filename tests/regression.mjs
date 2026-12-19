@@ -975,6 +975,18 @@ else check(false, 'traced walls are checked against the written dimensions on th
   }
 }
 
+// ---- chimney crickets ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable';
+  // a 3 ft wide chimney on the north slope (ridge along x at z = 10): upslope is +z, so the cricket sits behind its z = 5 face
+  S.roof.items = [{ kind: 'chim', x: 10, z: 4, w: 3, d: 2, top: null, mat: 'brick' }, { kind: 'chim', x: 22, z: 15, w: 2, d: 2, top: null, mat: 'brick' }]; c.rebuild();
+  const P = c.pens(), K = P[0].crk, s0 = c.rs()[0], p = s0.p1, at = (x, z) => c.secH(s0, x, z);
+  let mesh = 0; c.root.traverse(o => { if (o.userData.cricket) mesh++; });
+  return { cr: P[0].cricket, narrow: !P[1].cricket && !P[1].crk, ridge: K && K.ridge, h: K && K.h, hExp: 1.5 * p, r1: K && K.R1[1] - at(10, 5), r2: K && K.R2[1] - at(10, 6.5), r2z: K && K.R2[2], a: K && K.A[1] - at(8.5, 5), mesh, area: K && K.area };
+});
+check(r.cr && r.narrow && Math.abs(r.ridge - 1.5) < 1e-9 && Math.abs(r.h - r.hExp) < 1e-9 && Math.abs(r.r1 - r.hExp) < 1e-6 && Math.abs(r.r2) < 1e-6 && Math.abs(r.r2z - 6.5) < 1e-9 && Math.abs(r.a) < 1e-6 && r.mesh === 1,
+  'a chimney wider than 30" gets a cricket at the roof pitch: level ridge half the chimney width long, meeting the roof at its end', `ridge ${(r.ridge * 12).toFixed(2)}", ${(r.h * 12).toFixed(3)}" high at the chimney, ${r.area && r.area.toFixed(2)} sq ft`);
+
 // ---- general ----
 r = await page.evaluate(() => { const c = window.__cad; document.getElementById('sample').click(); const a = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(a)); const b = JSON.stringify(c.toJSON()); let i = 0; while (i < a.length && a[i] === b[i]) i++; return a === b || a.slice(Math.max(0, i - 80), i + 60) + ' ||| ' + b.slice(Math.max(0, i - 80), i + 60); });
 check(r === true, 'sample project saves and reopens identically', r === true ? '' : r);

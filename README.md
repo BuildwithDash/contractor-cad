@@ -121,8 +121,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] L-shaped stairs: a stair can turn left or right at a square landing as wide as the stair, after a set number of risers (half by default); risers stay equal, the landing sits at the height of the risers below it, and the stairwell above is cut to the L footprint
    - [x] U stairs: a stair can turn back to the left or right at one landing as wide as both flights (twice the stair width, as deep as the stair); the second flight runs back beside the first with no gap, risers stay equal, and the stairwell covers both lanes and the landing.
    - [x] Guards around stairwells and open-to-below areas on an upper level (a level setting): 36" high (IRC R312.1.2 minimum), posts, rail and balusters under 4" clear, leaving open the edge a stair arrives at and edges along a wall
-   - [ ] U-shaped stairs and winders; rails continuous around a landing
-   - [ ] Vaulted and sloped ceilings, knee walls and attic spaces
+   - [ ] Winders; rails continuous around a landing
+   - [ ] Attic spaces (a room under the rafters as its own level)
 4. Advanced roofs
    - [x] Gable sections with a pitch per side, or a ridge moved off center (the far side's pitch is worked out from it), for asymmetrical and saltbox roofs
    - [x] Each side's eave sits on the walls under that side, so sides with different wall heights get different eave heights and the ridge lands where the two planes meet; gable ends follow the uneven profile
@@ -135,7 +135,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Chimneys: click the roof or beside it; the top defaults to the code minimum (3 ft above where it passes through the roof and 2 ft above any roof within 10 ft, IRC R1003.9) and warns when set lower; a cricket is flagged when it is wider than 30" across the slope (IRC R1003.20); brick or stucco
    - [x] Takeoff deducts skylight and chimney openings from the roof area and lists skylights, flashing kits, chimney height, flashing and crickets; saved in the project
    - [x] The roof is cut open under skylights and around chimneys in the model (roof surface and soffit), so a skylight shows the room below
-   - [ ] Model crickets
+   - [x] Model crickets: a chimney wider than 30" across the slope gets a cricket on its upslope side at the roof's pitch (level ridge half the chimney's width long, rising half the width times the pitch), shown in the model and sized in the chimney panel; not modeled where it would run past the ridge, a hip or a valley (tests/regression.mjs)
 5. Interior components and presentation rendering
    - [x] Cabinets and fixtures tool: base, sink base, wall and tall cabinets, range, refrigerator, dishwasher, vanity, toilet, bathtub and shower, at typical generic sizes (not products), each with editable size, height above the floor, facing and scope
    - [x] Items placed near a wall back onto its face; Duplicate beside lines up runs of cabinets; cabinet finishes (painted white, gray, navy, natural wood) and countertops (quartz, laminate, butcher block) with a 1 in front overhang

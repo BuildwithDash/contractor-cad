@@ -969,7 +969,19 @@ function chimPlace(it,E){const x0=it.x-it.w/2,x1=it.x+it.w/2,z0=it.z-it.d/2,z1=i
   const T=topSec(it.x,it.z)||(()=>{let b=null;RS.forEach(s=>{for(const[x,z]of[[x0,z0],[x1,z0],[x0,z1],[x1,z1]])if(secH(s,x,z)>-Infinity)b=b||{s}});return b})();
   const s=T&&T.s,through=pen>-Infinity,across=s?(s.along==='x'?it.w:it.d):0;let sq=0;
   if(through)for(let a=0;a<8;a++)for(let b=0;b<8;b++){const x=x0+(a+.5)*it.w/8,z=z0+(b+.5)*it.d/8,q=topSec(x,z);if(q)sq+=it.w*it.d/64*Math.hypot(1,secP(q.s,x,z))}
-  return{min:min+E,top:it.top!=null?it.top:min+E,through,cricket:through&&across>2.5+1e-9,sq}}
+  const cricket=through&&across>2.5+1e-9;
+  return{min:min+E,top:it.top!=null?it.top:min+E,through,cricket,sq,crk:cricket?crickGeo(it):null}}
+/* a cricket on the upslope side of a chimney, framed at the roof's own pitch: its ridge starts at the middle of the chimney's upslope
+   face, half the chimney's width above the roof there times the pitch, and runs level up the slope until it meets the roof, which is
+   half the chimney's width on. Its two planes meet the roof in valleys from the chimney's back corners to the ridge's end. Modeled only
+   where the whole cricket lies on the one roof plane the chimney comes through (not past the ridge, a hip or a valley) */
+function crickGeo(it){const T=topSec(it.x,it.z);if(!T)return null;const s=T.s,ax=s.along==='x',U=ax?it.x:it.z,V=ax?it.z:it.x,low=V<=s.vr,p=low?s.p1:s.p2,dir=low?1:-1;
+  const W=ax?it.w:it.d,D=ax?it.d:it.w,v0=V+dir*D/2,L=W/2,v1=v0+dir*L,y0=planeY(s,low,v0),h=L*p,P=(u,v)=>ax?[u,v]:[v,u];
+  for(let a=0;a<=4;a++)for(let b=0;b<=4;b++){const u=U-W/2+W*a/4,v=v0+dir*L*b/4,[x,z]=P(u,v),q=topSec(x,z);
+    if(!q||q.s!==s||(v<=s.vr)!==low||Math.abs(q.h-planeY(s,low,v))>1e-4)return{off:true}}
+  const A=P(U-W/2,v0),B=P(U+W/2,v0),R1=P(U,v0),R2=P(U,v1),K={ridge:L,h,y0,A:[A[0],y0,A[1]],B:[B[0],y0,B[1]],R1:[R1[0],y0+h,R1[1]],R2:[R2[0],y0+h,R2[1]]};
+  const tri=(a,b,c)=>{const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];return Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0])/2};
+  K.area=tri(K.A,K.R1,K.R2)+tri(K.B,K.R1,K.R2);return K}
 // UVs in feet on each face of a box, so textures keep their real size
 function boxUV(g){const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv;
   for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),z=P.getZ(i),nx=Math.abs(N.getX(i)),ny=Math.abs(N.getY(i));U.setXY(i,nx>.5?z:x,ny>.5?z:y)}return g}
@@ -987,7 +999,11 @@ function buildPens(E){const A=roofItems();PEN=A.map(it=>it.kind==='sky'?skyPlace
     add(boxUV(new THREE.BoxGeometry(it.w,h,it.d)),mm,it.x,base+h/2,it.z);
     const cm=S.real?pbr('concrete',.5):new THREE.MeshStandardMaterial({color:0xb8b6b0,roughness:1});if(hl)glow(cm);
     add(boxUV(new THREE.BoxGeometry(it.w+4/12,4/12,it.d+4/12)),cm,it.x,P.top-E+2/12,it.z);
-    add(new THREE.BoxGeometry(Math.min(1,it.w*.5),4/12,Math.min(1,it.d*.5)),new THREE.MeshStandardMaterial({color:0x8a5a44,roughness:.9}),it.x,P.top-E+6/12,it.z)});
+    add(new THREE.BoxGeometry(Math.min(1,it.w*.5),4/12,Math.min(1,it.d*.5)),new THREE.MeshStandardMaterial({color:0x8a5a44,roughness:.9}),it.x,P.top-E+6/12,it.z);
+    // the cricket: two roof planes over the roof surface (lifted 1/4 in so they do not flicker against it)
+    const K=P.crk;if(K&&!K.off){const e=.02,pt=q=>[q[0],q[1]+e,q[2]],pos=[...pt(K.A),...pt(K.R1),...pt(K.R2),...pt(K.B),...pt(K.R2),...pt(K.R1)],geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute([K.A,K.R1,K.R2,K.B,K.R2,K.R1].flatMap(q=>[q[0],q[2]]),2));geo.computeVertexNormals();
+      const o=add(geo,roofSurfMat(hl),0,0,0);o.material.side=THREE.DoubleSide;o.userData.cricket=true}});
   return g}
 /* ---------- cabinets, fixtures and appliances: generic items at typical sizes (feet), not products. Each sits on its level's floor
    (or `m` above it), centered at x,z, its front facing `r` degrees (0 faces +z); back at local z=-d/2 ---------- */
@@ -3325,7 +3341,7 @@ function showPen(){const it=S.psel;$('pnp').hidden=!it;if(!it)return;const sky=i
   $('pni').style.color=P.err||(!sky&&P.top<P.min-1e-6)?'#b45309':'';
   $('pni').textContent=P.err?P.err:sky?'On a '+Math.round(P.p*1200)/100+'/12 slope. Generic skylight: the frame drawn around the opening is a placeholder, not a product. Take the unit size, rough opening and flashing from the manufacturer\'s instructions. The roof is not cut open under it in the model; the takeoff deducts the opening.'
     :'Top '+fmt(P.top)+' above the first floor. Code minimum '+fmt(P.min)+': 3 ft above where it passes through the roof and 2 ft above any roof within 10 ft (IRC R1003.9; check your local code and the appliance instructions).'
-      +(it.top!=null&&P.top<P.min-1e-6?' The top you entered is below that minimum.':'')+(P.cricket?' Wider than 30" across the slope, so it needs a cricket on the upslope side (IRC R1003.20).':'')+(P.through?'':' It does not pass through the roof, so no roof flashing is counted.')}
+      +(it.top!=null&&P.top<P.min-1e-6?' The top you entered is below that minimum.':'')+(P.cricket?' Wider than 30" across the slope, so it needs a cricket on the upslope side (IRC R1003.20)'+(P.crk&&!P.crk.off?': modeled at the roof pitch, its ridge '+fmt(P.crk.ridge)+' long and '+fmt(P.crk.h)+' above the roof at the chimney.':'. It is not modeled here because it would run past the ridge, a hip or a valley; frame it on site.'):'')+(P.through?'':' It does not pass through the roof, so no roof flashing is counted.')}
 const pnSet=(id,f)=>()=>{const it=S.psel;if(!it)return;const t=$(id).value.trim(),v=t===''?null:parseLen(t),r=f(it,v,t);if(r===false){msg('Enter a length like 2\'-0" or 30", within a sensible range.');showPen();return}rebuild();showPen()};
 $('pnx').onchange=pnSet('pnx',(it,v)=>v===null?false:(it.x=q16(v),true));$('pnz').onchange=pnSet('pnz',(it,v)=>v===null?false:(it.z=q16(v),true));
 $('pnw').onchange=pnSet('pnw',(it,v)=>v===null||v<1||v>(it.kind==='sky'?8:12)?false:(it.w=q16(v),true));
@@ -3549,7 +3565,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
