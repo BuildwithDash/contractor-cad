@@ -1494,11 +1494,23 @@ function vaultGeo(m,P,def){const xs0=P.map(p=>p[0]),zs0=P.map(p=>p[1]),X0=Math.m
     if(Q.length<3||Math.abs(parea(Q))<1e-8)continue;const V=Q.map(q=>new THREE.Vector2(q[0],q[1]));
     THREE.ShapeUtils.triangulateShape(V,[]).forEach(tr=>tr.forEach(k=>{const q=Q[k];pos.push(q[0],ceilAt(m,q[0],q[1],def),q[1])}))}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g}
+/* framing view: an upper floor's joists, 1 1/2 in thick at 16 in on center, as deep as the floor less a 3/4 in subfloor, spanning the
+   floor outline's shorter way and stopping at openings (stairwells, open to below); a rim joist runs along each edge they land on.
+   Layout only: spans and bearing are not checked */
+function floorJoists(P,H,fd,g){const xs=P.map(p=>p[0]),zs=P.map(p=>p[1]),X0=Math.min(...xs),X1=Math.max(...xs),Z0=Math.min(...zs),Z1=Math.max(...zs),alongX=X1-X0<=Z1-Z0;
+  const d=Math.max(.25,fd-.75/12),y=-.75/12-d/2,mat=new THREE.MeshStandardMaterial({color:0xd9bf8c,roughness:.8});
+  const ok=(x,z)=>inPoly(x,z,P)&&!H.some(h=>inPoly(x,z,h)),put=(x0,z0,x1,z1,tag)=>{const L=Math.hypot(x1-x0,z1-z0);if(L<.1)return;const o=new THREE.Mesh(new THREE.BoxGeometry(alongX?L:T15,d,alongX?T15:L),mat);
+    o.position.set((x0+x1)/2,y,(z0+z1)/2);o.castShadow=o.receiveShadow=true;o.userData.frame=tag;g.add(o)};
+  const [a0,a1,b0,b1]=alongX?[Z0,Z1,X0,X1]:[X0,X1,Z0,Z1],list=[];for(let t=a0+T15/2;t<a1-T15/2-1e-6;t+=OC)list.push(t);list.push(a1-T15/2);
+  list.forEach(t=>{const n=Math.max(2,Math.ceil((b1-b0)*24));let st=null;for(let i=0;i<=n;i++){const v=b0+(b1-b0)*i/n,m=v+(b1-b0)/n/2,o=i<n&&(alongX?ok(m,t):ok(t,m));
+    if(o&&st===null)st=v;if(!o&&st!==null){alongX?put(st,t,v,t,'fjoist'):put(t,st,t,v,'fjoist');st=null}}});
+  [b0+T15/2,b1-T15/2].forEach(v=>{const o=new THREE.Mesh(new THREE.BoxGeometry(alongX?T15:a1-a0,d,alongX?a1-a0:T15),mat);o.position.set(alongX?v:(a0+a1)/2,y,alongX?(a0+a1)/2:v);o.userData.frame='rim';g.add(o)})}
 function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.map(slabPoly).filter(Q=>Math.abs(parea(Q))>=1);
   S.rooms.forEach(m=>{const c=labelPt(m.pts);if(!polys.some(Q=>inPoly(c[0],c[1],Q)))polys.push(m.pts)});
   if(!polys.length||L.fd<=0)return null;const g=new THREE.Group(),H=deckHoles(i);
   polys.forEach(P0=>{const P=parea(P0)>0?P0:P0.slice().reverse(),sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));L.deckA+=Math.abs(parea(P));
     H.forEach(h=>{const c=labelPt(h);if(inPoly(c[0],c[1],P)){sh.holes.push(new THREE.Path(h.map(p=>new THREE.Vector2(p[0],-p[1]))));L.deckA-=Math.abs(parea(h))}});
+    if(S.frm){floorJoists(P,H,L.fd,g);return}
     const geo=new THREE.ExtrudeGeometry(sh,{depth:L.fd,bevelEnabled:false});geo.rotateX(-Math.PI/2);geo.translate(0,-L.fd,0);
     const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:S.real?0xb9ab90:0xc4ced3,roughness:1}));m.castShadow=m.receiveShadow=true;g.add(m)});
   const v=[];H.forEach(h=>h.forEach((p,k)=>{const q=h[(k+1)%h.length];v.push(p[0],.02,p[1],q[0],.02,q[1])}));
@@ -2749,7 +2761,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 $('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};$('dsro').onchange=e=>{S.dsro=e.target.checked;rebuild();autosave()};
-$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, ceiling joists, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
+$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, floor and ceiling joists, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();

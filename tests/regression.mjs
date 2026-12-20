@@ -1281,6 +1281,20 @@ r = await page.evaluate(() => {
 check(r.n >= 20 && Math.abs(r.plateY - r.H) < 1e-6 && Math.abs(r.span - r.spanExp) < 1e-6 && r.n2 > 0 && r.n2 < r.n && r.inLiving === 0,
   'the framing view draws ceiling joists on the plates across the building, parallel to the rafters, and none over a vaulted room', JSON.stringify(r));
 
+// ---- floor joists in the framing view ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); document.getElementById('lvadd').click();
+  const up = S.levels[1]; S.levels[0].walls.forEach(w => up.walls.push({ ...w, a: w.a.slice(), b: w.b.slice(), o: [] })); up.holes = [{ pts: [[20, 5], [24, 5], [24, 9], [20, 9]] }];
+  const cb = document.getElementById('frm'); cb.checked = true; cb.dispatchEvent(new Event('change'));
+  const J = [], R = []; c.root.traverse(o => { if (o.userData.frame === 'fjoist') J.push(o); if (o.userData.frame === 'rim') R.push(o); });
+  const w = new THREE.Vector3(), inHole = J.filter(o => { o.getWorldPosition(w); const p = o.geometry.parameters, half = p.width / 2; return w.x > 20.1 && w.x < 23.9 && Math.abs(w.z - 7) < 2 - .1 && p.depth > p.width; }).length;
+  const dz = J.map(o => o.geometry.parameters.height)[0], top = (() => { const o = J[0]; o.getWorldPosition(w); return w.y + dz / 2; })();
+  cb.checked = false; cb.dispatchEvent(new Event('change'));
+  return { n: J.length, rims: R.length, depth: dz, depthExp: up.fd - .75 / 12, top, topExp: up.elev - .75 / 12, runsZ: J.every(o => o.geometry.parameters.depth > o.geometry.parameters.width), inHole };
+});
+check(r.n > 20 && r.rims === 2 && Math.abs(r.depth - r.depthExp) < 1e-9 && Math.abs(r.top - r.topExp) < 1e-6 && r.runsZ && r.inHole === 0,
+  'the framing view draws an upper floor\'s joists at 16 in across its shorter span, under the subfloor, stopping at openings, with rim joists', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
