@@ -862,11 +862,20 @@ r = await page.evaluate(() => {
   const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.decks[0].st && c.S.decks[0].st.edge === 'z1' && c.S.decks[0].st.c === 2;
   // over 151 in of rise (IRC R311.7.3) the panel says a landing is needed; at 4 ft it does not
   out.lowFlag = c.deckGeo(c.S.decks[0]).st.landing; c.S.ksel = c.S.decks[0]; c.showDeck(); out.lowMsg = /R311\.7\.3/.test(document.getElementById('dki').textContent);
-  c.S.fdn.rev = 13; c.rebuild(); const D2 = c.deckGeo(c.S.decks[0]); out.hiFlag = D2.st.landing; out.hiRise = D2.st.rise; c.showDeck(); out.hiMsg = /R311\.7\.3/.test(document.getElementById('dki').textContent); c.S.ksel = null; c.S.fdn.rev = 4; c.rebuild();
+  c.S.fdn.rev = 13; c.rebuild(); const D2 = c.deckGeo(c.S.decks[0]); out.hiFlag = D2.st.landing; out.hiRise = D2.st.rise; c.showDeck(); out.hiMsg = /R311\.7\.3/.test(document.getElementById('dki').textContent); c.S.ksel = null;
+  { const T = D2.st, top = D2.top; let land = [], lp = 0, st = 0, tr = 0, lg = 0; c.root.traverse(o => { if (o.userData.dk !== 0) return; const p = o.userData.part;
+      if (p === 'landing') { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; land.push({ y: o.position.y + b.max.y, dx: b.max.x - b.min.x, dz: b.max.z - b.min.z, z: o.position.z }); }
+      if (p === 'landpost') lp++; if (p === 'stringer') st++; if (p === 'tread') tr++; if (o.userData.rail === 'landguard') lg++; });
+    const fr = T.flights.map(F => F.n * T.rh), lastZ = D2.z1 + T.run; // the stair runs south (+z) off the z1 edge
+    out.L = { lands: T.lands, fr: fr.map(v => +(v * 12).toFixed(2)), land, lp, st, tr, lg, nr: T.nr, rh: T.rh, top, grade: D2.grade, run: T.run, z1: D2.z1,
+      take: /Stairs to grade: \d+ risers.*1 landing 3 ft deep on 4 6×6 posts/.test(document.getElementById('to').textContent), msg: /landing 3 ft deep is drawn part way down/.test(document.getElementById('dki').textContent) }; } c.S.fdn.rev = 4; c.rebuild();
   return out;
 });
 check(r.nr === r.nrExp && r.rh <= 7.75 / 12 + 1e-9 && near(r.sum, r.rise) && near(r.run, (r.nr - 1) * 10 / 12), 'deck stairs have equal risers no taller than 7 3/4 in that add up to the height above grade, with 10 in treads', `${r.nr} risers at ${(r.rh * 12).toFixed(3)}", run ${(r.run * 12).toFixed(1)}"`);
 check(!r.lowFlag && !r.lowMsg && r.hiFlag && r.hiMsg, 'a deck stair rising more than 12\'-7" is flagged as needing a landing (IRC R311.7.3)', `${(r.hiRise * 12).toFixed(1)}" rise flagged`);
+{ const L = r.L, ld = L.land[0], k = L.lands[0];
+  check(L.lands.length === 1 && L.fr.every(v => v <= 151 + 1e-6) && L.land.length === 1 && near(ld.y, L.top - k * L.rh) && near(ld.dz, 3) && near(ld.dx, 3) && L.lp === 4 && L.lg === 2 && L.tr === L.nr - 2 && L.st % 2 === 0 && L.st >= 6 && near(L.run, (L.nr - 2) * 10 / 12 + 3) && L.take && L.msg,
+    'a deck stair rising more than 12\'-7" gets a 3 ft landing part way down on four posts, splitting it into flights of 151 in or less, each with its own stringers', JSON.stringify({ lands: L.lands, flights: L.fr, nr: L.nr, landing: ld, run: +(L.run * 12).toFixed(2) })); }
 check(r.treads === r.nr - 1 && near(r.lowTread - r.grade, r.rh) && r.st >= 3 && r.rl === 2 && near(r.southGuard, 9) && r.take, 'deck stairs: treads, stringers and handrails are drawn, the guard opens for the stair, and the takeoff lists it', `${r.treads} treads, ${r.st} stringers, ${r.southGuard} ft of guard on that edge`);
 check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs save and reopen unchanged');
 
