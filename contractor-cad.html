@@ -2639,10 +2639,14 @@ $('secat').onchange=e=>{if(!S.sec)return;const v=parseLen(e.target.value,'ft');i
 function openSchedule(){const out=[],n={door:0,window:0};S.levels.forEach((Lv,li)=>Lv.walls.forEach((w,wi)=>{if(scopeOf(w)==='demo')return;
   w.o.slice().sort((a,b)=>a.x-b.x).forEach(o=>{const sc=scopeOf(o);if(sc==='demo')return;const d=o.type==='door';n[o.type]++;
     out.push({o,wall:w,lv:li,mark:(d?'D':'W')+n[o.type],type:d?(o.style==='slide'?'Sliding glass door':'Hinged door'):'Window',level:Lv.name,uw:o.uw,uh:o.uh,w:o.w,h:o.h,sill:o.sill,head:o.sill+o.h,
-      product:o.prod?prodName(o.prod):'Generic (not a manufacturer product)',scope:sc})})}));return out}
+      product:o.prod?prodName(o.prod):'Generic (not a manufacturer product)',scope:sc})})}));
+  // dormer windows (rough opening only; no unit size is set for them), on the roof's level
+  const rs=S.roof?scopeOf(S.roof):null;if(rs==='new'||rs==='existing'){const rl=roofLevel();dorms().forEach((d,i)=>{const P=DP[i];if(!P||P.err||!P.win)return;n.window++;
+    out.push({o:d,wall:null,dormer:true,lv:rl,mark:'W'+n.window,type:'Window (dormer)',level:S.levels[rl].name,uw:null,uh:null,w:d.ww,h:d.wh,sill:P.win.y0,head:P.win.y1,product:'Generic (not a manufacturer product)',scope:'new'})})}
+  return out}
 function schedHTML(){const R=openSchedule();if(!R.length)return'';const sc={new:'New',existing:'Existing',out:'Not in contract'};
   return'<h2 class="sched">Door and window schedule</h2><table class="sched"><tr><th>Mark</th><th>Type</th><th>Level</th><th>Unit (w × h)</th><th>Rough opening</th><th>Sill / head</th><th>Product</th><th>Scope</th></tr>'+
-    R.map(q=>'<tr><td>'+q.mark+'</td><td>'+q.type+'</td><td>'+esc(q.level)+'</td><td>'+ins(q.uw)+' × '+ins(q.uh)+'</td><td>'+ins(q.w)+' × '+ins(q.h)+'</td><td>'+(q.sill?ins(q.sill):'0"')+' / '+fmt(q.head)+'</td><td>'+esc(q.product)+'</td><td>'+(sc[q.scope]||esc(q.scope))+'</td></tr>').join('')+'</table>'}
+    R.map(q=>'<tr><td>'+q.mark+'</td><td>'+q.type+'</td><td>'+esc(q.level)+'</td><td>'+(q.uw==null?'—':ins(q.uw)+' × '+ins(q.uh))+'</td><td>'+ins(q.w)+' × '+ins(q.h)+'</td><td>'+(q.sill?ins(q.sill):'0"')+' / '+fmt(q.head)+'</td><td>'+esc(q.product)+'</td><td>'+(sc[q.scope]||esc(q.scope))+'</td></tr>').join('')+'</table>'}
 /* drawing sheets: landscape pages with 12 mm margins and a title block. Each drawing prints at the largest standard architectural
    scale that fits its sheet, so a scale rule can be laid on the print (printed at 100 %, not fitted to the page) */
 const PAPER={letter:['Letter (8 1/2 × 11)',279.4,215.9],tabloid:['Tabloid (11 × 17)',431.8,279.4],a4:['A4',297,210],a3:['A3',420,297]};
@@ -2776,7 +2780,7 @@ function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.
   if(cam===ocam&&S.dstr!==false)dimStrings().forEach(q=>q.text.forEach(x=>{const l=fmt(x.len);add(x.p[0],.06,x.p[1],'',l,[l])}));
   if(S.sec){const B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(!B.isEmpty()){const a=S.sec.at;
     (S.sec.axis==='z'?[[B.min.x-4.4,a],[B.max.x+4.4,a]]:[[a,B.min.z-4.4],[a,B.max.z+4.4]]).forEach(([x,z])=>add(x,.08,z,'mark','A',['A']))}}
-  openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],sd=extSide(w)||1,off=sd*(wallT(w)/2+.9);
+  openSchedule().filter(q=>q.wall&&q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],sd=extSide(w)||1,off=sd*(wallT(w)/2+.9);
     add(w.a[0]+u[0]*q.o.x-u[1]*off,.08,w.a[1]+u[1]*q.o.x+u[0]*off,'mark',q.mark,[q.mark])});
   LV().dl.forEach(d=>{const q=dimGeo(d),l=fmt(dimLen(d));add((q.pa[0]+q.pb[0])/2,.06,(q.pa[1]+q.pb[1])/2,'',l,[l])});
   S.rooms.forEach(m=>{const k=rdims(m),hd=headroom(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft'+(hd&&hd.lo<7?', '+Math.round(hd.a5)+' at 5\' headroom':''),c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
@@ -3736,7 +3740,7 @@ function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3)
     q.face.forEach((f,i)=>{const l=q.line[i];line('A-ANNO-DIMS',[f[0]+nx*.25,f[1]+nz*.25],[l[0]+nx*.4,l[1]+nz*.4]);line('A-ANNO-DIMS',[l[0]-t[0],l[1]-t[1]],[l[0]+t[0],l[1]+t[1]])});
     q.text.forEach(x=>text('A-ANNO-DIMS',x.p,.4,fmt(x.len)))});
   // door and window marks, as on the screen plan
-  openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],off=(extSide(w)||1)*(wallT(w)/2+.9);
+  openSchedule().filter(q=>q.wall&&q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],off=(extSide(w)||1)*(wallT(w)/2+.9);
     text('A-ANNO-SYMB',[w.a[0]+u[0]*q.o.x-u[1]*off,w.a[1]+u[1]*q.o.x+u[0]*off],.4,q.mark)});
   // stairs rising from this level: the stairwell outline and a line at each riser
   LV().stairs.forEach(st=>{const G=stairGeo(S.lv,st);G.foot.forEach((p,i)=>line('A-FLOR-STRS',p,G.foot[(i+1)%G.foot.length]));
