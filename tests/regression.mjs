@@ -1175,6 +1175,20 @@ r = await page.evaluate(() => {
 });
 check(Math.abs(r.got - r.want) < 0.05 && Math.abs(r.plain - r.plainExp) < 1e-9 && r.s1 < r.s2, 'a wall whose top follows the roof is counted by the area under the rafters, not its full height', `${r.got.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}); drywall ${r.s1} sheets against ${r.s2} at full height`);
 
+// ---- skylight shafts ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {};
+  // a 2 x 4 ft skylight (4 ft up the slope) on the 6/12 north slope over the flat 8 ft ceiling of the Living room
+  S.roof.items = [{ kind: 'sky', x: 10, z: 5, w: 2, l: 4 }]; c.rebuild();
+  const s = c.rs()[0], P = c.pens()[0], it = S.roof.items[0], sh = c.skyShaft(it, P), run = 4 / Math.hypot(1, .5), F = 7.25 / 12, ceil = Math.min(...S.walls.map(w => w.h));
+  const h = z => s.ye1 + (z - s.e1) * s.p1 - F - ceil, h0 = h(5 - run / 2), h1 = h(5 + run / 2);
+  const want = 2 * (h0 + h1) / 2 * 2 + run * h0 + run * h1; // the two 2 ft sides are trapezoids, the up- and downslope sides rectangles
+  const T = document.getElementById('to').textContent, row = /Skylight shafts, plumb \(1; (\d+) sq ft of drywall/.test(T);
+  S.rooms[0].vault = true; c.rebuild(); const none = c.skyShaft(it, c.pens()[0]) === null;
+  return { area: sh && sh.area, want, row, none, h0, h1 };
+});
+check(r.area && Math.abs(r.area - r.want) < 1e-6 && r.row && r.none, 'a skylight over a flat ceiling gets a plumb shaft from the ceiling to the rafters, counted as drywall; none under a vault', `${r.area && r.area.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}), shaft ${(r.h0 * 12).toFixed(1)}" to ${(r.h1 * 12).toFixed(1)}" deep`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

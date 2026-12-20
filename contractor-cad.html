@@ -974,6 +974,14 @@ function skyPlace(it){const T=topSec(it.x,it.z);if(!T)return{err:'This skylight 
     if(!q||q.s!==s||(v<=s.vr)!==low||Math.abs(q.h-planeY(s,low,v))>1e-4||u<s.ru0-s.T/2||u>s.ru1+s.T/2||v<s.w1||v>s.w2)
       return{err:'This skylight runs off its roof slope (past the ridge, the wall line, a hip or a valley). Move it or make it smaller.'}}
   return{s,p,dir,y:planeY(s,low,V)}}
+/* a plumb light shaft from a skylight down to the flat ceiling of the room under it on the roof level (none under a vaulted room):
+   four drywalled sides from the ceiling up to the rafter underside around the skylight's plan footprint. Heights are on the roof
+   level; null when there is no flat ceiling below or the roof is lower than it */
+function skyShaft(it,P){if(!P||P.err)return null;const rl=roofLevel(),Lv=S.levels[rl],s=P.s,ax=s.along==='x',run=it.l/Math.hypot(1,P.p);
+  const m=Lv.rooms.find(q=>shown(q)&&inPoly(it.x,it.z,rnet(q)));if(m&&m.vault)return null;const hs=Lv.walls.filter(w=>shown(w)).map(w=>w.h),ceil=m&&m.ch||(hs.length?Math.min(...hs):S.def.h);
+  const U=ax?it.x:it.z,V=ax?it.z:it.x,C=[[U-it.w/2,V-run/2],[U+it.w/2,V-run/2],[U+it.w/2,V+run/2],[U-it.w/2,V+run/2]].map(([u,v])=>{const x=ax?u:v,z=ax?v:u;return Math.max(0,secH(s,x,z)-FASCIA-ceil)});
+  const L=[it.w,run,it.w,run];let a=0;for(let k=0;k<4;k++)a+=L[k]*(C[k]+C[(k+1)%4])/2;if(a<.05)return null;
+  return{area:a,hLo:Math.min(...C),hHi:Math.max(...C),plan:it.w*run,room:m||null}}
 // highest roof surface over a plan rectangle, grown by `out` ft (counting only points within `out` of it), sampled every 3 in
 function roofMax(x0,z0,x1,z1,out){let m=-Infinity;const X0=x0-out,Z0=z0-out,n=Math.ceil((x1-x0+2*out)*4),k=Math.ceil((z1-z0+2*out)*4);
   for(let i=0;i<=n;i++)for(let j=0;j<=k;j++){const x=X0+(x1-x0+2*out)*i/n,z=Z0+(z1-z0+2*out)*j/k;
@@ -1675,7 +1683,9 @@ function takeoff(){
     G.roof.push(['Drip edge ('+drip+' × 10 ft)',usd(c.drip)],[TRIM[S.roof.trim].name+' 1×8 fascia and rake boards ('+Math.round(trim)+' ft)',usd(c.fascia)],['Soffit ('+Math.round(RC.soffit)+' sq ft)',usd(c.soffit)])}
   if(RCd){const n=Math.ceil(RCd.area/100*10)/10;c.droof=n*R('demoroof');G.demo.push(['Strip roofing and dispose ('+n.toFixed(1)+' squares'+(RSd.length<RS.length?', '+RSd.length+' of '+RS.length+' sections':'')+')',usd(c.droof)])}
   if(sky.length){c.sky=sky.length*R('skylight');c.skyf=sky.length*R('skyflash');const by={};sky.forEach(([it])=>{const k=ins(it.w)+' × '+ins(it.l);by[k]=(by[k]||0)+1});
-    G.roof.push(['Skylights, generic ('+Object.keys(by).map(k=>by[k]+' at rough opening '+k).join(', ')+')'+(rs==='existing'?' in the existing roof':''),usd(c.sky)],['Skylight flashing kits ('+sky.length+')',usd(c.skyf)])}
+    G.roof.push(['Skylights, generic ('+Object.keys(by).map(k=>by[k]+' at rough opening '+k).join(', ')+')'+(rs==='existing'?' in the existing roof':''),usd(c.sky)],['Skylight flashing kits ('+sky.length+')',usd(c.skyf)]);
+    const SH=sky.map(([it,P])=>skyShaft(it,P)).filter(Boolean);if(SH.length){const a=SH.reduce((t,q)=>t+q.area,0),n=Math.ceil(a/32*W('wSheet'));c.dryshaft=n*R('drywall');
+      G.int.push(['Skylight shafts, plumb ('+SH.length+'; '+Math.round(a)+' sq ft of drywall, '+n+' sheets; ceiling openings '+Math.round(SH.reduce((t,q)=>t+q.plan,0))+' sq ft)',usd(c.dryshaft)])}}
   chim.forEach(([it,P],j)=>{c['ch'+j]=P.top*R('chimney');G.roof.push(['Chimney '+(j+1)+': '+ins(it.w)+' × '+ins(it.d)+', '+fmt(P.top)+' tall above the first floor',usd(c['ch'+j])]);
     if(P.through){c['chf'+j]=R('chimflash');G.roof.push(['Chimney '+(j+1)+' flashing',usd(c['chf'+j])])}
     if(P.cricket){c['chc'+j]=R('cricket');G.roof.push(['Chimney '+(j+1)+' cricket (wider than 30" across the slope)',usd(c['chc'+j])])}});
@@ -3677,7 +3687,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
