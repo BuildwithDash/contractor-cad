@@ -348,6 +348,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label for="dref">Wall lengths measured on</label><select id="dref"></select>
   <label class="chk"><input id="lyr" type="checkbox" checked> Wall layers on the plan (framing, sheathing, insulation)</label>
   <label class="chk"><input id="dstr" type="checkbox" checked> Dimension strings on the plan (outside: corners and opening centerlines; inside: room clear widths across each partition)</label>
+  <label class="chk"><input id="dsro" type="checkbox"> Dimension openings to their rough-opening edges instead of centerlines</label>
   <label class="chk"><input id="frm" type="checkbox"> Framing: studs, plates, headers and rafters</label>
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
@@ -2643,7 +2644,7 @@ function buildDims(L){const y=.08,v=[],sel=[];L.dl.forEach(d=>{const {u,n,pa,pb}
    the dimension line, and the segments between them with their lengths */
 function dimStrings(){const out=[];S.walls.forEach(w=>{const s=extSide(w);if(!s||!shown(w))return;const len=wlen(w);if(len<1e-6)return;const T=wallT(w),t=T/2,E=wallEnds(w),zf=s*t,zl=s*(t+3);
   const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],P=(x,z)=>[w.a[0]+d[0]*x+n[0]*z,w.a[1]+d[1]*x+n[1]*z],xAt=k=>E[k][0]+(E[k][1]-E[k][0])*(zf+t)/T;
-  const xs=[xAt('a'),...w.o.filter(shown).map(o=>o.x).sort((a,b)=>a-b),xAt('b')];
+  const xs=[xAt('a'),...w.o.filter(shown).flatMap(o=>S.dsro?[o.x-o.w/2,o.x+o.w/2]:[o.x]).sort((a,b)=>a-b),xAt('b')];
   out.push({w,s,face:xs.map(x=>P(x,zf)),line:xs.map(x=>P(x,zl)),text:xs.slice(1).map((x,i)=>({p:P((x+xs[i])/2,s*(t+3.5)),len:x-xs[i]})),n:[n[0]*s,n[1]*s],d})});
   // overall strings: one per side of the building (exterior walls facing the same way), outside the wall strings, from the outermost
   // corner to the outermost corner of that side, when the side has more than one wall or its wall has openings
@@ -2712,7 +2713,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       else{g.strokeStyle=panel;g.lineWidth=4*k;g.lineJoin='round';g.strokeText(t,x,yy)}
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
-$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};
+$('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};$('dsro').onchange=e=>{S.dsro=e.target.checked;rebuild();autosave()};
 $('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
@@ -2766,7 +2767,7 @@ const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.fr
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,ceilingHeight:m.ch||undefined,ceiling:m.vault?'vaulted':undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
-  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,wallLayers:S.lyr===false?false:undefined,dimensionStrings:S.dstr===false?false:undefined,section:S.sec?{cut:S.sec.axis,at:S.sec.at}:undefined,project:S.proj?{...S.proj}:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
+  settings:{snap:S.snap,showDimensions:S.dims,wallDimensions:S.dref&&S.dref!=='center'?S.dref:undefined,wallLayers:S.lyr===false?false:undefined,dimensionStrings:S.dstr===false?false:undefined,openingDimensions:S.dsro?'edges':undefined,section:S.sec?{cut:S.sec.axis,at:S.sec.at}:undefined,project:S.proj?{...S.proj}:undefined,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
     view:{realistic:S.real,sunHour:S.hour,interiorLights:!!S.lights,show:S.phase||'all',showLevelsAbove:!!S.allLv,camera:{plan:cam===ocam,position:cam.position.toArray().map(r4),target:ctl.target.toArray().map(r4),zoom:ocam.zoom,height:PH}}},
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
@@ -2837,7 +2838,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...(Number.isFinite(+q.rot)&&+q.rot?{rot:Math.max(-180,Math.min(180,+q.rot))}:{}),...(PTAG[q.tag]?{tag:q.tag}:{})}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.dsro=st.openingDimensions==='edges';$('dsro').checked=S.dsro;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}

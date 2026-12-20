@@ -1204,6 +1204,18 @@ r = await page.evaluate(() => {
 check(r.win && Math.abs(r.sill - r.sillExp) < 1e-9 && Math.abs(r.cut - 6.25) < 1e-9 && r.row && r.n1 === r.n0 + 1 && r.glass >= 1 && r.back && /sill/.test(r.low || '') && /wider/.test(r.wide || ''),
   'a dormer can have a front window: head 9 in below the plate, refused when its sill is under 6 in above the roof or it leaves under 6 in each side; counted and priced, saved', JSON.stringify({ sill: r.sill && (r.sill * 12).toFixed(3), n: [r.n0, r.n1] }));
 
+// ---- opening dimensions to rough-opening edges ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  const cb = document.getElementById('dsro'), D0 = c.dimStrings().filter(q => !q.interior && !q.overall), w = D0.find(q => q.w.o.length).w;
+  cb.checked = true; cb.dispatchEvent(new Event('change'));
+  const q = c.dimStrings().find(x => !x.interior && !x.overall && x.w === w), L = q.text.map(x => x.len), o = w.o.slice().sort((a, b) => a.x - b.x)[0];
+  const saved = c.toJSON().settings.openingDimensions; cb.checked = false; cb.dispatchEvent(new Event('change'));
+  return { segs: L.length, segsExp: 2 * w.o.length + 1, roW: L[1], roExp: o.w, sum: L.reduce((a, b) => a + b, 0), sum0: D0.find(x => x.w === w).text.reduce((a, b) => a + b.len, 0), saved, after: c.dimStrings().find(x => !x.interior && !x.overall && x.w === w).text.length };
+});
+check(r.segs === r.segsExp && Math.abs(r.roW - r.roExp) < 1e-9 && Math.abs(r.sum - r.sum0) < 1e-9 && r.saved === 'edges' && r.after === r.segsExp - (r.segsExp - 1) / 2,
+  'openings can be dimensioned to their rough-opening edges: each opening reads its RO width and the string still adds up', `${r.segs} segments, first opening ${(r.roW * 12).toFixed(3)}"`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
