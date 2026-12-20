@@ -643,7 +643,15 @@ function wallEnds(w){const len=wlen(w),t=wallT(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b
         const bx=r*m[0]-s*n[0],bz=r*m[1]-s*n[1],den=u[0]*(-v[1])-(-v[0])*u[1];if(Math.abs(den)<1e-9)return k==='a'?-t/2:len+t/2;
         let lam=(bx*(-v[1])-(-v[0])*bz)/den;lam=Math.max(-3*Math.max(t,ot),Math.min(lam,len/2));return toX(lam)});
       out[k]=res;return}
-    if(others.length)return;
+    if(others.length){
+      /* three or more walls at one point: a straight-through pair (two walls in line, meeting end to end) runs through, its ends flush;
+         every other wall there butts into the face of that pair. When two pairs cross (a + junction) the thicker pair runs through
+         (an exterior pair before a partition pair, else the one drawn first). With no straight pair (a Y) the ends stay square */
+      const all=[w,...others],dir=o=>{const ol=wlen(o),sg=same(o.a,E)?1:-1;return[(o.b[0]-o.a[0])/ol*sg,(o.b[1]-o.a[1])/ol*sg]},D=all.map(o=>wlen(o)<1e-6?null:dir(o)),pairs=[];
+      for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=D[i],b=D[j];if(a&&b&&Math.abs(a[0]*b[1]-a[1]*b[0])<.02&&a[0]*b[0]+a[1]*b[1]<0)pairs.push([all[i],all[j]])}
+      if(!pairs.length)return;const rank=P=>Math.max(...P.map(wallT))*10+(P.some(isExt)?1:0),idx=P=>Math.min(...P.map(o=>S.walls.indexOf(o)));
+      const thru=pairs.sort((p,q)=>rank(q)-rank(p)||idx(p)-idx(q))[0];if(thru.includes(w)){out[k]=[toX(0),toX(0)];return}
+      const o=thru[0],ov=dir(o),along=Math.abs(u[0]*ov[1]-u[1]*ov[0]);if(along<.02)return;const lam=(Math.max(...thru.map(wallT))/2)/along;out[k]=[toX(lam),toX(lam)];return}
     // a T: this end lies inside another wall's length
     for(const o of S.walls){if(o===w||!shown(o))continue;const ol=wlen(o);if(ol<1e-6)continue;const ox=(o.b[0]-o.a[0])/ol,oz=(o.b[1]-o.a[1])/ol,
       tt=(E[0]-o.a[0])*ox+(E[1]-o.a[1])*oz;if(tt<=1e-3||tt>=ol-1e-3)continue;const off=(E[0]-o.a[0])*(-oz)+(E[1]-o.a[1])*ox;if(Math.abs(off)>1e-3)continue;

@@ -1217,6 +1217,24 @@ r = await page.evaluate(() => {
 check(r.segs === r.segsExp && Math.abs(r.roW - r.roExp) < 1e-9 && Math.abs(r.sum - r.sum0) < 1e-9 && r.saved === 'edges' && r.after === r.segsExp - (r.segsExp - 1) / 2,
   'openings can be dimensioned to their rough-opening edges: each opening reads its RO width and the string still adds up', `${r.segs} segments, first opening ${(r.roW * 12).toFixed(3)}"`);
 
+// ---- three or more walls at one point ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  // split the south wall (z = 0) at x = 18, where the partition already meets it, so three walls share that point
+  const south = S.walls.find(w => w.a[1] === 0 && w.b[1] === 0), part = S.walls.find(w => w.a[0] === 18 && w.b[0] === 18), t = c.wallT(south);
+  const [x0, x1] = [south.a[0], south.b[0]], s1 = { ...south, b: [18, 0], o: [] }, s2 = { ...south, a: [18, 0], b: [x1, 0], o: [] };
+  S.walls.splice(S.walls.indexOf(south), 1, s1, s2); const pEnd = part.a[1] === 0 ? 'a' : 'b';
+  const E1 = c.wallEnds(s1), E2 = c.wallEnds(s2), P = c.wallEnds(part);
+  // a + junction: a 2x4 wall carrying the partition's line on outside the house makes a fourth wall at the point
+  const out4 = { ...part, a: [18, 0], b: [18, -6], o: [] }; S.walls.push(out4); const P4 = c.wallEnds(part), Q4 = c.wallEnds(out4), F1 = c.wallEnds(s1);
+  return { t, e1: E1.b, e2: E2.a, len1: 18, p: P[pEnd], p4: P4[pEnd], q4: Q4.a, f1: F1.b, plen: c.wlen(part), pEnd };
+});
+const pAt = r.pEnd === 'a' ? r.t / 2 : r.plen - r.t / 2;
+check(near(r.e1[0], 18) && near(r.e1[1], 18) && near(r.e2[0], 0) && near(r.e2[1], 0) && near(r.p[0], pAt) && near(r.p[1], pAt),
+  'three walls at one point: the straight pair runs through flush and the third butts into its face', `partition end ${(r.p[0] * 12).toFixed(3)}" from its start`);
+check(near(r.f1[0], 18) && near(r.p4[0], pAt) && near(r.q4[0], r.t / 2),
+  'a + junction: the thicker (exterior) pair runs through and both partitions butt into it');
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
