@@ -1140,6 +1140,19 @@ r = await page.evaluate(() => {
 check(near(r.big.w, 5) && near(r.big.d, 20 / 12) && near(r.big.t, 2 / 12) && near(r.small.w, 2.5 + 16 / 12) && near(r.small.d, 16 / 12) && /R1001\.10/.test(r.info1) && /5\.0 sq ft/.test(r.info2) && r.row && r.back,
   'a fireplace draws its hearth extension from the opening size (20" × 12" sides at 6 sq ft and over, else 16" × 8") and is priced as an allowance; opening saved', JSON.stringify({ big: r.big, small: r.small }));
 
+// ---- ceiling drywall ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; c.rebuild();
+  const T0 = document.getElementById('to').textContent;
+  const A = S.rooms.reduce((a, m) => a + Math.abs(c.parea(c.rnet(m))), 0), m = S.rooms[0], Am = Math.abs(c.parea(c.rnet(m)));
+  const flat = (T0.match(/Ceiling drywall, ½ in \((\d+) sheets; (\d+) sq ft\)/) || []).slice(1).map(Number);
+  S.walls.forEach(w => { w.h = 3; }); m.vault = true; c.rebuild(); const T1 = document.getElementById('to').textContent;
+  const vault = (T1.match(/Ceiling drywall, ½ in \((\d+) sheets; (\d+) sq ft, (\d+) of it sloped under vaults\)/) || []).slice(1).map(Number);
+  return { A, Am, flat, vault, other: A - Am };
+});
+check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1,
+  'ceiling drywall: flat ceilings by room area, a vault by its sloped area (6/12: × 1.118)', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

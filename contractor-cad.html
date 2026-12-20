@@ -1422,11 +1422,11 @@ function headroom(m,li){if(li==null)li=S.lv;if(!m.vault||li!==roofLevel()||!RS.l
   if(HDR!==RS){HDC=new Map();HDR=RS}const key=JSON.stringify([m.pts,m.ch||0]);if(!HDC.has(m)||HDC.get(m).key!==key)HDC.set(m,{key,v:headCalc(m)});return HDC.get(m).v}
 function headCalc(m){
   const P=rnet(m),xs=P.map(p=>p[0]),zs=P.map(p=>p[1]),d=1/8,X0=Math.min(...xs),Z0=Math.min(...zs),nx=Math.ceil((Math.max(...xs)-X0)/d),nz=Math.ceil((Math.max(...zs)-Z0)/d);
-  let a=0,a5=0,a7=0,lo=Infinity,hi=-Infinity;
+  let a=0,a5=0,a7=0,sl=0,lo=Infinity,hi=-Infinity;
   for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=X0+(i+.5)*d,z=Z0+(j+.5)*d;if(!inPoly(x,z,P))continue;
-    let u=-Infinity;RS.forEach(q=>{u=Math.max(u,secH(q,x,z)-FASCIA)});if(u===-Infinity)continue;const h=m.ch?Math.min(u,m.ch):u;
-    a+=d*d;if(h>=5-1e-9)a5+=d*d;if(h>=7-1e-9)a7+=d*d;lo=Math.min(lo,h);hi=Math.max(hi,h)}
-  if(!a)return null;const s=Math.abs(parea(P))/a;return{area:a*s,a5:a5*s,a7:a7*s,lo,hi,half:a7*s>=a5*s/2}}
+    let u=-Infinity,top=null;RS.forEach(q=>{const y=secH(q,x,z)-FASCIA;if(y>u){u=y;top=q}});if(u===-Infinity)continue;const h=m.ch?Math.min(u,m.ch):u;
+    a+=d*d;sl+=d*d*(m.ch&&u>=m.ch?1:Math.hypot(1,secP(top,x,z)));if(h>=5-1e-9)a5+=d*d;if(h>=7-1e-9)a7+=d*d;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  if(!a)return null;const s=Math.abs(parea(P))/a;return{area:a*s,a5:a5*s,a7:a7*s,ceil:sl*s,lo,hi,half:a7*s>=a5*s/2}}
 function ceilAt(m,x,z,def){const flat=m.ch||def;if(!m.vault||!GCLIP.length)return flat;const u=roofUnder(x,z);return u===-Infinity?flat:m.ch?Math.min(u,m.ch):u}
 /* a vaulted ceiling: the room outline cut into 6 in cells, split again along ridges, each piece triangulated and lifted to the ceiling */
 function vaultGeo(m,P,def){const xs0=P.map(p=>p[0]),zs0=P.map(p=>p[1]),X0=Math.min(...xs0),X1=Math.max(...xs0),Z0=Math.min(...zs0),Z1=Math.max(...zs0);
@@ -1706,7 +1706,10 @@ function takeoff(){
   // baseboard: the inside perimeter of each new room, less the width of each door in it (interior doors open into two rooms)
   {let bb=0;eachLevel(Lv=>{const rm=Lv.rooms.filter(m=>scopeOf(m)==='new');if(!rm.length)return;rm.forEach(m=>{const P=rnet(m);P.forEach((p,i)=>{const q=P[(i+1)%P.length];bb+=Math.hypot(q[0]-p[0],q[1]-p[1])})});
       Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;const ex=!!extSide(w);w.o.forEach(o=>{if(o.type==='door'&&scopeOf(o)!=='demo')bb-=o.w*(ex?1:2)})})});
-    if(bb>0){const n=bb*W('wCasing');c.bb=n*R('baseboard');G.int.push(['Baseboard ('+Math.round(n)+' ft, room perimeters less doors)',usd(c.bb)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
+    if(bb>0){const n=bb*W('wCasing');c.bb=n*R('baseboard');G.int.push(['Baseboard ('+Math.round(n)+' ft, room perimeters less doors)',usd(c.bb)])}}
+  // ceiling drywall: each new room's area, or under a vault the sloped area of the rafter underside (flat where a ceiling height caps it)
+  {let ca=0,cv=0;eachLevel((Lv,i)=>Lv.rooms.filter(m=>scopeOf(m)==='new').forEach(m=>{const hd=headroom(m,i);if(hd){ca+=hd.ceil;cv+=hd.ceil}else ca+=rarea(m)}));
+    if(ca>0){const n=Math.ceil(ca/32*W('wSheet'));c.dryceil=n*R('drywall');G.int.push(['Ceiling drywall, ½ in ('+n+' sheets; '+Math.round(ca)+' sq ft'+(cv?', '+Math.round(cv)+' of it sloped under vaults':'')+')',usd(c.dryceil)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
   if(nIn){c.nin=nIn*R('newopen');G.open.push(['New openings cut in existing walls ('+nIn+')',usd(c.nin)])}
   if(dW){c.dw=dA*R('demowall');G.demo.push(['Remove '+dW+' wall'+(dW===1?'':'s')+', '+fmt(dL)+' long ('+Math.round(dA)+' sq ft)',usd(c.dw)])}
   if(dO){c.dop=dO*R('demoop');G.demo.push(['Remove doors and windows ('+dO+')',usd(c.dop)]);c.inf=inf*R('infill');G.demo.push(['Infill where they were ('+Math.round(inf)+' sq ft)',usd(c.inf)])}
@@ -3652,7 +3655,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,headroom,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
