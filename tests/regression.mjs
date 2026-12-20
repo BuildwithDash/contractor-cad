@@ -1268,6 +1268,19 @@ r = await page.evaluate(() => {
 });
 check(r.hips === 4 && r.king === 2 && r.jacks > 20 && r.hipErr < 1e-6 && r.onHip, 'the framing view draws hip rafters corner to ridge, king commons and jack rafters that land on the hips', JSON.stringify(r));
 
+// ---- ceiling joists in the framing view ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; c.rebuild();
+  const cb = document.getElementById('frm'), on = () => { cb.checked = true; cb.dispatchEvent(new Event('change')); }, off = () => { cb.checked = false; cb.dispatchEvent(new Event('change')); };
+  const J = () => { const A = []; c.root.traverse(o => { if (o.userData.frame === 'cjoist') A.push(o); }); return A; };
+  on(); const all = J(), s = c.rs()[0], top = Math.min(...all.map(o => o.position.y)), span = Math.max(...all.map(o => o.geometry.parameters.width)); off();
+  // vault the Living room (x 0..18): joists stop there
+  S.rooms[0].vault = true; on(); const some = J(), inLiving = some.filter(o => o.position.x > .5 && o.position.x < 17.5).length; // the end joist on the gable wall's plate stays off(); delete S.rooms[0].vault;
+  return { n: all.length, plateY: top - 7.25 / 24, H: s.H1, span, spanExp: s.w2 - s.w1, n2: some.length, inLiving };
+});
+check(r.n >= 20 && Math.abs(r.plateY - r.H) < 1e-6 && Math.abs(r.span - r.spanExp) < 1e-6 && r.n2 > 0 && r.n2 < r.n && r.inLiving === 0,
+  'the framing view draws ceiling joists on the plates across the building, parallel to the rafters, and none over a vaulted room', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
