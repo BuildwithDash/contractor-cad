@@ -2578,6 +2578,9 @@ function elevMarks(dir){const E=ELEV[dir],out=[];S.levels.forEach((L,i)=>{if(!L.
   const mk=new Map(openSchedule().map(q=>[q.o,q.mark])),opens=[];try{S.levels.forEach((L,li)=>{S.lv=li;PLAN=planGraph();L.walls.forEach(w=>{const s=extSide(w);if(!s||scopeOf(w)==='demo')return;
     const len=wlen(w)||1,u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-u[1]*s,u[0]*s];if(n[0]*E.d[0]+n[1]*E.d[1]<.5)return;
     w.o.forEach(o=>{if(!shown(o)||!mk.has(o))return;opens.push({mark:mk.get(o),o,lv:li,p:new THREE.Vector3(w.a[0]+u[0]*o.x,0,w.a[1]+u[1]*o.x),w:o.w,y0:L.elev+o.sill,y1:L.elev+o.sill+o.h,head:o.sill+o.h})})})})}finally{S.lv=keep;PLAN=planGraph()}
+  // dormer front windows: the front faces down its slope; marked at the head, which is measured from the roof level's floor
+  openSchedule().filter(q=>q.dormer).forEach(q=>{const d=q.o,P=DP[dorms().indexOf(d)];if(!P||!P.win)return;const n=P.ax?[0,-P.dir]:[-P.dir,0];if(n[0]*E.d[0]+n[1]*E.d[1]<.5)return;
+    const L=S.levels[q.lv];opens.push({mark:q.mark,o:d,lv:q.lv,dormer:true,p:new THREE.Vector3(P.ax?P.U:P.V,0,P.ax?P.V:P.U),w:d.ww,y0:P.win.y0,y1:P.win.y1,head:P.win.y1-L.elev})});
   const heads=[];opens.forEach(q=>{if(!heads.some(h=>h.lv===q.lv&&Math.abs(h.head-q.head)<1/192))heads.push({lv:q.lv,head:q.head,y:q.y1})});
   return{levels:lv,width,opens,heads}}
 /* a drawing cut out of its picture (white beyond the picture), with its title at the top left and a scale bar under it at the bottom
@@ -2642,7 +2645,7 @@ function openSchedule(){const out=[],n={door:0,window:0};S.levels.forEach((Lv,li
       product:o.prod?prodName(o.prod):'Generic (not a manufacturer product)',scope:sc})})}));
   // dormer windows (rough opening only; no unit size is set for them), on the roof's level
   const rs=S.roof?scopeOf(S.roof):null;if(rs==='new'||rs==='existing'){const rl=roofLevel();dorms().forEach((d,i)=>{const P=DP[i];if(!P||P.err||!P.win)return;n.window++;
-    out.push({o:d,wall:null,dormer:true,lv:rl,mark:'W'+n.window,type:'Window (dormer)',level:S.levels[rl].name,uw:null,uh:null,w:d.ww,h:d.wh,sill:P.win.y0,head:P.win.y1,product:'Generic (not a manufacturer product)',scope:'new'})})}
+    out.push({o:d,wall:null,dormer:true,lv:rl,mark:'W'+n.window,type:'Window (dormer)',level:S.levels[rl].name,uw:null,uh:null,w:d.ww,h:d.wh,sill:P.win.y0-S.levels[rl].elev,head:P.win.y1-S.levels[rl].elev,product:'Generic (not a manufacturer product)',scope:'new'})})}
   return out}
 function schedHTML(){const R=openSchedule();if(!R.length)return'';const sc={new:'New',existing:'Existing',out:'Not in contract'};
   return'<h2 class="sched">Door and window schedule</h2><table class="sched"><tr><th>Mark</th><th>Type</th><th>Level</th><th>Unit (w × h)</th><th>Rough opening</th><th>Sill / head</th><th>Product</th><th>Scope</th></tr>'+

@@ -1204,11 +1204,13 @@ r = await page.evaluate(() => {
   const out = { win: P.win, sill: P.win && P.win.sill, sillExp: 4.5 - F - .75 - 2.5, cut: wallsNo - P.walls, row: /Dormer windows, generic \(30" × 30" RO\)/.test(T), n0: +win0, n1: +(T.match(/Windows(\d+)/) || [])[1], glass };
   const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.back = c.S.roof.dorm[0].ww === 2.5 && c.S.roof.dorm[0].wh === 2.5;
   const sq = c.openSchedule().find(q => q.dormer); out.sched = sq && sq.mark === 'W6' && sq.uw === null && Math.abs(sq.w - 2.5) < 1e-9 && /Window \(dormer\)/.test(c.schedHTML());
+  out.elev = ['north', 'south', 'east', 'west'].filter(k => c.elevMarks(k).opens.some(q => q.mark === 'W6' && Math.abs(q.y1 - P.win.y1) < 1e-9));
+  out.schedSill = sq && Math.abs(sq.sill - P.win.y0) < 1e-9; // one storey on the ground: the roof level's floor is at 0
   const d2 = c.S.roof.dorm[0]; d2.wh = 3; c.rebuild(); out.low = c.dp()[0].winErr; d2.wh = 2.5; d2.ww = 4.5; c.rebuild(); out.wide = c.dp()[0].winErr;
   c.S.pitch = pitch0; return out;
 });
-check(r.win && Math.abs(r.sill - r.sillExp) < 1e-9 && Math.abs(r.cut - 6.25) < 1e-9 && r.row && r.n1 === r.n0 + 1 && r.glass >= 1 && r.back && /sill/.test(r.low || '') && /wider/.test(r.wide || '') && r.sched,
-  'a dormer can have a front window: head 9 in below the plate, refused when its sill is under 6 in above the roof or it leaves under 6 in each side; counted, priced, in the schedule, saved', JSON.stringify({ sill: r.sill && (r.sill * 12).toFixed(3), n: [r.n0, r.n1] }));
+check(r.win && Math.abs(r.sill - r.sillExp) < 1e-9 && Math.abs(r.cut - 6.25) < 1e-9 && r.row && r.n1 === r.n0 + 1 && r.glass >= 1 && r.back && /sill/.test(r.low || '') && /wider/.test(r.wide || '') && r.sched && r.schedSill && r.elev.length === 1 && r.elev[0] === 'north',
+  'a dormer can have a front window: head 9 in below the plate, refused when its sill is under 6 in above the roof or it leaves under 6 in each side; counted, priced, in the schedule and marked on the one elevation it faces, saved', JSON.stringify({ sill: r.sill && (r.sill * 12).toFixed(3), n: [r.n0, r.n1], elev: r.elev }));
 
 // ---- opening dimensions to rough-opening edges ----
 r = await page.evaluate(() => {
