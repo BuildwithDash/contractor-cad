@@ -860,9 +860,13 @@ r = await page.evaluate(() => {
   // a stair against the house edge is refused
   S.decks[0].st.edge = 'z0'; c.rebuild(); out.ledgerNone = c.deckGeo(S.decks[0]).st === null; S.decks[0].st.edge = 'z1'; S.decks[0].st.c = 2; c.rebuild();
   const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.same = j === JSON.stringify(c.toJSON()); out.back = c.S.decks[0].st && c.S.decks[0].st.edge === 'z1' && c.S.decks[0].st.c === 2;
+  // over 151 in of rise (IRC R311.7.3) the panel says a landing is needed; at 4 ft it does not
+  out.lowFlag = c.deckGeo(c.S.decks[0]).st.landing; c.S.ksel = c.S.decks[0]; c.showDeck(); out.lowMsg = /R311\.7\.3/.test(document.getElementById('dki').textContent);
+  c.S.fdn.rev = 13; c.rebuild(); const D2 = c.deckGeo(c.S.decks[0]); out.hiFlag = D2.st.landing; out.hiRise = D2.st.rise; c.showDeck(); out.hiMsg = /R311\.7\.3/.test(document.getElementById('dki').textContent); c.S.ksel = null; c.S.fdn.rev = 4; c.rebuild();
   return out;
 });
 check(r.nr === r.nrExp && r.rh <= 7.75 / 12 + 1e-9 && near(r.sum, r.rise) && near(r.run, (r.nr - 1) * 10 / 12), 'deck stairs have equal risers no taller than 7 3/4 in that add up to the height above grade, with 10 in treads', `${r.nr} risers at ${(r.rh * 12).toFixed(3)}", run ${(r.run * 12).toFixed(1)}"`);
+check(!r.lowFlag && !r.lowMsg && r.hiFlag && r.hiMsg, 'a deck stair rising more than 12\'-7" is flagged as needing a landing (IRC R311.7.3)', `${(r.hiRise * 12).toFixed(1)}" rise flagged`);
 check(r.treads === r.nr - 1 && near(r.lowTread - r.grade, r.rh) && r.st >= 3 && r.rl === 2 && near(r.southGuard, 9) && r.take, 'deck stairs: treads, stringers and handrails are drawn, the guard opens for the stair, and the takeoff lists it', `${r.treads} treads, ${r.st} stringers, ${r.southGuard} ft of guard on that edge`);
 check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs save and reopen unchanged');
 
