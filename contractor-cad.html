@@ -708,6 +708,12 @@ function sectionRafters(s){const g=new THREE.Group(),F=FASCIA,ax=s.along==='x',W
   const any=(A,B,h,tag)=>{const X=B.clone().sub(A),L=X.length();if(L<1e-6)return;X.normalize();let H=new THREE.Vector3().crossVectors(X,new THREE.Vector3(0,1,0));if(H.lengthSq()<1e-9)H.set(1,0,0);H.normalize();
     const Y=new THREE.Vector3().crossVectors(H,X);if(Y.y<0)Y.negate();const Z=new THREE.Vector3().crossVectors(X,Y);const o=new THREE.Mesh(new THREE.BoxGeometry(L,h,T15),mat);
     o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));o.position.copy(A).add(B).multiplyScalar(.5);o.castShadow=true;o.userData.frame=tag;o.userData.rs=s.k;o.userData.len=L;g.add(o)};
+  /* valleys: where an end of this section runs into an earlier (larger) roof, a 2×10 valley rafter on each side from the point where
+     this section's eave meets that roof's surface up to where this section's ridge meets it. Valley jacks are not drawn */
+  [[s.bur0,s.q0,s.u0,s.u1],[s.bur1,s.q1,s.u1,s.u0]].forEach(([b,q,ue,uw])=>{if(!b||!q||s.shed)return;const XZ=(u,v)=>ax?[u,v]:[v,u];
+    const top=XZ(ue,s.vr),yt=secH(q,top[0],top[1]);if(!(yt>-Infinity))return;
+    [[s.e1,s.ye1],[s.e2,s.ye2]].forEach(([v,ye])=>{const f=u=>{const p=XZ(u,v);return secH(q,p[0],p[1])-ye};let a=ue,z=uw;if(!(f(a)>=0))return;
+      for(let i=0;i<50;i++){const m=(a+z)/2,fm=f(m);if(fm>=0)a=m;else z=m}const us=(a+z)/2;any(Wp(us,v,ye-F/2),Wp(ue,s.vr,yt-F/2),9.25/12,'valley')})});
   [[s.hip0,s.u0,s.r0],[s.hip1,s.u1,s.r1]].forEach(([h,u,r])=>{if(!h||s.shed)return;const sg=r>u?1:-1,hd=9.25/12,he=F/Math.hypot(1,s.pe),hs=F/Math.hypot(1,s.p1);
     [s.e1,s.e2].forEach(v=>any(Wp(u,v,s.ye1-F/2),Wp(r,s.vr,s.yt-F/2),hd,'hip'));any(Wp(u,s.vr,s.ye1-F/2),Wp(r,s.vr,s.yt-F/2),he,'hipking');
     // side jacks: from each eave up to the hip, at layout from the end
@@ -2774,7 +2780,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 $('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};$('dsro').onchange=e=>{S.dsro=e.target.checked;rebuild();autosave()};
-$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, gable-end studs, floor and ceiling joists, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
+$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, gable-end studs, floor and ceiling joists, valley rafters, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();

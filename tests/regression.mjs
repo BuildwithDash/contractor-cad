@@ -1310,6 +1310,24 @@ r = await page.evaluate(() => {
 });
 check(r.n >= 24 && r.ends === 2 && r.tall <= r.tallExp + 1e-9 && r.tall > r.tallExp - 1 && r.fit && r.hip === 0, 'the framing view stands gable-end studs on each end wall\'s plate up to the rafter underside (none on a hip roof)', JSON.stringify(r));
 
+// ---- valley rafters in the framing view ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {};
+  // the L house: 30 x 20 with a 12 x 10 wing to the south at its east end
+  const proto = JSON.parse(JSON.stringify(S.walls[0])); proto.o = []; const P = [[0, 0], [30, 0], [30, 30], [18, 30], [18, 20], [0, 20]];
+  S.levels[0].walls = P.map((p, i) => Object.assign(JSON.parse(JSON.stringify(proto)), { a: p.slice(), b: P[(i + 1) % P.length].slice() })); S.levels[0].rooms = []; c.rebuild();
+  const cb = document.getElementById('frm'); cb.checked = true; cb.dispatchEvent(new Event('change'));
+  const V = []; c.root.traverse(o => { if (o.userData.frame === 'valley') V.push(o); }); const RS = c.rs();
+  const ends = V.map(o => { const e = new THREE.Vector3(o.userData.len / 2, 0, 0).applyQuaternion(o.quaternion), a = o.position.clone().add(e), b = o.position.clone().sub(e); return a.y > b.y ? [b, a] : [a, b]; });
+  // both ends of each valley lie on the main roof's rafter line (its surface less the fascia depth used for rafter centerlines)
+  const top = (x, z) => Math.max(...RS.map(s => c.secH(s, x, z))), F = 7.25 / 12;
+  const err = Math.max(...ends.flat().map(p => Math.abs(p.y + F / 2 - top(p.x, p.z))));
+  const tot = c.rcalc().valley, sum = V.reduce((a, o) => a + o.userData.len, 0);
+  cb.checked = false; cb.dispatchEvent(new Event('change'));
+  return { n: V.length, err, sum, tot };
+});
+check(r.n === 2 && r.err < 0.02 && Math.abs(r.sum - r.tot) < 0.5, 'the framing view draws a valley rafter each side where a wing\'s roof ties into the main roof, along the valley line', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
