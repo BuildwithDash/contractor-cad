@@ -1158,9 +1158,10 @@ r = await page.evaluate(() => {
   S.walls.forEach(w => { w.h = 3; }); m.vault = true; c.rebuild(); const T1 = document.getElementById('to').textContent;
   const vault = (T1.match(/Ceiling drywall, ½ in \((\d+) sheets; (\d+) sq ft, (\d+) of it sloped under vaults\)/) || []).slice(1).map(Number);
   const ins = +(T1.match(/Ceiling insulation under the roof, generic \((\d+) sq ft\)/) || [])[1];
-  return { A, Am, flat, vault, other: A - Am, ins };
+  const paint = +(T0.match(/Interior paint, walls and ceilings \((\d+) sq ft\)/) || [])[1], wallsP = S.rooms.reduce((a, q) => { const P = c.rnet(q); return a + P.reduce((t, p, i) => { const n = P[(i + 1) % P.length]; return t + Math.hypot(n[0] - p[0], n[1] - p[1]); }, 0) * 8; }, 0);
+  return { A, Am, flat, vault, other: A - Am, ins, paint, paintExp: Math.round(wallsP + A) };
 });
-check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1 && r.ins === r.vault[1],
+check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1 && r.ins === r.vault[1] && Math.abs(r.paint - r.paintExp) <= 1,
   'ceiling drywall and top-level ceiling insulation: flat ceilings by room area, a vault by its sloped area (6/12: × 1.118)', JSON.stringify(r));
 
 // ---- walls that follow the roof are counted by their real area ----
