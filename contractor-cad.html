@@ -1114,7 +1114,7 @@ const RATES=[
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
- ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
+ ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
@@ -1583,7 +1583,7 @@ function takeoff(){
   /* walls, per new wall: studs at 16 in on center plus a king and jack stud each side of an opening, studs as long as the wall is tall,
      bottom plate and double top plate; drywall on the interior face (both faces of an interior wall); sheathing, insulation and finish
      outside. Existing and out-of-contract work is not priced; demolition is listed on its own */
-  let dSt=0,L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0,0],out:[0,0,0,0,0]};
+  let dSt=0,di=0,L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0,0],out:[0,0,0,0,0]};
   const G={sum:[],fdn:[],deck:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
   eachLevel(()=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w);
     if(ws==='demo'){dW++;dL+=l;dA+=l*w.h;return}
@@ -1591,7 +1591,7 @@ function takeoff(){
     w.o.forEach(o=>{const os=scopeOf(o);
       if(os==='demo'){dO++;infN++;inf+=o.w*o.h;return}
       if(os!=='new'){kept[os][1]++;return}
-      o.type==='door'?dr++:wn++;if(ws!=='new')nIn++;if(o.prod&&o.prod.price!=null){pp[o.type]+=o.prod.price;pn[o.type]++}
+      o.type==='door'?(ext||o.prod?dr++:di++):wn++;if(ws!=='new')nIn++;if(o.prod&&o.prod.price!=null){pp[o.type]+=o.prod.price;pn[o.type]++}
       const per=o.type==='door'?2*o.uh+o.uw:2*(o.uh+o.uw);if(ext){cExt+=per;cInt+=per}else cInt+=2*per});
     if(ws!=='new')return;
     const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=l*w.h-ops.reduce((a,o)=>a+o.w*o.h,0),n=Math.ceil(l*.75)+1+4*ops.length;L+=l;
@@ -1669,13 +1669,17 @@ function takeoff(){
   const sched={};S.levels.forEach(Lv=>Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;w.o.forEach(o=>{if(scopeOf(o)!=='new')return;const key=o.type+' '+ins(o.uw)+' × '+ins(o.uh)+'|'+ins(o.w)+' × '+ins(o.h)+'|'+(o.prod?prodName(o.prod):'');sched[key]=(sched[key]||0)+1})}));
   G.open.push(...Object.keys(sched).sort().map(k=>{const [u,r]=k.split('|'),n=sched[k],t=u.split(' ')[0];const pr=k.split('|')[2];return[n+' new '+t+(n===1?'':'s')+(pr?', '+esc(pr):'')+', unit '+u.slice(t.length+1),'RO '+r]}));
   const pq=(t,n)=>pn[t]?' — '+pn[t]+' at product price'+(n-pn[t]?', '+(n-pn[t])+' at the generic rate':''):'';
-  if(dr)G.open.push(['Doors ('+dr+')'+pq('door',dr),usd(c.dr)]);if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
+  if(dr)G.open.push([(di?'Exterior doors (':'Doors (')+dr+')'+pq('door',dr),usd(c.dr)]);if(di){c.di=di*R('idoor');G.open.push(['Interior doors, prehung, generic ('+di+')',usd(c.di)])}
+  // baseboard: the inside perimeter of each new room, less the width of each door in it (interior doors open into two rooms)
+  {let bb=0;eachLevel(Lv=>{const rm=Lv.rooms.filter(m=>scopeOf(m)==='new');if(!rm.length)return;rm.forEach(m=>{const P=rnet(m);P.forEach((p,i)=>{const q=P[(i+1)%P.length];bb+=Math.hypot(q[0]-p[0],q[1]-p[1])})});
+      Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;const ex=!!extSide(w);w.o.forEach(o=>{if(o.type==='door'&&scopeOf(o)!=='demo')bb-=o.w*(ex?1:2)})})});
+    if(bb>0){const n=bb*W('wCasing');c.bb=n*R('baseboard');G.int.push(['Baseboard ('+Math.round(n)+' ft, room perimeters less doors)',usd(c.bb)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
   if(nIn){c.nin=nIn*R('newopen');G.open.push(['New openings cut in existing walls ('+nIn+')',usd(c.nin)])}
   if(dW){c.dw=dA*R('demowall');G.demo.push(['Remove '+dW+' wall'+(dW===1?'':'s')+', '+fmt(dL)+' long ('+Math.round(dA)+' sq ft)',usd(c.dw)])}
   if(dO){c.dop=dO*R('demoop');G.demo.push(['Remove doors and windows ('+dO+')',usd(c.dop)]);c.inf=inf*R('infill');G.demo.push(['Infill where they were ('+Math.round(inf)+' sq ft)',usd(c.inf)])}
   if(dSt){c.dst=dSt*R('demostair');G.demo.push(['Remove '+dSt+' stair'+(dSt===1?'':'s')+' (the stairwell is left open)',usd(c.dst)])}
   if(dF){c.dfl=dF*R('demofloor');G.demo.push(['Remove flooring ('+Math.round(dF)+' sq ft)',usd(c.dfl)])}
-  G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn]);
+  G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr+di],['Windows',wn]);
   const kt=k=>{const q=kept[k],nk=RS.filter(s=>secScope(s)===k).length,r=nk&&(nk===RS.length?'the roof':nk+' roof section'+(nk===1?'':'s')),p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),q[4]&&q[4]+' stair'+(q[4]===1?'':'s'),q[5]&&q[5]+' floor framing level'+(q[5]===1?'':'s'),r].filter(Boolean);return p.join(', ')};
   if(kt('existing'))G.sum.push(['Existing to remain, not priced',kt('existing')]);if(kt('out'))G.sum.push(['Not in contract, not priced',kt('out')]);
   const FC=fdnCalc();if(FC){const f=S.fdn,cy=v=>v/27,tot=cy(FC.foot+FC.wall+FC.slab)*W('wConc'),n=Math.ceil(tot*4)/4,rb=Math.ceil(FC.footL*2*1.1);
@@ -2137,8 +2141,8 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 /* rates panel */
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
-const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
-  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx)/]];
+const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|di|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
+  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|bb$|room\d|paint$|cab[bw]$|ct|fx)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
 function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]!==q[0]?'<h3>'+q[0]+'</h3>':'')+

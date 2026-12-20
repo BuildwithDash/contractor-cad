@@ -42,7 +42,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Scope for floor framing per level | Done, tested (126 checks) | 9fd846a |
 | 2026-12-19 | Rails and guards continue around L and U landings; stairwell guard balusters respaced (centers were up to 5.7", leaving more than 4" clear) | Done, tested (127 checks) | 476cfe4 |
 | 2026-12-20 | Countertop runs: one continuous top across side-by-side cabinets and dishwashers; takeoff lists runs | Done, tested (128 checks) | 47b9f96 |
-| 2026-12-20 | Corner base cabinets and base filler strips; countertop runs join only equally deep items | Done, tested (129 checks) | this commit |
+| 2026-12-20 | Corner base cabinets and base filler strips; countertop runs join only equally deep items | Done, tested (129 checks) | b4b3c2f |
+| 2026-12-20 | Interior doors (in partitions, no product) priced separately as generic prehung doors; baseboard in the takeoff from new rooms' net perimeters less door widths (both sides of a partition door) | Done, tested (130 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |

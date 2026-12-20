@@ -1081,6 +1081,18 @@ r = await page.evaluate(() => {
 });
 check(r.runs === '1,2' && r.base && r.corner && r.fillerDoors === 0 && r.opts === 2, 'corner base cabinets and filler strips: the filler joins the run beside it (no doors), the deeper corner cabinet keeps its own top; both are in the takeoff', JSON.stringify(r));
 
+// ---- interior doors and baseboard ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  const T = document.getElementById('to').textContent, ext = S.walls.find(w => c.extSide(w)), part = S.walls.find(w => !c.extSide(w)), t = c.wallT(ext), ti = c.wallT(part);
+  const doors = S.walls.flatMap(w => w.o.filter(o => o.type === 'door').map(o => ({ w: o.w, ex: !!c.extSide(w) })));
+  // two rooms either side of the partition at x = 18, inside finished faces
+  const h = 20 - t, per = 2 * (18 - t / 2 - ti / 2 + h) + 2 * (12 - t / 2 - ti / 2 + h), net = per - doors.reduce((a, d) => a + d.w * (d.ex ? 1 : 2), 0);
+  const got = +(T.match(/Baseboard \((\d+) ft/) || [])[1];
+  return { rooms: S.levels[0].rooms.length, ex: doors.filter(d => d.ex).length, int: doors.filter(d => !d.ex).length, rowE: /Exterior doors \(1\)/.test(T), rowI: /Interior doors, prehung, generic \(1\)/.test(T), got, net };
+});
+check(r.rooms === 2 && r.ex === 1 && r.int === 1 && r.rowE && r.rowI && r.got >= Math.round(r.net) && r.got <= Math.round(r.net * 1.25), 'doors in interior walls are priced as interior doors; baseboard runs the room perimeters less the doors', `baseboard ${r.got} ft ordered for ${r.net.toFixed(2)} ft net`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
