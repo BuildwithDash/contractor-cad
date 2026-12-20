@@ -1184,15 +1184,17 @@ check(Math.abs(r.got - r.want) < 0.05 && Math.abs(r.plain - r.plainExp) < 1e-9 &
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {};
   // a 2 x 4 ft skylight (4 ft up the slope) on the 6/12 north slope over the flat 8 ft ceiling of the Living room
-  S.roof.items = [{ kind: 'sky', x: 10, z: 5, w: 2, l: 4 }]; c.rebuild();
+  const ceilSq = () => { const T = document.getElementById('to').textContent; return [+(T.match(/Ceiling insulation under the roof, generic \((\d+) sq ft/) || [])[1], +(T.match(/Ceiling drywall, ½ in \(\d+ sheets; (\d+) sq ft/) || [])[1]]; };
+  S.roof.items = []; c.rebuild(); const before = ceilSq();
+  S.roof.items = [{ kind: 'sky', x: 10, z: 5, w: 2, l: 4 }]; c.rebuild(); const after = ceilSq(), noted = /skylight openings deducted/.test(document.getElementById('to').textContent);
   const s = c.rs()[0], P = c.pens()[0], it = S.roof.items[0], sh = c.skyShaft(it, P), run = 4 / Math.hypot(1, .5), F = 7.25 / 12, ceil = Math.min(...S.walls.map(w => w.h));
   const h = z => s.ye1 + (z - s.e1) * s.p1 - F - ceil, h0 = h(5 - run / 2), h1 = h(5 + run / 2);
   const want = 2 * (h0 + h1) / 2 * 2 + run * h0 + run * h1; // the two 2 ft sides are trapezoids, the up- and downslope sides rectangles
   const T = document.getElementById('to').textContent, row = /Skylight shafts, plumb \(1; (\d+) sq ft of drywall/.test(T);
   S.rooms[0].vault = true; c.rebuild(); const none = c.skyShaft(it, c.pens()[0]) === null;
-  return { area: sh && sh.area, want, row, none, h0, h1 };
+  return { area: sh && sh.area, want, row, none, h0, h1, before, after, plan: sh && sh.plan, noted };
 });
-check(r.area && Math.abs(r.area - r.want) < 1e-6 && r.row && r.none, 'a skylight over a flat ceiling gets a plumb shaft from the ceiling to the rafters, counted as drywall; none under a vault', `${r.area && r.area.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}), shaft ${(r.h0 * 12).toFixed(1)}" to ${(r.h1 * 12).toFixed(1)}" deep`);
+check(r.area && Math.abs(r.area - r.want) < 1e-6 && r.row && r.none && r.noted && [0, 1].every(k => Math.abs(r.before[k] - r.after[k] - r.plan) <= 1), 'a skylight over a flat ceiling gets a plumb shaft from the ceiling to the rafters, counted as drywall, and its ceiling opening is deducted from ceiling drywall and insulation; none under a vault', `${r.area && r.area.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}), shaft ${(r.h0 * 12).toFixed(1)}" to ${(r.h1 * 12).toFixed(1)}" deep; ceiling ${r.before} → ${r.after} sq ft (opening ${r.plan && r.plan.toFixed(2)})`);
 
 // ---- dormer front windows ----
 r = await page.evaluate(() => {

@@ -1792,6 +1792,8 @@ function takeoff(){
       G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+Gs.treads+' treads at '+ins(Gs.t)+(Gs.land?Gs.u?' and a '+fmt(Gs.landW)+' × '+fmt(s.w)+' landing (U stair)':' and a '+fmt(s.w)+' square landing':'')+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   // ceilings of the new rooms (see the ceiling drywall row): flat area less openings above, or the sloped area under a vault
   const CEIL={ca:0,cv:0,ti:0};{const rl=roofLevel();eachLevel((Lv,i)=>Lv.rooms.filter(m=>scopeOf(m)==='new').forEach(m=>{const hd=headroom(m,i),a=hd?hd.ceil:Math.max(0,rarea(m)-floorCut(m,i+1));CEIL.ca+=a;if(hd)CEIL.cv+=a;if(i===rl)CEIL.ti+=a}))}
+    // the ceiling opening under each plumb skylight shaft is neither drywalled nor insulated
+    sky.forEach(([it,P])=>{const q=skyShaft(it,P);if(!q||!q.room||scopeOf(q.room)!=='new')return;const cut=Math.min(q.plan,CEIL.ti);CEIL.ca-=cut;CEIL.ti-=cut;CEIL.sk=(CEIL.sk||0)+cut})
   if(nr){paint+=CEIL.ca;c.paint=paint*R('paint');G.int.push(['Interior paint, walls and ceilings ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
   const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{},hearth:[]};
@@ -1828,7 +1830,7 @@ function takeoff(){
   // insulation over the rooms of the level the roof sits on: their flat ceilings, or along the rafters under a vault
   {const {ca,cv,ti}=CEIL;
     if(ti>0){c.insceil=ti*R('insulceil');G.int.push(['Ceiling insulation under the roof, generic ('+Math.round(ti)+' sq ft)',usd(c.insceil)])}
-    if(ca>0){const n=Math.ceil(ca/32*W('wSheet'));c.dryceil=n*R('drywall');G.int.push(['Ceiling drywall, ½ in ('+n+' sheets; '+Math.round(ca)+' sq ft'+(cv?', '+Math.round(cv)+' of it sloped under vaults':'')+')',usd(c.dryceil)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
+    if(ca>0){const n=Math.ceil(ca/32*W('wSheet'));c.dryceil=n*R('drywall');G.int.push(['Ceiling drywall, ½ in ('+n+' sheets; '+Math.round(ca)+' sq ft'+(cv?', '+Math.round(cv)+' of it sloped under vaults':'')+(CEIL.sk?'; skylight openings deducted':'')+')',usd(c.dryceil)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
   if(nIn){c.nin=nIn*R('newopen');G.open.push(['New openings cut in existing walls ('+nIn+')',usd(c.nin)])}
   if(dW){c.dw=dA*R('demowall');G.demo.push(['Remove '+dW+' wall'+(dW===1?'':'s')+', '+fmt(dL)+' long ('+Math.round(dA)+' sq ft)',usd(c.dw)])}
   if(dO){c.dop=dO*R('demoop');G.demo.push(['Remove doors and windows ('+dO+')',usd(c.dop)]);c.inf=inf*R('infill');G.demo.push(['Infill where they were ('+Math.round(inf)+' sq ft)',usd(c.inf)])}
