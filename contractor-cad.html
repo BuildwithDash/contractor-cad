@@ -1510,7 +1510,14 @@ function floorJoists(P,H,fd,g){const xs=P.map(p=>p[0]),zs=P.map(p=>p[1]),X0=Math
   const [a0,a1,b0,b1]=alongX?[Z0,Z1,X0,X1]:[X0,X1,Z0,Z1],list=[];for(let t=a0+T15/2;t<a1-T15/2-1e-6;t+=OC)list.push(t);list.push(a1-T15/2);
   list.forEach(t=>{const n=Math.max(2,Math.ceil((b1-b0)*24));let st=null;for(let i=0;i<=n;i++){const v=b0+(b1-b0)*i/n,m=v+(b1-b0)/n/2,o=i<n&&(alongX?ok(m,t):ok(t,m));
     if(o&&st===null)st=v;if(!o&&st!==null){alongX?put(st,t,v,t,'fjoist'):put(t,st,t,v,'fjoist');st=null}}});
-  [b0+T15/2,b1-T15/2].forEach(v=>{const o=new THREE.Mesh(new THREE.BoxGeometry(alongX?T15:a1-a0,d,alongX?a1-a0:T15),mat);o.position.set(alongX?v:(a0+a1)/2,y,alongX?(a0+a1)/2:v);o.userData.frame='rim';g.add(o)})}
+  [b0+T15/2,b1-T15/2].forEach(v=>{const o=new THREE.Mesh(new THREE.BoxGeometry(alongX?T15:a1-a0,d,alongX?a1-a0:T15),mat);o.position.set(alongX?v:(a0+a1)/2,y,alongX?(a0+a1)/2:v);o.userData.frame='rim';g.add(o)})
+  /* each opening (by its bounding box): doubled trimmer joists along its sides parallel to the joists, running the full span, and
+     doubled headers across its ends between the trimmers; the joists cut at the opening become tail joists hung from the headers */
+  H.forEach(h=>{const hx=h.map(p=>p[0]),hz=h.map(p=>p[1]),[ha0,ha1,hb0,hb1]=alongX?[Math.min(...hz),Math.max(...hz),Math.min(...hx),Math.max(...hx)]:[Math.min(...hx),Math.max(...hx),Math.min(...hz),Math.max(...hz)];
+    if(ha0<a0-1e-6||ha1>a1+1e-6)return;
+    [ha0-T15/2,ha0-1.5*T15,ha1+T15/2,ha1+1.5*T15].forEach(t=>{let st=null;const n=Math.max(2,Math.ceil((b1-b0)*24));for(let i=0;i<=n;i++){const v=b0+(b1-b0)*i/n,m=v+(b1-b0)/n/2,o=i<n&&(alongX?inPoly(m,t,P):inPoly(t,m,P));
+      if(o&&st===null)st=v;if(!o&&st!==null){alongX?put(st,t,v,t,'trimmer'):put(t,st,t,v,'trimmer');st=null}}});
+    [hb0-T15/2,hb0-1.5*T15,hb1+T15/2,hb1+1.5*T15].forEach(v=>{const o=new THREE.Mesh(new THREE.BoxGeometry(alongX?T15:ha1-ha0,d,alongX?ha1-ha0:T15),mat);o.position.set(alongX?v:(ha0+ha1)/2,y,alongX?(ha0+ha1)/2:v);o.userData.frame='fheader';g.add(o)})})}
 function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.map(slabPoly).filter(Q=>Math.abs(parea(Q))>=1);
   S.rooms.forEach(m=>{const c=labelPt(m.pts);if(!polys.some(Q=>inPoly(c[0],c[1],Q)))polys.push(m.pts)});
   if(!polys.length||L.fd<=0)return null;const g=new THREE.Group(),H=deckHoles(i);

@@ -1287,13 +1287,14 @@ r = await page.evaluate(() => {
   const up = S.levels[1]; S.levels[0].walls.forEach(w => up.walls.push({ ...w, a: w.a.slice(), b: w.b.slice(), o: [] })); up.holes = [{ pts: [[20, 5], [24, 5], [24, 9], [20, 9]] }];
   const cb = document.getElementById('frm'); cb.checked = true; cb.dispatchEvent(new Event('change'));
   const J = [], R = []; c.root.traverse(o => { if (o.userData.frame === 'fjoist') J.push(o); if (o.userData.frame === 'rim') R.push(o); });
+  let tr = 0, hd = 0; c.root.traverse(o => { if (o.userData.frame === 'trimmer') tr++; if (o.userData.frame === 'fheader') hd++; });
   const w = new THREE.Vector3(), inHole = J.filter(o => { o.getWorldPosition(w); const p = o.geometry.parameters, half = p.width / 2; return w.x > 20.1 && w.x < 23.9 && Math.abs(w.z - 7) < 2 - .1 && p.depth > p.width; }).length;
   const dz = J.map(o => o.geometry.parameters.height)[0], top = (() => { const o = J[0]; o.getWorldPosition(w); return w.y + dz / 2; })();
   cb.checked = false; cb.dispatchEvent(new Event('change'));
-  return { n: J.length, rims: R.length, depth: dz, depthExp: up.fd - .75 / 12, top, topExp: up.elev - .75 / 12, runsZ: J.every(o => o.geometry.parameters.depth > o.geometry.parameters.width), inHole };
+  return { n: J.length, rims: R.length, depth: dz, depthExp: up.fd - .75 / 12, top, topExp: up.elev - .75 / 12, runsZ: J.every(o => o.geometry.parameters.depth > o.geometry.parameters.width), inHole, tr, hd };
 });
-check(r.n > 20 && r.rims === 2 && Math.abs(r.depth - r.depthExp) < 1e-9 && Math.abs(r.top - r.topExp) < 1e-6 && r.runsZ && r.inHole === 0,
-  'the framing view draws an upper floor\'s joists at 16 in across its shorter span, under the subfloor, stopping at openings, with rim joists', JSON.stringify(r));
+check(r.n > 20 && r.rims === 2 && Math.abs(r.depth - r.depthExp) < 1e-9 && Math.abs(r.top - r.topExp) < 1e-6 && r.runsZ && r.inHole === 0 && r.tr >= 4 && r.hd >= 4,
+  'the framing view draws an upper floor\'s joists at 16 in across its shorter span, under the subfloor, stopping at openings framed with doubled trimmers and headers, with rim joists', JSON.stringify(r));
 
 // ---- gable-end studs in the framing view ----
 r = await page.evaluate(() => {
