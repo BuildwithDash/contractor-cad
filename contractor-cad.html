@@ -1013,6 +1013,7 @@ function buildPens(E){const A=roofItems();PEN=A.map(it=>it.kind==='sky'?skyPlace
 /* ---------- cabinets, fixtures and appliances: generic items at typical sizes (feet), not products. Each sits on its level's floor
    (or `m` above it), centered at x,z, its front facing `r` degrees (0 faces +z); back at local z=-d/2 ---------- */
 const FX={base:{n:'Base cabinet',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,cab:1,top:1},sinkbase:{n:'Sink base cabinet',g:'Kitchen',w:3,d:2,h:34.5/12,m:0,cab:1,top:1,sink:1},
+  corner:{n:'Corner base cabinet (lazy susan)',g:'Kitchen',w:3,d:3,h:34.5/12,m:0,cab:1,top:1},filler:{n:'Base filler strip',g:'Kitchen',w:3/12,d:2,h:34.5/12,m:0,cab:1,top:1,filler:1},
   wall:{n:'Wall cabinet',g:'Kitchen',w:2.5,d:1,h:2.5,m:4.5,cab:1},tall:{n:'Tall cabinet',g:'Kitchen',w:1.5,d:2,h:7,m:0,cab:1},
   range:{n:'Range',g:'Kitchen',w:2.5,d:26/12,h:3,m:0},fridge:{n:'Refrigerator',g:'Kitchen',w:3,d:2.5,h:70/12,m:0},dw:{n:'Dishwasher',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,top:1},
   vanity:{n:'Vanity',g:'Bathroom',w:2.5,d:21/12,h:31.5/12,m:0,cab:1,top:1,sink:1},toilet:{n:'Toilet',g:'Bathroom',w:20/12,d:28/12,h:2.5,m:0},
@@ -1021,13 +1022,13 @@ const FX={base:{n:'Base cabinet',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,cab:1,top:1},
 const CABF={white:{n:'Painted white',c:0xf1efe8},gray:{n:'Painted gray',c:0x8b9196},navy:{n:'Painted navy',c:0x2f3d57},wood:{n:'Natural wood',tex:'planks'}};
 const CTOP={quartz:{n:'Quartz',tex:'quartz',rate:'ctquartz'},laminate:{n:'Laminate',c:0xd8d2c4,rate:'ctlam'},butcher:{n:'Butcher block',tex:'planks',rep:1.2,rate:'ctbutcher'}};
 const CT=1.5/12;// countertop thickness, overhanging the front by 1 in
-/* countertop runs: items with a top (base and sink cabinets, dishwashers, vanities) that face the same way, share a back line and a
-   top height, have the same countertop and stand side by side (within 1/16 in) carry one continuous top. Runs turn no corners: an
+/* countertop runs: items with a top (base and sink cabinets, dishwashers, vanities) that face the same way, are equally deep, share a back
+   line and a top height, have the same countertop and stand side by side (within 1/16 in) carry one continuous top. Runs turn no corners: an
    L-shaped counter is two runs. Each run: its items, its length, its depth (deepest item plus the 1 in overhang) and its frame */
 let CTJ=new Set();
 function ctRuns(fx,all){const T=(fx||[]).filter(f=>f.t!=='model'&&FX[f.t]&&FX[f.t].top&&(all||shown(f))),tol=1/192,out=[],used=new Set();
   const fr=f=>{const a=f.r*Math.PI/180,u=[Math.cos(a),-Math.sin(a)],n=[Math.sin(a),Math.cos(a)],s=f.x*u[0]+f.z*u[1];return{u,n,s0:s-f.w/2,s1:s+f.w/2,back:f.x*n[0]+f.z*n[1]-f.d/2,top:f.m+f.h}};
-  const same=(a,b)=>{const A=fr(a),B=fr(b),dr=((a.r-b.r)%360+360)%360;return Math.min(dr,360-dr)<1e-6&&a.top===b.top&&Math.abs(A.back-B.back)<=tol&&Math.abs(A.top-B.top)<=tol&&(Math.abs(A.s1-B.s0)<=tol||Math.abs(B.s1-A.s0)<=tol)};
+  const same=(a,b)=>{const A=fr(a),B=fr(b),dr=((a.r-b.r)%360+360)%360;return Math.min(dr,360-dr)<1e-6&&a.top===b.top&&Math.abs(a.d-b.d)<=tol&&Math.abs(A.back-B.back)<=tol&&Math.abs(A.top-B.top)<=tol&&(Math.abs(A.s1-B.s0)<=tol||Math.abs(B.s1-A.s0)<=tol)};
   T.forEach(f=>{if(used.has(f))return;const g=[f];used.add(f);for(let i=0;i<g.length;i++)T.forEach(q=>{if(!used.has(q)&&same(g[i],q)){used.add(q);g.push(q)}});
     const F=g.map(fr),s0=Math.min(...F.map(q=>q.s0)),s1=Math.max(...F.map(q=>q.s1)),dp=Math.max(...g.map(q=>q.d))+1/12;out.push({items:g,len:s1-s0,depth:dp,u:F[0].u,n:F[0].n,s0,s1,back:F[0].back,top:F[0].top,mat:f.top,r:f.r})});
   return out}
@@ -1087,7 +1088,7 @@ function buildFx(f,i){if(f.t==='model')return buildModel(f,i);const D=FX[f.t],hl
   const W=f.w,H=f.h,Dp=f.d,fz=Dp/2;
   if(D.cab){const tk=f.m<=0&&f.t!=='wall'?4/12:0;box(cm,W,H-tk,Dp,0,tk+(H-tk)/2,0);if(tk)box(dark,W-.02,tk,Dp-3/12,0,tk/2,-1.5/12);
     // doors (and a top drawer on base cabinets), with pulls
-    const n=W>1.9?2:1,gap=1/96,dw=(W-gap*(n+1))/n,dr=D.top&&!D.sink&&f.t!=='tall'?.5:0,dh=H-tk-dr-gap*(dr?3:2);
+    const n=D.filler?0:W>1.9?2:1,gap=1/96,dw=(W-gap*(n+1))/Math.max(n,1),dr=D.top&&!D.sink&&!D.filler&&f.t!=='tall'?.5:0,dh=H-tk-dr-gap*(dr?3:2);
     for(let k=0;k<n;k++){const x=-W/2+gap+dw/2+k*(dw+gap);box(cm,dw,dh,.06,x,tk+gap+dh/2,fz+.03);const hx=n===2?(k?x-dw/2+.12:x+dw/2-.12):x+dw/2-.12;box(hand,.03,.35,.04,hx,tk+gap+dh*(f.t==='wall'?.15:.85),fz+.08)}
     if(dr){box(cm,W-2*gap,dr-gap,.06,0,H-dr/2,fz+.03);box(hand,.4,.03,.04,0,H-dr/2,fz+.08)}}
   if(D.top){const tm=CTOP[f.top]||CTOP.quartz,m=tm.tex&&S.real?pbr(tm.tex,tm.rep||.25):M({color:tm.tex?0xe9e7e2:tm.c,roughness:.25});if(hl&&tm.tex&&S.real)glow(m);mats.push(m);if(!CTJ.has(f))box(m,W,CT,Dp+1/12,0,H+CT/2,1/24);
@@ -1117,7 +1118,7 @@ const RATES=[
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
- ['Interiors','cabbase','Base cabinets','ft',300],['Interiors','cabwall','Wall cabinets','ft',220],['Interiors','cabtall','Tall cabinet','each',1100],['Interiors','vanity','Bathroom vanity','each',700],['Interiors','ctquartz','Quartz countertop','sq ft',85],['Interiors','ctlam','Laminate countertop','sq ft',35],['Interiors','ctbutcher','Butcher block countertop','sq ft',60],['Interiors','sink','Sink and faucet','each',450],['Interiors','toilet','Toilet','each',400],['Interiors','tub','Bathtub','each',900],['Interiors','shower','Shower (base, valve, glass)','each',1800],['Interiors','range','Range allowance','each',1400],['Interiors','fridge','Refrigerator allowance','each',2200],['Interiors','dw','Dishwasher allowance','each',800],['Demolition','demofix','Remove a cabinet, fixture or appliance','each',120],
+ ['Interiors','cabbase','Base cabinets','ft',300],['Interiors','cabwall','Wall cabinets','ft',220],['Interiors','cabtall','Tall cabinet','each',1100],['Interiors','cabcorner','Corner base cabinet (lazy susan)','each',900],['Interiors','vanity','Bathroom vanity','each',700],['Interiors','ctquartz','Quartz countertop','sq ft',85],['Interiors','ctlam','Laminate countertop','sq ft',35],['Interiors','ctbutcher','Butcher block countertop','sq ft',60],['Interiors','sink','Sink and faucet','each',450],['Interiors','toilet','Toilet','each',400],['Interiors','tub','Bathtub','each',900],['Interiors','shower','Shower (base, valve, glass)','each',1800],['Interiors','range','Range allowance','each',1400],['Interiors','fridge','Refrigerator allowance','each',2200],['Interiors','dw','Dishwasher allowance','each',800],['Demolition','demofix','Remove a cabinet, fixture or appliance','each',120],
  ['Floors','hardwood','Hardwood','sq ft',8.5],['Floors','tile','Ceramic tile','sq ft',7],['Floors','carpet','Carpet','sq ft',4],['Floors','vinyl','Vinyl plank','sq ft',3.5],['Floors','concrete','Sealed concrete','sq ft',1.5],
  ['Waste factors','wSheet','Drywall, sheathing and subfloor sheets','%',10,50],['Waste factors','wUnder','Roof underlayment','%',10,50],['Waste factors','wRoof','Roofing, gable roof','%',10,50],['Waste factors','wRoofCut','Roofing, roof with hips or valleys','%',15,50],
  ['Waste factors','wTrim','Fascia, rake boards and drip edge','%',5,50],['Waste factors','wConc','Concrete','%',5,50],['Waste factors','wCasing','Door and window casing','%',10,50],['Waste factors','wFloor','Flooring','%',10,50],
@@ -1652,13 +1653,13 @@ function takeoff(){
   eachLevel(Lv=>(Lv.fx||[]).forEach(f=>{const sc=scopeOf(f),D=FX[f.t];if(sc==='demo'){fq.dem++;return}if(sc!=='new'){kept[sc][3]++;return}
     if(f.prod){const k=prodName(f.prod)+' ('+FX[f.t].n.toLowerCase()+')',e=fq.ps[k]||(fq.ps[k]={n:0,pr:f.prod.price});e.n++}
     if(f.prod&&f.prod.price!=null){fq.pp+=f.prod.price;fq.pn++}
-    else if(f.t==='base'||f.t==='sinkbase')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
+    else if(f.t==='base'||f.t==='sinkbase'||f.t==='filler')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
     if(D.sink)fq.n.sink=(fq.n.sink||0)+1;}));
   eachLevel(Lv=>ctRuns((Lv.fx||[]).filter(f=>scopeOf(f)==='new'),true).forEach(R=>{const e=fq.top[R.mat]||(fq.top[R.mat]={a:0,runs:[]});e.a+=R.len*R.depth;e.runs.push(R.len)}));
   if(fq.lf.base){c.cabb=fq.lf.base*R('cabbase');G.int.push(['Base cabinets ('+fmt(fq.lf.base)+')',usd(c.cabb)])}
   if(fq.lf.wall){c.cabw=fq.lf.wall*R('cabwall');G.int.push(['Wall cabinets ('+fmt(fq.lf.wall)+')',usd(c.cabw)])}
   Object.keys(fq.top).forEach(k=>{const a=fq.top[k].a,rn=fq.top[k].runs;c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft; '+(rn.length===1?'one run':rn.length+' runs')+' '+rn.map(fmt).join(', ')+')',usd(c['ct'+k])])});
-  const FN={tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
+  const FN={corner:['Corner base cabinets','cabcorner'],tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
   Object.keys(FN).forEach(k=>{const n=fq.n[k];if(!n)return;c['fx'+k]=n*R(FN[k][1]);G.int.push([FN[k][0]+' ('+n+')',usd(c['fx'+k])])});
   if(fq.n.model)G.int.push(['Imported 3D models ('+fq.n.model+')','not priced']);
   Object.keys(fq.ps).sort().forEach(k=>{const e=fq.ps[k];G.int.push([e.n+' × '+esc(k),e.pr!=null?cents(e.pr)+' each':'generic rate'])});

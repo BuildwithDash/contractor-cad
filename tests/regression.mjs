@@ -1069,6 +1069,18 @@ r = await page.evaluate(() => {
 });
 check(r.runs === 2 && Math.abs(r.len - 7) < 1e-9 && Math.abs(r.depth - 25 / 12) < 1e-9 && r.tops === 1 && Math.abs(r.w - 7) < 1e-9 && Math.abs(r.x - 4.5) < 1e-9 && r.row && r.split === 3, 'cabinets and a dishwasher side by side share one countertop; the takeoff lists the runs', r.T);
 
+// ---- corner and filler cabinets ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  // a corner cabinet in the northwest corner (3 x 3 ft), then a 3 in filler and a 2 ft base along the north wall
+  const mk = (t, x, z, w, d) => ({ t, x, z, r: 0, w, d, h: 34.5 / 12, m: 0, fin: 'white', top: 'quartz' }), t0 = c.wallT(S.walls[0]) / 2;
+  S.levels[0].fx = [mk('corner', t0 + 1.5, t0 + 1.5, 3, 3), mk('filler', t0 + 3.125, t0 + 1, .25, 2), mk('base', t0 + 4.25, t0 + 1, 2, 2)]; c.rebuild();
+  const R = c.ctRuns(S.levels[0].fx), T = document.getElementById('to').textContent;
+  let doors = 0; c.root.traverse(o => { if (o.isMesh && o.userData.fi === 1 && Math.abs(o.geometry.parameters.depth - .06) < 1e-9) doors++; });
+  return { runs: R.map(q => q.items.length).sort().join(','), base: /Base cabinets \(2'-3"\)/.test(T), corner: /Corner base cabinets/.test(T), fillerDoors: doors, opts: [...document.querySelectorAll('#fxt option')].map(o => o.value).filter(v => v === 'corner' || v === 'filler').length };
+});
+check(r.runs === '1,2' && r.base && r.corner && r.fillerDoors === 0 && r.opts === 2, 'corner base cabinets and filler strips: the filler joins the run beside it (no doors), the deeper corner cabinet keeps its own top; both are in the takeoff', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

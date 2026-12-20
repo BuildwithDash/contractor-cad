@@ -143,7 +143,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Toilet clearance check against walls: 15 in each side of center and 21 in in front (IRC R307.1)
    - [x] Takeoff: cabinets by the foot, countertops by area, sinks, fixtures and appliance allowances; demolition of existing ones
    - [x] Cabinet runs that join into one countertop: items with a top that face the same way, share a back line, height and countertop and stand side by side get one continuous top; the takeoff lists each material's runs. Runs do not turn corners (an L counter is two runs) (tests/regression.mjs)
-   - [ ] Fireplaces, interior doors and trim, corner and filler cabinets
+   - [x] Corner base cabinets (lazy susan, 3 × 3 ft, priced each) and base filler strips (no doors, priced with base cabinets by the foot); generic sizes, not products (tests/regression.mjs)
+   - [ ] Fireplaces, interior doors and trim
    - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract
