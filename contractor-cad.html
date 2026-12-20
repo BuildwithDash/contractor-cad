@@ -3257,14 +3257,36 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   [...new Set(walls.filter(w=>w.px.ang).map(w=>w.px.ang))].forEach(deg=>{const T=turnBin(bin,W,H,deg),r=deg*Math.PI/180,u=[Math.cos(r),Math.sin(r)];
     detectOpenings(walls.filter(w=>w.px.ang===deg),T.b2,T.W2,pxin,ftPerPx,(x,y)=>toW(...T.back(x,y))).forEach(o=>{o.horiz=null;o.u=u;ops.push(o)})});
   return{list:walls,med:med&&med/pxin,ops,stairs}}
-/* walls at the common angles of house plans (22.5, 30, 45, 60 and 67.5 degrees, either way): the black-and-white page is turned so that
+/* walls at the common angles of house plans (22.5, 30, 45, 60 and 67.5 degrees, either way) and at any other angle the page's long
+   edges run at (planAngles): the black-and-white page is turned so that
    angle runs across, and the same search for two long parallel lines a wall's thickness apart is made there; what it finds is turned
    back. Square walls do not run across a turned page, so they are not found twice. Returns centerline ends in page pixels */
 function turnBin(bin,W,H,deg){const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),W2=Math.ceil(Math.abs(W*cs)+Math.abs(H*sn)),H2=Math.ceil(Math.abs(W*sn)+Math.abs(H*cs)),b2=new Uint8Array(W2*H2),cx=W/2,cy=H/2,cx2=W2/2,cy2=H2/2;
   for(let y=0;y<H2;y++){const dy=y-cy2;let sx=cx-cx2*cs-dy*sn+.5,sy=cy-cx2*sn+dy*cs+.5;for(let x=0;x<W2;x++,sx+=cs,sy+=sn){if(sx<0||sy<0||sx>=W||sy>=H)continue;if(bin[(sy|0)*W+(sx|0)])b2[y*W2+x]=1}}
   return{b2,W2,H2,back:(x,y)=>[cx+(x-cx2)*cs-(y-cy2)*sn,cy+(x-cx2)*sn+(y-cy2)*cs]}}
+/* the directions the page's long straight edges run in, other than square and the common angles above: the page is softened (5 × 5
+   box), each pixel's gradient gives an edge direction (degrees, 0 to 180, y down) weighted by its strength, and peaks of that histogram
+   (0.5 degree bins) holding at least the edges of one wall `minlen` long are refined to a fraction of a bin. At most 6, strongest first */
+const COMMON_ANG=[22.5,30,45,60,67.5,112.5,120,135,150,157.5];
+function planAngles(bin,W,H,minlen){const tmp=new Float32Array(W*H),sm=new Float32Array(W*H),N=360,hist=new Float64Array(N);
+  for(let y=0;y<H;y++){let a=0;for(let x=-2;x<W+2;x++){if(x+2<W)a+=bin[y*W+x+2];if(x-3>=0)a-=bin[y*W+x-3];if(x>=0&&x<W)tmp[y*W+x]=a}}
+  for(let x=0;x<W;x++){let a=0;for(let y=-2;y<H+2;y++){if(y+2<H)a+=tmp[(y+2)*W+x];if(y-3>=0)a-=tmp[(y-3)*W+x];if(y>=0&&y<H)sm[y*W+x]=a/25}}
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x,v=k=>sm[k];
+    const gx=v(i-W+1)+2*v(i+1)+v(i+W+1)-v(i-W-1)-2*v(i-1)-v(i+W-1),gy=v(i+W-1)+2*v(i+W)+v(i+W+1)-v(i-W-1)-2*v(i-W)-v(i-W+1),m=Math.hypot(gx,gy);if(m<.2)continue;
+    let d=Math.atan2(gy,gx)*180/Math.PI+90;d=((d%180)+180)%180;const f=d*2,b=Math.floor(f),w=f-b;hist[b%N]+=m*(1-w);hist[(b+1)%N]+=m*w}
+  const hs=new Float64Array(N);for(let k=0;k<N;k++)hs[k]=[-2,-1,0,1,2].reduce((a,j)=>a+hist[(k+j+N)%N]*(3-Math.abs(j)),0)/9;
+  const need=4*2*minlen*5/9,far=(d,L,t)=>L.every(q=>Math.abs(((d-q+90)%180+180)%180-90)>t),out=[];
+  for(let k=0;k<N;k++){const a=hs[(k-1+N)%N],b=hs[k],c=hs[(k+1)%N];if(b<need||b<a||b<=c)continue;const dk=(a-c)/(2*(a-2*b+c)||1),d=((k+dk)/2+180)%180;
+    if(far(d,[0,90],3)&&far(d,COMMON_ANG,1.5))out.push([d,b])}
+  /* gradient directions lean a little toward 45 degrees on stepped lines, so each peak is refined: the angle (within 1.5 degrees) at
+     which the dark pixels, projected across it, pile into the sharpest rows (largest sum of squared row counts) */
+  const P=[];for(let i=0;i<W*H;i++)if(bin[i])P.push(i);const st=Math.max(1,Math.ceil(P.length/1.5e6));
+  const sharp=deg=>{const r=deg*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),R=Math.ceil(W+H)+2,h=new Float64Array(2*R);for(let k=0;k<P.length;k+=st){const i=P[k],x=i%W,y=(i/W)|0;h[Math.round(y*cs-x*sn)+R]++}
+    let q=0;for(let k=0;k<h.length;k++)q+=h[k]*h[k];return q};
+  const fine=d=>{let best=d,bv=-1;for(let s2=-1.5;s2<=1.5+1e-9;s2+=.1){const v=sharp(d+s2);if(v>bv){bv=v;best=d+s2}}const c0=best;for(let s2=-.1;s2<=.1+1e-9;s2+=.02){const v=sharp(c0+s2);if(v>bv){bv=v;best=c0+s2}}return best};
+  return out.sort((p,q)=>q[1]-p[1]).slice(0,6).map(q=>Math.round(((fine(q[0])%180)+180)%180*100)/100).filter((d,k,A)=>far(d,[0,90],3)&&far(d,COMMON_ANG,1.5)&&far(d,A.slice(0,k),1))}
 function angledWalls(bin,W,H,minlen,tmin,tmax){const out=[];
-  for(const deg of[22.5,30,45,60,67.5,112.5,120,135,150,157.5]){const {b2,W2,H2,back}=turnBin(bin,W,H,deg);
+  for(const deg of[...COMMON_ANG,...planAngles(bin,W,H,minlen)]){const {b2,W2,H2,back}=turnBin(bin,W,H,deg);
     const S=strokes(b2,W2,H2,true,minlen).sort((p,q)=>p.r0-q.r0),cand=[];
     for(let i=0;i<S.length;i++)for(let j=i+1;j<S.length;j++){const s=S[i],t=S[j],gap=t.r0-s.r1;if(gap>tmax)break;if(gap<1)continue;
       const a=Math.max(s.a,t.a),b=Math.min(s.b,t.b);if(b-a<minlen)continue;const th=t.r1-s.r0+1;if(th<tmin||th>tmax)continue;cand.push({r0:s.r0,r1:t.r1,a,b,len:b-a})}
@@ -3826,7 +3848,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={polyAnd,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={polyAnd,planAngles,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

@@ -73,7 +73,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-20 | Skylight ceiling openings: the plan footprint of each plumb shaft over a new room is deducted from ceiling drywall, paint and ceiling insulation (2 × 4 ft skylight on 6/12: 7.16 sq ft) | Done, tested (150 checks) | 4c22cbd |
 | 2026-12-20 | Deck stair landings: a stair rising more than 12'-7" (IRC R311.7.3) is split into flights of nearly equal risers with a landing 36 in deep and as wide as the stair (R311.7.6) between them, on a 2×8 frame and four 6×6 posts, with a guard along its sides when over 30 in up; each flight has its own stringers and handrails; priced in the stair row. 155" rise: 20 risers at 7 3/4", landing after riser 10, run 216" | Done, tested (151 checks) | 8b3914d |
 | 2026-12-20 | Opening guards share one post at each corner (the two runs are carried to where their lines cross 1 3/4 in outside the opening): a 4 × 4 ft opening and a straight stairwell now have 8 posts instead of 14 | Done, tested (151 checks) | f8192ae |
-| 2026-12-20 | An opening to below that crosses room edges is deducted from each room's flooring and ceiling by the part inside that room (`polyAnd`: overlap area of any two simple polygons; checked by hand on squares and an L) | Done, tested (152 checks) | this commit |
+| 2026-12-20 | An opening to below that crosses room edges is deducted from each room's flooring and ceiling by the part inside that room (`polyAnd`: overlap area of any two simple polygons; checked by hand on squares and an L) | Done, tested (152 checks) | 19c343e |
+| 2026-12-20 | PDF recognition: walls at any angle. `planAngles` reads the directions of the page's long edges (gradient histogram on a softened page), refines each peak to the angle at which the dark pixels pile into the sharpest rows, and adds up to six angles beyond the common ones to the angled-wall search. Synthetic 37° bay wall found at 36.98°, 96.3" long (8 ft drawn), 7.06" thick | Done, tested (153 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -124,6 +125,4 @@ Phase 1 remaining (lower priority): Attic rooms report headroom areas (no attic-
 
 Deferred, needs an owner decision: winders. In an L stair with no well, winder treads that radiate from the inside corner are only about 6 1/4" deep at the 12" walkline (three 30-degree treads), short of IRC R311.7.5.2.1 (10" at the walkline, 6" at any point). A compliant layout needs the treads to radiate from a point outside the stair, a newel or a wider stair; which one to model is a design choice, so winders are not added until it is made.
 
-Phase 4, in order:
-1. Walls at other angles (only the common angles are searched).
-2. Then Phase 5 (rendering), blocked in part on texture downloads (see Blocked).
+Phase 4: walls at any angle done; remaining ideas are curved walls and checking recognition against more real plan sets (the Vanderlin set stays out of the repository). Then Phase 5 (rendering), blocked in part on texture downloads (see Blocked).

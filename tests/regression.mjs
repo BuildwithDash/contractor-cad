@@ -1010,6 +1010,29 @@ else check(false, 'traced walls are checked against the written dimensions on th
   }
 }
 
+// ---- walls at an angle that is not one of the common ones (37 degrees) ----
+{
+  const th = 37 * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), L = (x0, y0, x1, y1) => `${x0.toFixed(3)} ${y0.toFixed(3)} m ${x1.toFixed(3)} ${y1.toFixed(3)} l S`;
+  const e = [316 + 144 * cs, 600 - 144 * sn], ox = 4.5 * sn, oy = 4.5 * cs; // 8 ft at 18 pt per ft, the two lines 6 in apart
+  const body = ['1.5 w 0 0 0 RG', L(100, 604.5, 316, 604.5), L(100, 595.5, 316, 595.5), L(316 + ox, 600 + oy, e[0] + ox, e[1] + oy), L(316 - ox, 600 - oy, e[0] - ox, e[1] - oy)].join(' ');
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
+  let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((q, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${q}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(q => String(q).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.setInputFiles('#fpdf', { name: 'bay37.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'latin1') });
+  let ok = true; try { await page.waitForFunction(() => window.__cad.UL.name === 'bay37.pdf' && window.__cad.UL.page === 1 && window.__cad.UL.canvas, null, { timeout: 30000 }); } catch { ok = false; }
+  if (!ok) check(false, 'a wall at an uncommon angle is recognized on a PDF plan', 'the PDF did not open');
+  else {
+    r = await page.evaluate(() => {
+      const c = window.__cad, U = c.UL; U.ftPerPt = 1 / 18; U.cal = true; const R = c.detectWalls(), W = R.list, ang = W.filter(w => w.px.ang), sq = W.filter(w => !w.px.ang && w.len > 10);
+      const a = ang[0], h = sq[0], dir = a && Math.atan2(a.b[1] - a.a[1], a.b[0] - a.a[0]) * 180 / Math.PI;
+      const meet = a && h && Math.min(...[a.a, a.b].flatMap(p => [h.a, h.b].map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+      return { n: ang.length, dir, len: a && a.len, t: a && a.t, th: h && h.t, meet, deg: a && a.px.ang, likely: a && a.likely, all: ang.map(w => [w.px.ang, +w.len.toFixed(2), w.likely]) };
+    });
+    check(r.n === 1 && Math.abs(Math.abs(r.dir) % 180 - 37) < 0.5 && Math.abs(r.len - 8) < 0.35 && Math.abs(r.t - r.th) < 1 / 12 && r.meet < 1 / 12 && r.likely,
+      'a wall at an angle that is not one of the common ones (37°) is found from the page\'s edge directions, at its angle, length and thickness, meeting the square wall', r.n ? `${JSON.stringify(r.all)} found; ${r.dir.toFixed(2)}° (searched at ${r.deg}°), ${(r.len * 12).toFixed(1)}" long, ${(r.t * 12).toFixed(2)}" thick, ends ${(r.meet * 12).toFixed(2)}" apart` : 'none found');
+  }
+}
+
 // ---- chimney crickets ----
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable';
