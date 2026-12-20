@@ -1131,7 +1131,7 @@ const RATES=[
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
- ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Interiors','insulceil','Ceiling insulation under the roof (set the rate for the R-value your code requires)','sq ft',1.6],['Interiors','fireplace','Masonry fireplace allowance (firebox, hearth, breast to the ceiling; not the chimney above)','each',9000],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
+ ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Interiors','iguard','Guard at a floor opening (posts, rail, balusters), installed','ft',95],['Interiors','insulceil','Ceiling insulation under the roof (set the rate for the R-value your code requires)','sq ft',1.6],['Interiors','fireplace','Masonry fireplace allowance (firebox, hearth, breast to the ceiling; not the chimney above)','each',9000],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
@@ -1488,14 +1488,18 @@ const railBar=g=>(a,b,r,m,sq,tag)=>{const A=new THREE.Vector3(...a),B=new THREE.
 /* guards on level i around its open-to-below areas and the stairwells of stairs rising from the level below, when the level asks for
    them: 36" high (IRC R312.1.2 minimum for residential guards), 3 1/2" posts, a 2 1/2" rail and 1 1/2" balusters under 4" clear,
    standing on the floor just outside the opening. The edge a stair arrives at, and edges along a wall, get no guard */
-function wellGuards(i,g){const L=S.levels[i],B=S.levels[i-1],E=[],H=3,bar=railBar(g),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6}),
-    wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7}),same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6;
+/* the guarded edges of level i's floor openings: [p, q, opening outline] for each edge that is not the stair's arrival edge, not
+   along a wall and at least 3 1/2 in long */
+function wellEdges(i){const L=S.levels[i],B=S.levels[i-1],E=[],same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6;
   L.holes.forEach(h=>h.pts.forEach((p,k)=>E.push([p,h.pts[(k+1)%h.pts.length],h.pts])));
   if(B)B.stairs.forEach(s=>{const G=stairGeo(i-1,s);if(!G.n)return;const F=G.flights[G.flights.length-1],a=F.P(F.m*G.t,-s.w/2),b=F.P(F.m*G.t,s.w/2);
     G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%G.foot.length];if((same(p,a)&&same(q,b))||(same(p,b)&&same(q,a)))return;E.push([p,q,G.foot])})});
-  E.forEach(([p,q,P])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(len<.3)return;const ux=dx/len,uz=dz/len,mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
-    if(L.walls.some(w=>{const wx=w.b[0]-w.a[0],wz=w.b[1]-w.a[1],wl=Math.hypot(wx,wz);if(wl<1e-6||Math.abs(wx*uz-wz*ux)/wl>1e-3)return false;
-      const t=((mx-w.a[0])*wx+(mz-w.a[1])*wz)/(wl*wl);return t>0&&t<1&&Math.abs((mx-w.a[0])*wz-(mz-w.a[1])*wx)/wl<=wallT(w)/2+.05}))return;
+  return E.filter(([p,q])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(len<.3)return false;const ux=dx/len,uz=dz/len,mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
+    return!L.walls.some(w=>{const wx=w.b[0]-w.a[0],wz=w.b[1]-w.a[1],wl=Math.hypot(wx,wz);if(wl<1e-6||Math.abs(wx*uz-wz*ux)/wl>1e-3)return false;
+      const t=((mx-w.a[0])*wx+(mz-w.a[1])*wz)/(wl*wl);return t>0&&t<1&&Math.abs((mx-w.a[0])*wz-(mz-w.a[1])*wx)/wl<=wallT(w)/2+.05})})}
+function wellGuards(i,g){const L=S.levels[i],H=3,bar=railBar(g),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6}),
+    wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7});
+  wellEdges(i).forEach(([p,q,P])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz),mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2,ux=dx/len,uz=dz/len;
     let nx=-uz,nz=ux;if(inPoly(mx+nx*.05,mz+nz*.05,P)){nx=-nx;nz=-nz}const o=1.75/12,at=(f,y)=>[p[0]+dx*f+nx*o,y,p[1]+dz*f+nz*o];
     bar(at(0,0),at(0,H+2/12),1.75/12,paint,true,'wellpost');bar(at(1,0),at(1,H+2/12),1.75/12,paint,true,'wellpost');
     bar(at(0,H-1.25/12),at(1,H-1.25/12),1.25/12,wood,true,'wellrail');
@@ -1710,6 +1714,9 @@ function takeoff(){
   {let bb=0;eachLevel(Lv=>{const rm=Lv.rooms.filter(m=>scopeOf(m)==='new');if(!rm.length)return;rm.forEach(m=>{const P=rnet(m);P.forEach((p,i)=>{const q=P[(i+1)%P.length];bb+=Math.hypot(q[0]-p[0],q[1]-p[1])})});
       Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;const ex=!!extSide(w);w.o.forEach(o=>{if(o.type==='door'&&scopeOf(o)!=='demo')bb-=o.w*(ex?1:2)})})});
     if(bb>0){const n=bb*W('wCasing');c.bb=n*R('baseboard');G.int.push(['Baseboard ('+Math.round(n)+' ft, room perimeters less doors)',usd(c.bb)])}}
+  // guards around floor openings on levels that have them
+  {let gl=0;S.levels.forEach((Lv,i)=>{if(i&&Lv.gd)gl+=wellEdges(i).reduce((a,[p,q])=>a+Math.hypot(q[0]-p[0],q[1]-p[1]),0)});
+    if(gl>0){c.iguard=gl*R('iguard');G.int.push(['Guards at floor openings, 36 in ('+fmt(gl)+')',usd(c.iguard)])}}
   // ceiling drywall: each new room's area less openings in the floor above, or under a vault the sloped area of the rafter underside (flat where a ceiling height caps it)
   // insulation over the rooms of the level the roof sits on: their flat ceilings, or along the rafters under a vault
   {let ca=0,cv=0,ti=0;const rl=roofLevel();eachLevel((Lv,i)=>Lv.rooms.filter(m=>scopeOf(m)==='new').forEach(m=>{const hd=headroom(m,i),a=hd?hd.ceil:Math.max(0,rarea(m)-floorCut(m,i+1));ca+=a;if(hd)cv+=a;if(i===rl)ti+=a}));
@@ -2183,7 +2190,7 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
 const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|di|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
-  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|bb$|room\d|paint$|cab[bw]$|ct|fx)/]];
+  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|bb$|iguard$|room\d|paint$|cab[bw]$|ct|fx)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
 function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]!==q[0]?'<h3>'+q[0]+'</h3>':'')+
