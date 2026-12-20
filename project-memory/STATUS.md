@@ -44,7 +44,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-20 | Countertop runs: one continuous top across side-by-side cabinets and dishwashers; takeoff lists runs | Done, tested (128 checks) | 47b9f96 |
 | 2026-12-20 | Corner base cabinets and base filler strips; countertop runs join only equally deep items | Done, tested (129 checks) | b4b3c2f |
 | 2026-12-20 | Interior doors (in partitions, no product) priced separately as generic prehung doors; baseboard in the takeoff from new rooms' net perimeters less door widths (both sides of a partition door) | Done, tested (130 checks) | cf5fb70 |
-| 2026-12-20 | Hip ends at their own pitch (`pitche` per section, saved in `sections`); level fascia, end overhang o·p/pe, ridge ends at B·p/pe; secH/secP/roofCalc/hip lengths updated. Verified on the Sample house, 6/12 sides and 12/12 ends: 6" end overhang for 12" side, area 836.75 vs hand 836.87 sq ft (sampling, 0.02%), hips 4·√(B²+L²+(Bp)²) exact | Done, tested (131 checks) | this commit |
+| 2026-12-20 | Hip ends at their own pitch (`pitche` per section, saved in `sections`); level fascia, end overhang o·p/pe, ridge ends at B·p/pe; secH/secP/roofCalc/hip lengths updated. Verified on the Sample house, 6/12 sides and 12/12 ends: 6" end overhang for 12" side, area 836.75 vs hand 836.87 sq ft (sampling, 0.02%), hips 4·√(B²+L²+(Bp)²) exact | Done, tested (131 checks) | 19c1b95 |
+| 2026-12-20 | Attic rooms: a vaulted room on the roof level reports floor area with 5 ft and 7 ft headroom to the rafter underside (1 1/2 in sampling, cached per rebuild) in its plan label and room panel, citing IRC R304.3/R305.1. Verified on the Sample house with 3 ft walls at 6/12: 5 ft area 221.2 vs hand 220.8 sq ft, 7 ft 81.0 vs 80.7 | Done, tested (132 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
@@ -91,7 +92,7 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - Manufacturer data (Andersen and others), CC0 textures and HDRIs: the development session's network cannot reach andersenwindows.com, polyhaven.com or ambientcg.com. A cloud environment named `contractor-cad` that allows them exists; work on these needs a session started on it. No product data will be entered from memory.
 
 ## Next, in order (Phase 1)
-Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise), pitch per side on hip roofs, attic rooms.
+Phase 1 remaining (lower priority): deck stairs with a landing (needed only above 12'-7" of rise). Attic rooms report headroom areas (no attic-specific framing such as collar ties or dormer-only access yet). (Hip ends at their own pitch done in 19c1b95; the two long sides of a hip still share one pitch.)
 
 Deferred, needs an owner decision: winders. In an L stair with no well, winder treads that radiate from the inside corner are only about 6 1/4" deep at the 12" walkline (three 30-degree treads), short of IRC R311.7.5.2.1 (10" at the walkline, 6" at any point). A compliant layout needs the treads to radiate from a point outside the stair, a newel or a wider stair; which one to model is a design choice, so winders are not added until it is made.
 

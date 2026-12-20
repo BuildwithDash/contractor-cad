@@ -1402,6 +1402,20 @@ function buildInterior(i){if(i===0)NLIGHT=0;const wantL=S.lights&&S.real,rooms=S
   return g}
 /* a room's ceiling height at a plan point: flat at its own height (else the lowest wall on the level), or, when vaulted on the roof
    level, the rafter underside, capped by its own height when it has one (a flat-topped vault) */
+/* an attic room (a vaulted room on the roof level): its floor area by headroom to the rafter underside, sampled on a 1 1/2 in grid.
+   IRC R304.3 does not count floor under a sloped ceiling lower than 5 ft toward a habitable room's minimum area, and R305.1
+   (exception 1) asks for 5 ft over that area with at least half of it at 7 ft. Null for any other room, or with no roof shown */
+let HDC=new Map(),HDR=null;
+function headroom(m,li){if(li==null)li=S.lv;if(!m.vault||li!==roofLevel()||!RS.length||!S.roof||!shown(S.roof))return null;
+  // cached per room until the roof sections change (each rebuild makes new ones)
+  if(HDR!==RS){HDC=new Map();HDR=RS}const key=JSON.stringify([m.pts,m.ch||0]);if(!HDC.has(m)||HDC.get(m).key!==key)HDC.set(m,{key,v:headCalc(m)});return HDC.get(m).v}
+function headCalc(m){
+  const P=rnet(m),xs=P.map(p=>p[0]),zs=P.map(p=>p[1]),d=1/8,X0=Math.min(...xs),Z0=Math.min(...zs),nx=Math.ceil((Math.max(...xs)-X0)/d),nz=Math.ceil((Math.max(...zs)-Z0)/d);
+  let a=0,a5=0,a7=0,lo=Infinity,hi=-Infinity;
+  for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){const x=X0+(i+.5)*d,z=Z0+(j+.5)*d;if(!inPoly(x,z,P))continue;
+    let u=-Infinity;RS.forEach(q=>{u=Math.max(u,secH(q,x,z)-FASCIA)});if(u===-Infinity)continue;const h=m.ch?Math.min(u,m.ch):u;
+    a+=d*d;if(h>=5-1e-9)a5+=d*d;if(h>=7-1e-9)a7+=d*d;lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  if(!a)return null;const s=Math.abs(parea(P))/a;return{area:a*s,a5:a5*s,a7:a7*s,lo,hi,half:a7*s>=a5*s/2}}
 function ceilAt(m,x,z,def){const flat=m.ch||def;if(!m.vault||!GCLIP.length)return flat;const u=roofUnder(x,z);return u===-Infinity?flat:m.ch?Math.min(u,m.ch):u}
 /* a vaulted ceiling: the room outline cut into 6 in cells, split again along ridges, each piece triangulated and lifted to the ceiling */
 function vaultGeo(m,P,def){const xs0=P.map(p=>p[0]),zs0=P.map(p=>p[1]),X0=Math.min(...xs0),X1=Math.max(...xs0),Z0=Math.min(...zs0),Z1=Math.max(...zs0);
@@ -2157,9 +2171,14 @@ function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]
 $('rreset').onclick=()=>{S.rates={...DEFAULT_RATES};showRates();takeoff();autosave();msg('Rates reset to the defaults.')};
 showRates();
 $('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
-function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmsc').value=scopeOf(m);$('rmch').value=m.ch?fmt(m.ch):'';$('rmvt').checked=!!m.vault}rebuild()}
-$('rmch').onchange=e=>{const m=S.rsel;if(!m)return;const t=e.target.value.trim();if(!t){delete m.ch;rebuild();return}const v=parseLen(t);if(v===null||v<6||v>40){msg('Enter a ceiling height from 6 to 40 ft, or leave it blank.');$('rmch').value=m.ch?fmt(m.ch):'';return}m.ch=v;$('rmch').value=fmt(v);rebuild()};
-$('rmvt').onchange=e=>{const m=S.rsel;if(!m)return;if(e.target.checked)m.vault=true;else delete m.vault;rebuild()};
+function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmsc').value=scopeOf(m);$('rmch').value=m.ch?fmt(m.ch):'';$('rmvt').checked=!!m.vault}rebuild();roomHead()}
+/* the room panel's headroom note for an attic room */
+function roomHead(){const m=S.rsel,el=$('rmci');if(!m||!el)return;const hd=headroom(m),base='Ceilings show while walking through. A vault follows the rafter underside on the top level; a ceiling height with it gives a flat-topped vault.';
+  if(!hd||hd.lo>=7){el.textContent=base;return}
+  el.textContent='Headroom to the rafter underside runs '+fmt(Math.max(0,hd.lo))+' to '+fmt(hd.hi)+'. Of '+Math.round(hd.area)+' sq ft, '+Math.round(hd.a5)+' sq ft has 5\' or more and '+Math.round(hd.a7)+' sq ft has 7\' or more'+
+    (hd.half?'':' (less than half of it at 7\': see IRC R305.1)')+'. IRC R304.3 counts only floor with 5\' or more toward a habitable room\'s minimum area; finished ceilings sit lower than the rafters. Check your local code.'}
+$('rmch').onchange=e=>{const m=S.rsel;if(!m)return;const t=e.target.value.trim();if(!t){delete m.ch;rebuild();return}const v=parseLen(t);if(v===null||v<6||v>40){msg('Enter a ceiling height from 6 to 40 ft, or leave it blank.');$('rmch').value=m.ch?fmt(m.ch):'';return}m.ch=v;$('rmch').value=fmt(v);rebuild();roomHead()};
+$('rmvt').onchange=e=>{const m=S.rsel;if(!m)return;if(e.target.checked)m.vault=true;else delete m.vault;rebuild();roomHead()};
 $('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();buildLabels();autosave()}};
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
 document.querySelectorAll('select.scope').forEach(el=>el.innerHTML=Object.keys(SCOPES).map(k=>`<option value="${k}">${SCOPES[k]}</option>`).join(''));
@@ -2619,7 +2638,7 @@ function buildLabels(){const box=$('labels');box.textContent='';labels=[];if(!S.
   openSchedule().filter(q=>q.lv===S.lv&&shown(q.o)).forEach(q=>{const w=q.wall,len=wlen(w);if(len<1e-9)return;const u=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],sd=extSide(w)||1,off=sd*(wallT(w)/2+.9);
     add(w.a[0]+u[0]*q.o.x-u[1]*off,.08,w.a[1]+u[1]*q.o.x+u[0]*off,'mark',q.mark,[q.mark])});
   LV().dl.forEach(d=>{const q=dimGeo(d),l=fmt(dimLen(d));add((q.pa[0]+q.pb[0])/2,.06,(q.pa[1]+q.pb[1])/2,'',l,[l])});
-  S.rooms.forEach(m=>{const k=rdims(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft',c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
+  S.rooms.forEach(m=>{const k=rdims(m),hd=headroom(m),d=(k?fmt(k[0])+' × '+fmt(k[1])+' · ':'')+Math.round(rarea(m))+' sq ft'+(hd&&hd.lo<7?', '+Math.round(hd.a5)+' at 5\' headroom':''),c=labelPt(rnet(m));add(c[0],.1,c[1],'room','<b>'+esc(m.name)+'</b>'+d,[m.name,d])})}
 const v3=new THREE.Vector3();
 function placeLabels(){const r=view.getBoundingClientRect();labels.forEach(L=>{v3.copy(L.p).project(cam);const vis=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;
   L.el.style.display=vis?'':'none';if(vis){L.x=(v3.x+1)/2*r.width;L.y=(1-v3.y)/2*r.height;L.el.style.left=L.x+'px';L.el.style.top=L.y+'px'}L.vis=vis})}
@@ -3615,7 +3634,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,headroom,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

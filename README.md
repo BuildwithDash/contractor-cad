@@ -123,7 +123,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Guards around stairwells and open-to-below areas on an upper level (a level setting): 36" high (IRC R312.1.2 minimum), posts, rail and balusters under 4" clear, leaving open the edge a stair arrives at and edges along a wall
    - [x] Rails continuous around a landing: the rail or guard on the outside of an L or U turn runs around the landing at its rail height (newels at the corners, balusters under 4" clear) and steps up one riser to the next flight (tests/regression.mjs)
    - [ ] Winders (deferred: see project-memory/STATUS.md)
-   - [ ] Attic spaces (a room under the rafters as its own level)
+   - [~] Attic spaces (a room under the rafters as its own level): a top level of short (knee) walls carries the roof, and a vaulted room there shows its floor area with 5 ft and 7 ft headroom to the rafter underside in its label and room panel (IRC R304.3 / R305.1 figures; check local code). Collar ties and attic floor framing loads are not modeled
 4. Advanced roofs
    - [x] Gable sections with a pitch per side, or a ridge moved off center (the far side's pitch is worked out from it), for asymmetrical and saltbox roofs
    - [x] Each side's eave sits on the walls under that side, so sides with different wall heights get different eave heights and the ridge lands where the two planes meet; gable ends follow the uneven profile

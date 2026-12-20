@@ -1109,6 +1109,23 @@ r = await page.evaluate(() => {
 check(r.pe === 12 && r.p === 6 && Math.abs(r.endOver - r.wantOver) < 1e-6 && r.areaErr < 0.002 && Math.abs(r.hip - r.wantHip) < 1e-6 && r.eaveEnd < 1e-9 && r.ridgeEnd < 1e-9 && r.level < 1e-9 && /ends 12\/12/.test(r.info) && /"pitche":12/.test(r.saved),
   'hip ends take their own pitch: level fascia with a shorter end overhang, ends meet the ridge, area and hip lengths match hand figures', `area ${r.area.toFixed(2)} vs ${r.want.toFixed(2)} sq ft (6/12 all round ${r.A0.toFixed(2)}), hips ${r.hip.toFixed(3)} ft, end overhang ${r.endOver.toFixed(3)}"`);
 
+// ---- attic rooms: floor area by headroom ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {};
+  S.walls.forEach(w => { w.h = 3; }); const m = S.rooms[0]; m.vault = true; c.rebuild();
+  const s = c.rs()[0], P = c.rnet(m), xs = P.map(p => p[0]), zs = P.map(p => p[1]), X = Math.max(...xs) - Math.min(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+  // rafter underside rises from each eave toward the ridge at z = 10: solve for the line where it reaches h
+  const under = z => (z <= s.vr ? s.ye1 + (z - s.e1) * s.p1 : s.ye2 + (s.e2 - z) * s.p2) - 7.25 / 12;
+  const band = h => { const a = s.e1 + (h + 7.25 / 12 - s.ye1) / s.p1, b = s.e2 - (h + 7.25 / 12 - s.ye2) / s.p2; return Math.max(0, Math.min(b, z1) - Math.max(a, z0)) * X; };
+  const hd = c.headroom(m);
+  S.rsel = m; const cb = document.getElementById('rmvt'); cb.checked = true; cb.dispatchEvent(new Event('change')); const note = document.getElementById('rmci').textContent; S.rsel = null;
+  // a room that is not vaulted, or a full-height level, reports nothing
+  delete m.vault; const none = c.headroom(m) === null; m.vault = true; S.walls.forEach(w => { w.h = 8; }); c.rebuild(); const tall = c.headroom(m);
+  return { a5: hd.a5, w5: band(5), a7: hd.a7, w7: band(7), area: hd.area, lo: hd.lo, loExp: under(z0), none, tallLo: tall && tall.lo, note };
+});
+check(Math.abs(r.a5 - r.w5) < 0.01 * r.w5 && Math.abs(r.a7 - r.w7) < 0.01 * r.w7 && near(r.lo, r.loExp, 0.25 * 0.5) && r.none && r.tallLo >= 7 && /sq ft has 5' or more/.test(r.note) && /R304\.3/.test(r.note),
+  'an attic room reports its floor area with 5 ft and 7 ft headroom under the rafters (IRC R304.3/R305.1 figures)', `5' ${r.a5.toFixed(1)} sq ft (hand ${r.w5.toFixed(1)}), 7' ${r.a7.toFixed(1)} (hand ${r.w7.toFixed(1)}) of ${r.area.toFixed(1)}; lowest ${(r.lo * 12).toFixed(1)}"`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
