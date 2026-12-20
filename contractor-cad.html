@@ -696,6 +696,12 @@ function sectionRafters(s){const g=new THREE.Group(),F=FASCIA,ax=s.along==='x',W
     const a=s.ru0-s.T/2+T15/2,b=s.ru1+s.T/2-T15/2,list=[];for(let u=a;u<b-1e-6;u+=OC)list.push(u);list.push(b);
     list.forEach(u=>{const n=Math.max(2,Math.ceil((s.w2-s.w1)*12));let st=null;for(let i=0;i<=n;i++){const v=s.w1+(s.w2-s.w1)*i/n,ok=i<n&&open(u,v+(s.w2-s.w1)/n/2);
       if(ok&&st===null)st=v;if(!ok&&st!==null){if(v-st>1.5)beam(Wp(u,st,H+d/2),Wp(u,v,H+d/2),d,'cjoist');st=null}}})}
+  /* gable ends: studs at 16 in on center on the end wall's top plate up to the end rafter's underside (the gable framing above the
+     plate), skipped where the rafter is less than 3 in above the plate */
+  if(!s.shed)[[!s.hip0&&!s.bur0,s.ru0],[!s.hip1&&!s.bur1,s.ru1]].forEach(([open,u])=>{if(!open)return;const H=Math.min(s.H1,s.H2),dp=(s.T>.5?5.5:3.5)/12,vs=[];
+    for(let v=s.w1+T15/2;v<s.w2-T15/2-1e-6;v+=OC)vs.push(v);vs.push(s.w2-T15/2);
+    vs.forEach(v=>{const top=secH(s,ax?u:v,ax?v:u)-FASCIA;if(top-H<.25)return;const o=new THREE.Mesh(new THREE.BoxGeometry(ax?dp:T15,top-H,ax?T15:dp),mat);
+      o.position.copy(Wp(u,v,(H+top)/2));o.castShadow=true;o.userData.frame='gstud';o.userData.rs=s.k;o.userData.len=top-H;g.add(o)})});
   /* hip ends: a 2×10 hip rafter from each eave corner to the end of the ridge, a king common up the middle of the end, and jack
      rafters at 16 in on center from the eaves (side and end) up to the hips, each at its own face's pitch. Members are drawn on their
      centerlines (no seat cuts or backing) */
@@ -2761,7 +2767,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 $('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};$('dsro').onchange=e=>{S.dsro=e.target.checked;rebuild();autosave()};
-$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, floor and ceiling joists, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
+$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, gable-end studs, floor and ceiling joists, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();

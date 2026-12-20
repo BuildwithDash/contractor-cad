@@ -1295,6 +1295,20 @@ r = await page.evaluate(() => {
 check(r.n > 20 && r.rims === 2 && Math.abs(r.depth - r.depthExp) < 1e-9 && Math.abs(r.top - r.topExp) < 1e-6 && r.runsZ && r.inHole === 0,
   'the framing view draws an upper floor\'s joists at 16 in across its shorter span, under the subfloor, stopping at openings, with rim joists', JSON.stringify(r));
 
+// ---- gable-end studs in the framing view ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; c.rebuild();
+  const cb = document.getElementById('frm'); cb.checked = true; cb.dispatchEvent(new Event('change'));
+  const G = []; c.root.traverse(o => { if (o.userData.frame === 'gstud') G.push(o); }); const s = c.rs()[0];
+  // the tallest gable stud stands under the ridge: from the plate to the rafter underside there
+  const tall = Math.max(...G.map(o => o.userData.len)), tallExp = s.yt - 7.25 / 12 - s.H1, ends = new Set(G.map(o => Math.round(o.position.x))).size;
+  const fit = G.every(o => { const top = o.position.y + o.userData.len / 2; return Math.abs(top - (c.secH(s, o.position.x, o.position.z) - 7.25 / 12)) < 1e-6; });
+  cb.checked = false; cb.dispatchEvent(new Event('change')); S.roof.type = 'hip'; c.rebuild(); cb.checked = true; cb.dispatchEvent(new Event('change'));
+  let hip = 0; c.root.traverse(o => { if (o.userData.frame === 'gstud') hip++; }); cb.checked = false; cb.dispatchEvent(new Event('change'));
+  return { n: G.length, ends, tall, tallExp, fit, hip };
+});
+check(r.n >= 24 && r.ends === 2 && r.tall <= r.tallExp + 1e-9 && r.tall > r.tallExp - 1 && r.fit && r.hip === 0, 'the framing view stands gable-end studs on each end wall\'s plate up to the rafter underside (none on a hip roof)', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
