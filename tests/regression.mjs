@@ -1148,10 +1148,11 @@ r = await page.evaluate(() => {
   const flat = (T0.match(/Ceiling drywall, ½ in \((\d+) sheets; (\d+) sq ft\)/) || []).slice(1).map(Number);
   S.walls.forEach(w => { w.h = 3; }); m.vault = true; c.rebuild(); const T1 = document.getElementById('to').textContent;
   const vault = (T1.match(/Ceiling drywall, ½ in \((\d+) sheets; (\d+) sq ft, (\d+) of it sloped under vaults\)/) || []).slice(1).map(Number);
-  return { A, Am, flat, vault, other: A - Am };
+  const ins = +(T1.match(/Ceiling insulation under the roof, generic \((\d+) sq ft\)/) || [])[1];
+  return { A, Am, flat, vault, other: A - Am, ins };
 });
-check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1,
-  'ceiling drywall: flat ceilings by room area, a vault by its sloped area (6/12: × 1.118)', JSON.stringify(r));
+check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1 && r.ins === r.vault[1],
+  'ceiling drywall and top-level ceiling insulation: flat ceilings by room area, a vault by its sloped area (6/12: × 1.118)', JSON.stringify(r));
 
 // ---- source checks ----
 {
