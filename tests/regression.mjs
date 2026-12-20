@@ -708,7 +708,10 @@ check(Math.abs(r.ws - (30 + r.t)) < 1e-9 && Math.abs(r.we - (20 + r.t)) < 1e-9, 
 r = await page.evaluate(() => {
   const c = window.__cad, S = c.S, out = {}; document.getElementById('sample').click();
   const t = c.wallT(S.walls[0]), D = c.dimStrings(), south = D.find(q => q.w.a[1] === 20 && q.w.b[1] === 20) || D.find(q => Math.abs(q.face[0][1] - (20 + t / 2)) < 1e-9);
-  out.n = D.filter(q => !q.interior).length; out.ext = S.walls.filter(w => c.extSide(w)).length;
+  out.n = D.filter(q => !q.interior && !q.overall).length;
+  // overall strings: one per side, the building's outside size, 6 ft outside the outermost face
+  const O = D.filter(q => q.overall); out.no = O.length; out.ov = O.map(q => q.text[0].len).sort((a, b) => a - b); out.ovExp = [20 + t, 20 + t, 30 + t, 30 + t];
+  out.ovOff = O.every(q => Math.abs(Math.abs((q.line[0][0] - q.face[0][0]) * q.n[0] + (q.line[0][1] - q.face[0][1]) * q.n[1]) - 6) < 1e-9); out.ext = S.walls.filter(w => c.extSide(w)).length;
   // interior: across the 2x4 partition at x = 18, inside finished face to partition face on each side
   const I = D.filter(q => q.interior), pw = S.walls.find(w => !c.extSide(w)), ti = c.wallT(pw); out.ni = I.length; out.il = I[0] && I[0].text.map(x => x.len).sort((a, b) => a - b);
   out.ilExp = [12 - t / 2 - ti / 2, 18 - t / 2 - ti / 2]; out.idxf = c.toDXF().includes(c.fmt(out.ilExp[1]));
@@ -722,6 +725,7 @@ r = await page.evaluate(() => {
   out.saved = c.toJSON().settings.dimensionStrings === false; cb.checked = true; cb.dispatchEvent(new Event('change')); document.getElementById('p3d').click();
   return out;
 });
+check(r.no === 4 && r.ov.every((v, i) => Math.abs(v - r.ovExp[i]) < 1e-9) && r.ovOff, 'an overall dimension string on each side gives the building\'s outside size, 6 ft outside the face', JSON.stringify(r.ov.map(v => (v * 12).toFixed(3) + '"')));
 check(r.n === r.ext && Math.abs(r.sum - r.sumExp) < 1e-9 && r.segs === r.segsExp && Math.abs(r.first - r.firstExp) < 1e-9 && Math.abs(r.offset - 3) < 1e-9, 'exterior dimension strings run corner to corner through each opening centerline, 3 ft outside the wall', `south wall: ${r.segs} segments adding to ${(r.sum * 12).toFixed(3)}"`);
 check(r.dxf && r.lines === 1 && r.off === 0 && r.saved, 'dimension strings show in plan view and the DXF, and can be turned off');
 check(r.ni === 1 && r.il && r.il.every((v, i) => Math.abs(v - r.ilExp[i]) < 1e-9) && r.idxf, 'an interior string gives the room clear widths on both sides of a partition, finished face to finished face', r.il && r.il.map(v => (v * 12).toFixed(4) + '"').join(' | '));

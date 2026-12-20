@@ -2622,6 +2622,12 @@ function dimStrings(){const out=[];S.walls.forEach(w=>{const s=extSide(w);if(!s|
   const d=[(w.b[0]-w.a[0])/len,(w.b[1]-w.a[1])/len],n=[-d[1],d[0]],P=(x,z)=>[w.a[0]+d[0]*x+n[0]*z,w.a[1]+d[1]*x+n[1]*z],xAt=k=>E[k][0]+(E[k][1]-E[k][0])*(zf+t)/T;
   const xs=[xAt('a'),...w.o.filter(shown).map(o=>o.x).sort((a,b)=>a-b),xAt('b')];
   out.push({w,s,face:xs.map(x=>P(x,zf)),line:xs.map(x=>P(x,zl)),text:xs.slice(1).map((x,i)=>({p:P((x+xs[i])/2,s*(t+3.5)),len:x-xs[i]})),n:[n[0]*s,n[1]*s],d})});
+  // overall strings: one per side of the building (exterior walls facing the same way), outside the wall strings, from the outermost
+  // corner to the outermost corner of that side, when the side has more than one wall or its wall has openings
+  {const G={};out.forEach(q=>{const k=Math.round(Math.atan2(q.n[1],q.n[0])*1800/Math.PI);(G[k]||(G[k]=[])).push(q)});
+    Object.values(G).forEach(Q=>{if(Q.length<2&&Q[0].face.length<3)return;const N=Q[0].n,D=[-N[1],N[0]],U=p=>p[0]*D[0]+p[1]*D[1],V=p=>p[0]*N[0]+p[1]*N[1];
+      const F=Q.flatMap(q=>[q.face[0],q.face[q.face.length-1]]),lo=F.reduce((m,p)=>U(p)<U(m)?p:m),hi=F.reduce((m,p)=>U(p)>U(m)?p:m),vl=Math.max(...F.map(V))+6,W=(u,v)=>[D[0]*u+N[0]*v,D[1]*u+N[1]*v];
+      out.push({w:Q[0].w,s:Q[0].s,overall:true,face:[lo,hi],line:[W(U(lo),vl),W(U(hi),vl)],text:[{p:W((U(lo)+U(hi))/2,vl+.5),len:U(hi)-U(lo)}],n:N,d:D})})}
   // interior strings: across each partition, a third of the way along it, from the finished face of the nearest wall on one side
   // to the partition's faces and on to the nearest wall on the other side, so the room clear widths and the partition's place read
   // off together. Only the clear widths are labelled (the partition's own thickness is ticked but not written)
