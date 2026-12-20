@@ -43,7 +43,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Rails and guards continue around L and U landings; stairwell guard balusters respaced (centers were up to 5.7", leaving more than 4" clear) | Done, tested (127 checks) | 476cfe4 |
 | 2026-12-20 | Countertop runs: one continuous top across side-by-side cabinets and dishwashers; takeoff lists runs | Done, tested (128 checks) | 47b9f96 |
 | 2026-12-20 | Corner base cabinets and base filler strips; countertop runs join only equally deep items | Done, tested (129 checks) | b4b3c2f |
-| 2026-12-20 | Interior doors (in partitions, no product) priced separately as generic prehung doors; baseboard in the takeoff from new rooms' net perimeters less door widths (both sides of a partition door) | Done, tested (130 checks) | this commit |
+| 2026-12-20 | Interior doors (in partitions, no product) priced separately as generic prehung doors; baseboard in the takeoff from new rooms' net perimeters less door widths (both sides of a partition door) | Done, tested (130 checks) | cf5fb70 |
+| 2026-12-20 | Hip ends at their own pitch (`pitche` per section, saved in `sections`); level fascia, end overhang o·p/pe, ridge ends at B·p/pe; secH/secP/roofCalc/hip lengths updated. Verified on the Sample house, 6/12 sides and 12/12 ends: 6" end overhang for 12" side, area 836.75 vs hand 836.87 sq ft (sampling, 0.02%), hips 4·√(B²+L²+(Bp)²) exact | Done, tested (131 checks) | this commit |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |

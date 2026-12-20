@@ -1093,6 +1093,22 @@ r = await page.evaluate(() => {
 });
 check(r.rooms === 2 && r.ex === 1 && r.int === 1 && r.rowE && r.rowI && r.got >= Math.round(r.net) && r.got <= Math.round(r.net * 1.25), 'doors in interior walls are priced as interior doors; baseboard runs the room perimeters less the doors', `baseboard ${r.got} ft ordered for ${r.net.toFixed(2)} ft net`);
 
+// ---- hip ends at their own pitch ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'hip'; S.roof.sec = {}; c.rebuild();
+  const before = c.rs()[0], A0 = c.roofCalc(c.rs()).area;
+  S.roof.cur = before.k; c.rebuild(); const sel = document.getElementById('sp2'); sel.value = '12'; sel.dispatchEvent(new Event('change'));
+  const s = c.rs()[0], R = c.roofCalc(c.rs()), B = s.B, L = B * s.p / s.pe, tot = (s.u1 - s.u0) * (s.e2 - s.e1);
+  const want = 2 * B * L * Math.hypot(1, s.pe) + (tot - 2 * B * L) * Math.hypot(1, s.p);
+  const x = s.along === 'x', h = (u, v) => c.secH(s, x ? u : v, x ? v : u);
+  const info = document.getElementById('seci').textContent, saved = JSON.parse(JSON.stringify(c.toJSON ? c.toJSON() : {})).roof;
+  document.getElementById('secdone').click();
+  return { pe: s.pe * 12, p: s.p * 12, endOver: (s.ru0 - s.T / 2 - s.u0) * 12, wantOver: s.o * 12 / 2, areaErr: Math.abs(R.area - want) / want, area: R.area, want, A0,
+    hip: R.hip, wantHip: 4 * Math.hypot(B, L, B * s.p), eaveEnd: Math.abs(h(s.u0, s.cv) - s.ye1), ridgeEnd: Math.abs(h(s.r0, s.vr) - s.yt), level: Math.abs(h(s.u0 + 1e-9, s.e1) - h(s.u0 + 3, s.e1)), info, saved: saved && JSON.stringify(saved.sections) };
+});
+check(r.pe === 12 && r.p === 6 && Math.abs(r.endOver - r.wantOver) < 1e-6 && r.areaErr < 0.002 && Math.abs(r.hip - r.wantHip) < 1e-6 && r.eaveEnd < 1e-9 && r.ridgeEnd < 1e-9 && r.level < 1e-9 && /ends 12\/12/.test(r.info) && /"pitche":12/.test(r.saved),
+  'hip ends take their own pitch: level fascia with a shorter end overhang, ends meet the ridge, area and hip lengths match hand figures', `area ${r.area.toFixed(2)} vs ${r.want.toFixed(2)} sq ft (6/12 all round ${r.A0.toFixed(2)}), hips ${r.hip.toFixed(3)} ft, end overhang ${r.endOver.toFixed(3)}"`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
