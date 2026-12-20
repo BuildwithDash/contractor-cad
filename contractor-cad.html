@@ -1237,8 +1237,19 @@ function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<
   const mat=S.real?pbr(F.tex,1/F.tile):new THREE.MeshStandardMaterial({color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel||S.ms.r.has(m)){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
   // the finish floor is cut where the deck is: open-to-below areas and stairwells from the level below that lie inside the room
-  const H=S.lv>0?deckHoles(S.lv).filter(h=>h.every(q=>inPoly(q[0],q[1],P))):[];
-  const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
+  const D=S.lv>0?deckHoles(S.lv):[],H=D.filter(h=>h.every(q=>inPoly(q[0],q[1],P))),X=D.filter(h=>!H.includes(h)&&polyAnd(P,h)>1e-6),top=.04+i*.001,Q=parea(P)>0?P:P.slice().reverse();
+  // an opening that crosses the room's edge: the floor is drawn as its top face only, cut by that opening piece by piece
+  const f=new THREE.Mesh(X.length?cutFloor(Q,H,X,top):slabGeo(Q,.04,top,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
+/* the top face of a floor outline P (with holes H inside it) less openings X that cross its edge: P is split into triangles, and each
+   opening (split into triangles too) is taken off every convex piece one edge at a time. UVs are plan feet, as slabGeo gives them */
+function cutFloor(P,H,X,top){const V=a=>a.map(p=>new THREE.Vector2(p[0],p[1])),tri=(C,Hs)=>{const pts=[C,...Hs].flat();return THREE.ShapeUtils.triangulateShape(V(C),Hs.map(V)).map(f=>f.map(k=>pts[k]))};
+  const ccw=t=>parea(t)>0?t:t.slice().reverse(),split=(A,a,b,keepIn)=>{const side=p=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]),out=[];
+    for(let j=0;j<A.length;j++){const p=A[j],q=A[(j+1)%A.length],sp=side(p),sq=side(q),ip=keepIn?sp>=0:sp<=0,iq=keepIn?sq>=0:sq<=0;if(ip)out.push(p);if(ip!==iq&&sp!==sq){const t=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])}}return out};
+  let pieces=tri(P,H).map(ccw);
+  X.forEach(h=>tri(h.slice(),[]).map(ccw).forEach(T=>{pieces=pieces.flatMap(A=>{const out=[];let rem=A;for(let k=0;k<3&&rem.length>2;k++){const a=T[k],b=T[(k+1)%3],o=split(rem,a,b,false);
+      if(o.length>2&&Math.abs(parea(o))>1e-9)out.push(o);rem=split(rem,a,b,true)}return out})}));
+  const pos=[],uv=[];pieces.forEach(A=>{for(let k=1;k<A.length-1;k++){const t=[A[0],A[k],A[k+1]];if(Math.abs(parea(t))<1e-12)continue;(parea(t)>0?[t[0],t[2],t[1]]:t).forEach(p=>{pos.push(p[0],top,p[1]);uv.push(p[0],-p[1])})}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return g}
 /* the openings to below (open areas and stairwells) taken off a room's finish floor: the part of each that lies inside the room.
    buildRoom() cuts out of the 3D floor only the openings wholly inside it */
 function floorCut(m,li){if(!li||!S.levels[li])return 0;const P=rnet(m);return deckHoles(li).reduce((a,h)=>a+polyAnd(P,h),0)}
@@ -3848,7 +3859,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={polyAnd,planAngles,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={cutFloor,polyAnd,planAngles,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

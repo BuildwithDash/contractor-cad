@@ -177,9 +177,13 @@ r = await page.evaluate(() => {
   const L = S.levels[S.lv]; L.rooms = [{ name: 'West', floor: 'hardwood', pts: [[0, 0], [15, 0], [15, 20], [0, 20]] }, { name: 'East', floor: 'hardwood', pts: [[15, 0], [30, 0], [30, 20], [15, 20]] }];
   L.holes = [{ pts: [[13, 5], [17, 5], [17, 9], [13, 9]] }]; c.rebuild();
   const T = document.getElementById('to').textContent, less = ['West', 'East'].map(n => +(T.match(new RegExp(n + ': \\d+ sq ft net hardwood \\(less (\\d+) sq ft open to below\\)')) || [])[1]);
-  return { unit, less, cut: L.rooms.map(m => c.floorCut(m, S.lv)) };
+  const ray = new THREE.Raycaster(), floorAt = (x, z) => { ray.set(new THREE.Vector3(x, 80, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(c.root.children, true).some(h => h.object.userData.ri !== undefined); };
+  // the 3D floor of each room: its top face area and which way it faces
+  const faces = []; c.root.traverse(o => { if (o.isMesh && o.userData.ri !== undefined && !o.geometry.index) { const p = o.geometry.attributes.position.array, n = o.geometry.attributes.normal.array; let a = 0;
+    for (let k = 0; k < p.length; k += 9) a += Math.abs((p[k + 3] - p[k]) * (p[k + 8] - p[k + 2]) - (p[k + 6] - p[k]) * (p[k + 5] - p[k + 2])) / 2; faces.push({ a, up: n.every((v, k) => k % 3 !== 1 || v > .99) }); } });
+  return { unit, less, cut: L.rooms.map(m => c.floorCut(m, S.lv)), holeW: floorAt(14, 7), holeE: floorAt(16, 7), beside: floorAt(12, 7) && floorAt(18, 7), faces, want: L.rooms.map(m => Math.abs(c.parea(c.rnet(m))) - 8) };
 });
-check([25, 20, 20, 20, 0].every((v, k) => Math.abs(r.unit[k] - v) < 1e-9) && r.cut.every(v => Math.abs(v - 8) < 1e-9) && r.less.every(v => v === 8), 'an opening that crosses rooms is deducted from each by the part inside it (overlap areas of concave polygons by hand)', JSON.stringify(r));
+check([25, 20, 20, 20, 0].every((v, k) => Math.abs(r.unit[k] - v) < 1e-9) && r.cut.every(v => Math.abs(v - 8) < 1e-9) && r.less.every(v => v === 8) && !r.holeW && !r.holeE && r.beside && r.faces.length === 2 && r.faces.every((f, k) => f.up && Math.abs(f.a - r.want[k]) < 1e-2), 'an opening that crosses rooms is cut out of each room\'s 3D floor and deducted from each by the part inside it (overlap areas of concave polygons by hand)', JSON.stringify(r));
 
 // ---- stair handrails and guards ----
 r = await page.evaluate(() => {
