@@ -144,6 +144,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="str">Maximum riser height</label><input id="str" type="text" autocomplete="off" spellcheck="false">
     <label for="sts">Shape</label><select id="sts"><option value="">Straight run</option><option value="l">L, turning left at a landing</option><option value="r">L, turning right at a landing</option><option value="ul">U, turning back to the left at a landing</option><option value="ur">U, turning back to the right at a landing</option></select>
     <label for="sta">Risers up to the landing</label><input id="sta" type="text" autocomplete="off" spellcheck="false">
+    <label for="stg">Gap between the flights (U stairs)</label><input id="stg" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;">
     <label for="stsc">Scope</label><select id="stsc"><option value="new">New work</option><option value="existing">Existing to remain</option><option value="demo">Demolish</option><option value="out">Not in contract</option></select>
     <label for="stl">Left side going up</label><select id="stl"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
     <label for="srr">Right side going up</label><select id="srr"><option value="">Nothing</option><option value="rail">Handrail on the wall</option><option value="guard">Guard (open side)</option></select>
@@ -1500,12 +1501,12 @@ function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math
   const U=s.turn==='ul'||s.turn==='ur',sd=s.turn==='l'||s.turn==='ul'?-1:s.turn==='r'||s.turn==='ur'?1:0;
   if(!sd||n<4){const foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse(),treads:n?n-1:0,flights:n?[flight([s.x,s.z],d,0,n-1)]:[]}}
   const k1=Math.min(Math.max(s.at|0||Math.floor(n/2),2),n-2),u1=(k1-1)*t,m2=n-1-k1,r2=m2*t,w=s.w,d2=[ac[0]*sd,ac[1]*sd];
-  /* a U stair turns back on itself at one landing as wide as both flights side by side (2w by w); the second flight runs back
-     beside the first, with no gap between them */
-  if(U){const f1=flight([s.x,s.z],d,0,k1-1),f2=flight(P(u1,sd*w),[-d[0],-d[1]],k1*rh,m2),v0=sd>0?-hw:-hw-w,v1=sd>0?hw+w:hw,ve=sd*(hw+w),vi=sd*hw;
+  /* a U stair turns back on itself at one landing as wide as both flights side by side plus the gap between them (2w + gap by w);
+     the second flight runs back beside the first, `gap` ft away (0: touching). The stairwell takes in the gap */
+  if(U){const g=Math.max(0,s.gap||0),f1=flight([s.x,s.z],d,0,k1-1),f2=flight(P(u1,sd*(w+g)),[-d[0],-d[1]],k1*rh,m2),v0=sd>0?-hw:-hw-w-g,v1=sd>0?hw+w+g:hw,ve=sd*(hw+w+g),vi=sd*hw;
     const land=[P(u1,v0),P(u1+w,v0),P(u1+w,v1),P(u1,v1)];
     const foot=[P(0,-sd*hw),P(u1+w,-sd*hw),P(u1+w,ve),P(u1-r2,ve),P(u1-r2,vi),P(0,vi)];
-    return{rise,n,rh,t,run:u1+w,d,ac,P,k1,land,landH:k1*rh,landW:2*w,u:true,foot:parea(foot)>0?foot:foot.reverse(),treads:n-2,flights:[f1,f2]}}
+    return{rise,n,rh,t,run:u1+w,d,ac,P,k1,land,landH:k1*rh,landW:2*w+g,gap:g,u:true,foot:parea(foot)>0?foot:foot.reverse(),treads:n-2,flights:[f1,f2]}}
   const f1=flight([s.x,s.z],d,0,k1-1),O=P(u1+w/2,sd*hw),f2=flight(O,d2,k1*rh,m2);
   const land=[P(u1,-hw),P(u1+w,-hw),P(u1+w,hw),P(u1,hw)];
   // the stairwell: the first flight and landing, plus the second flight beside the landing
@@ -1538,7 +1539,13 @@ function wellGuards(i,g){const L=S.levels[i],H=3,bar=railBar(g),paint=new THREE.
     bar(at(0,H-1.25/12),at(1,H-1.25/12),1.25/12,wood,true,'wellrail');
     const m=Math.max(1,Math.ceil(len*12/5.375));for(let j=1;j<m;j++)bar(at(j/m,3.5/12),at(j/m,H-2.5/12),.75/12,paint,true,'wellbaluster');
     bar(at(0,3.5/12),at(1,3.5/12),.75/12,paint,true,'wellshoe')})}
-function buildRails(G,s,g,hl){G.flights.forEach(F=>{if(F.m>=1)railFlight(G,F,s,g,hl)});if(G.land&&G.flights.length===2)railLanding(G,s,g,hl)}
+function buildRails(G,s,g,hl){G.flights.forEach(F=>{if(F.m>=1)railFlight(G,F,s,g,hl)});if(G.land&&G.flights.length===2)railLanding(G,s,g,hl);if(G.u&&G.gap>1e-6)railGap(G,s,g,hl)}
+/* a U stair with a gap between its flights: the landing's edge over the gap gets a guard when the inner sides have guards */
+function railGap(G,s,g,hl){const sd=s.turn==='ul'?-1:1,k=sd<0?s.rl:s.rr;if(k!=='guard')return;const H=(s.rht||36)/12,u1=(G.k1-1)*G.t,hw=s.w/2,y=G.landH,bar=railBar(g),
+    paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6}),wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7});
+  if(hl){[wood,paint].forEach(m=>{m.emissive=new THREE.Color(0xf0b400);m.emissiveIntensity=.35})}
+  const a=G.P(u1+1.75/12,sd*hw),b=G.P(u1+1.75/12,sd*(hw+G.gap)),at=(p,h)=>[p[0],h,p[1]];bar(at(a,y+H-1.25/12),at(b,y+H-1.25/12),1.25/12,wood,true,'gaprail');
+  const m=Math.max(1,Math.ceil(G.gap*12/5.375));for(let j=1;j<m;j++){const f=j/m,q=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];bar(at(q,y),at(q,y+H-2.5/12),.75/12,paint,true,'gapbaluster')}}
 /* the rail or guard on the outside of the turn runs on around the landing at the landing's rail height, from the end of the first
    flight's rail to its far corner (or both far corners of a U landing) and on to where the second flight's rail starts, rising there
    by one riser to meet it. Both flights' outside is on the same hand (the right for a stair turning left), so it is that side's setting */
@@ -2784,7 +2791,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),openingGuards:L.gd||undefined,floorScope:L.fs||undefined,
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,openingWidth:f.t==='fireplace'?f.ow:undefined,openingHeight:f.t==='fireplace'?f.oh:undefined,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.o?{opening:r.w.o.indexOf(r.o),at:r.k}:r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
-    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined,scope:q.scope&&q.scope!=='new'?q.scope:undefined}))})),
+    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,flightGap:(q.turn==='ul'||q.turn==='ur')&&q.gap?q.gap:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined,scope:q.scope&&q.scope!=='new'?q.scope:undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style,window:d.ww&&d.wh?{width:d.ww,height:d.wh}:undefined})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
   decks:S.decks&&S.decks.length?S.decks.map(k=>({x0:k.x0,z0:k.z0,x1:k.x1,z1:k.z1,top:k.top,joists:k.joist,spacing:k.sp,decking:k.boards,joistsRun:k.dir||undefined,guard:k.guard||undefined,stairs:k.st?{edge:k.st.edge,width:k.st.w,middle:k.st.c}:undefined,roof:k.roof||undefined,roofPitch:k.roof?k.rp||4:undefined,postHeight:k.roof?k.ph||8:undefined,screened:k.roof&&k.screen?true:undefined})):undefined,
@@ -2829,7 +2836,7 @@ function fromJSON(d){
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.fp?{ow:num(f.openingWidth??3,1,12),oh:num(f.openingHeight??2.5,1,8)}:{}),...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2,...(d.from?{_ra:d.from}:{}),...(d.to?{_rb:d.to}:{})})),
-      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(['l','r','ul','ur'].includes(t.turn)?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined,...(SCOPES[t.scope]&&t.scope!=='new'?{scope:t.scope}:{})}))}))
+      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(['l','r','ul','ur'].includes(t.turn)?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.flightGap!=null?{gap:num(t.flightGap,0,8)}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined,...(SCOPES[t.scope]&&t.scope!=='new'?{scope:t.scope}:{})}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   // dimension ends snapped to a wall face: the saved wall index becomes the wall itself
   levels.forEach(L=>L.dl.forEach(dm=>[['_ra','ra'],['_rb','rb']].forEach(([k,r])=>{const q=dm[k];delete dm[k];if(!q||typeof q!=='object')return;const w=L.walls[q.wall];
@@ -3442,7 +3449,7 @@ $('lvdel').onclick=()=>{const L=LV();if(S.lv===0)return;if(L.walls.length||L.roo
   if(S.levels[S.lv-1].stairs.length&&S.lv===S.levels.length-1){msg('A stair below rises to '+L.name+'. Remove that stair first.');return}
   S.levels.splice(S.lv,1);S.lv--;lvSync();rebuild();msg(L.name+' removed.')};
 /* ---------- stairs and floor openings ---------- */
-function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;const G0=stairGeo(S.lv,s);$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);$('sts').value=s.turn||'';$('stsc').value=scopeOf(s);$('sta').disabled=!s.turn;$('sta').value=s.turn?String(G0.k1||''):'';$('stl').value=s.rl||'';$('srr').value=s.rr||'';$('srh').value=ins((s.rht||36)/12);
+function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;const G0=stairGeo(S.lv,s);$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);$('sts').value=s.turn||'';$('stsc').value=scopeOf(s);$('sta').disabled=!s.turn;$('stg').disabled=!(s.turn==='ul'||s.turn==='ur');$('stg').value=s.gap?ins(s.gap):'';$('sta').value=s.turn?String(G0.k1||''):'';$('stl').value=s.rl||'';$('srr').value=s.rr||'';$('srh').value=ins((s.rht||36)/12);
   const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+G.treads+' treads at '+ins(G.t)+(G.land?', turning '+(G.u?'back ':'')+(s.turn==='l'||s.turn==='ul'?'left':'right')+' at a '+(G.u?fmt(G.landW)+' × '+fmt(s.w)+' ':'')+'landing after '+G.k1+' risers (landing '+fmt(G.landH)+' up)':'')+', total run '+fmt(G.run)+(G.land?' to the far side of the landing':'')+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'+railNote(s)
     :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.';
   $('stchk').hidden=!s.chk;if(s.chk)$('stchkn').textContent='Detected from the drawing: '+(s.drawn||'its')+' tread lines, '+ins(s.tread/12)+' apart, '+fmt(s.w)+' wide. The plan does not show which end is the bottom: check the direction'+(G.n&&s.drawn&&Math.abs(G.n-1-s.drawn)>1?', and note the drawing shows '+s.drawn+' tread lines where this rise needs '+(G.n-1)+' treads':'')+'.'}
@@ -3450,6 +3457,8 @@ function railNote(s){if(!s.rl&&!s.rr)return' No handrail: the IRC asks for one o
   const h=s.rht||36,w=[];if((s.rl==='rail'||s.rr==='rail')&&(h<34||h>38))w.push('handrails go 34" to 38" above the nosings (IRC R311.7.8.1)');if((s.rl==='guard'||s.rr==='guard')&&h<34)w.push('guards along a stair need at least 34" above the nosings (IRC R312.1.2)');
   return' Rails '+ins(h/12)+' above the nosings; guard balusters leave less than 4" clear.'+(w.length?' Check: '+w.join('; ')+'.':'')+' Drawn for layout, not an engineered or inspected design.'}
 $('sts').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value)s.turn=e.target.value;else{delete s.turn;delete s.at}rebuild();showStair()};
+$('stg').onchange=()=>{const s=S.ssel;if(!s)return;const t=$('stg').value.trim();if(!t){delete s.gap;rebuild();showStair();return}const v=parseLen(t);
+  if(v===null||v<0||v>8){msg('Enter a gap like 4" or 1\'-0", up to 8 ft, or leave it blank.');showStair();return}if(v)s.gap=q16(v);else delete s.gap;rebuild();showStair()};
 $('sta').onchange=()=>{const s=S.ssel;if(!s)return;const n=Math.round(+$('sta').value),G=stairGeo(S.lv,s);if(!(n>=2&&n<=G.n-2)){msg('Enter a whole number of risers from 2 to '+Math.max(2,G.n-2)+'.');showStair();return}s.at=n;rebuild();showStair()};
 $('stsc').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value==='new')delete s.scope;else s.scope=e.target.value;rebuild();showStair();msg('Stair marked '+SCOPES[scopeOf(s)].toLowerCase()+'.')};
 $('stl').onchange=e=>{const s=S.ssel;if(!s)return;if(e.target.value)s.rl=e.target.value;else delete s.rl;rebuild();showStair()};

@@ -1235,6 +1235,20 @@ check(near(r.e1[0], 18) && near(r.e1[1], 18) && near(r.e2[0], 0) && near(r.e2[1]
 check(near(r.f1[0], 18) && near(r.p4[0], pAt) && near(r.q4[0], r.t / 2),
   'a + junction: the thicker (exterior) pair runs through and both partitions butt into it');
 
+// ---- U stair with a gap between the flights ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); document.getElementById('lvadd').click(); S.lv = 0;
+  const U = { x: 5, z: 4, dir: 0, w: 3, tread: 10, maxr: 7.75, turn: 'ul', rl: 'guard', gap: 0.5 }; S.levels[0].stairs = [U]; c.rebuild();
+  const G = c.stairGeo(0, U), F2 = G.flights[1], area = P => Math.abs(P.reduce((a, p, i) => { const q = P[(i + 1) % P.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const last = F2.P(F2.m * G.t - G.t / 2, 0), side = (last[0] - U.x) * G.ac[0] + (last[1] - U.z) * G.ac[1];
+  const f1 = (G.k1 - 1) * G.t, f2 = (G.n - 1 - G.k1) * G.t, expectArea = (f1 + U.w) * U.w + (U.w + f2) * (U.w + U.gap);
+  const L = G.land, lw = Math.hypot(L[2][0] - L[1][0], L[2][1] - L[1][1]); let gr = 0, gb = 0; c.root.traverse(o => { if (o.userData.rail === 'gaprail') gr++; if (o.userData.rail === 'gapbaluster') gb++; });
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); const back = c.S.levels[0].stairs[0].gap;
+  return { side, sideExp: -(U.w + U.gap), area: area(G.foot), expectArea, lw, lwExp: 2 * U.w + U.gap, gr, gb, back };
+});
+check(Math.abs(r.side - r.sideExp) < 1e-9 && Math.abs(r.area - r.expectArea) < 1e-9 && Math.abs(r.lw - r.lwExp) < 1e-9 && r.gr === 1 && r.gb >= 1 && r.back === 0.5,
+  'a U stair can have a gap between its flights: the second flight moves over, the landing and stairwell widen, a guard crosses the gap at the landing; saved', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
