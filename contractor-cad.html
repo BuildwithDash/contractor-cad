@@ -612,6 +612,10 @@ function roofTop(w){if(!w.rt||!GCLIP.length)return null;const t=wallT(w),len=wle
       if(Math.abs(s1-s2)>1e-9){const d=(Y[j]-Y[i]+s1*D[i]-s2*D[j])/(s1-s2);if(d>=D[i-1]&&d<=D[j+1]){out.push(d);i=j;continue}}}
     for(let k=i;k<=j;k++)out.push(D[k]);i=j}
   return{y,d:out}}
+/* a wall's face area before openings: length × height, or for a wall whose top follows the roof on the roof level, the area under its
+   cut top (integrated every 1/4 in along the wall) */
+function wallGross(w,li){const l=wlen(w);if(!w.rt||li!==roofLevel()||!RS.length||!S.roof||!shown(S.roof))return l*w.h;
+  const keep=GCLIP;GCLIP=RS;try{const rt=roofTop(w);if(!rt)return l*w.h;const n=Math.max(1,Math.ceil(l*48));let a=0;for(let i=0;i<n;i++)a+=rt.y((i+.5)*l/n);return a*l/n}finally{GCLIP=keep}}
 function gableTop(w){const rt=roofTop(w);if(rt)return rt;for(const s of GCLIP){const k=s.along==='x'?0:1;
     for(const [open,u] of [[!s.hip0&&!s.bur0,s.ru0],[!s.hip1&&!s.bur1,s.ru1]]){if(!open||Math.abs(w.a[k]-u)>.05||Math.abs(w.b[k]-u)>.05)continue;
       const va=w.a[1-k],vb=w.b[1-k],len=Math.abs(vb-va),dir=vb>=va?1:-1;if(len<1e-6)continue;
@@ -1623,8 +1627,8 @@ function takeoff(){
      outside. Existing and out-of-contract work is not priced; demolition is listed on its own */
   let dSt=0,di=0,L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0,0],out:[0,0,0,0,0]};
   const G={sum:[],fdn:[],deck:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
-  eachLevel(()=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w);
-    if(ws==='demo'){dW++;dL+=l;dA+=l*w.h;return}
+  eachLevel((Lv,li)=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w),gA=wallGross(w,li);
+    if(ws==='demo'){dW++;dL+=l;dA+=gA;return}
     if(ws!=='new')kept[ws][0]++;
     w.o.forEach(o=>{const os=scopeOf(o);
       if(os==='demo'){dO++;infN++;inf+=o.w*o.h;return}
@@ -1632,8 +1636,8 @@ function takeoff(){
       o.type==='door'?(ext||o.prod?dr++:di++):wn++;if(ws!=='new')nIn++;if(o.prod&&o.prod.price!=null){pp[o.type]+=o.prod.price;pn[o.type]++}
       const per=o.type==='door'?2*o.uh+o.uw:2*(o.uh+o.uw);if(ext){cExt+=per;cInt+=per}else cInt+=2*per});
     if(ws!=='new')return;
-    const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=l*w.h-ops.reduce((a,o)=>a+o.w*o.h,0),n=Math.ceil(l*.75)+1+4*ops.length;L+=l;
-    const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0,byL:{},pc:0});F.studs+=n;F.lf+=n*w.h;F.plates+=3*l;const sl=studStock(w.h);F.byL[sl]=(F.byL[sl]||0)+n;F.pc+=3*Math.ceil(l/16-1e-9);
+    const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=gA-ops.reduce((a,o)=>a+o.w*o.h,0),n=Math.ceil(l*.75)+1+4*ops.length;L+=l;
+    const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0,byL:{},pc:0});F.studs+=n;F.lf+=n*(l?gA/l:w.h);F.plates+=3*l;const sl=studStock(w.h);F.byL[sl]=(F.byL[sl]||0)+n;F.pc+=3*Math.ceil(l/16-1e-9);
     if(w.int!=='none')dry[w.int]=(dry[w.int]||0)+net*(ext?1:2);
     if(ext){fin[w.ext]=(fin[w.ext]||0)+net;extA+=net;insu[w.frame]=(insu[w.frame]||0)+net}}));
   const RC=roofCalc(RS),rs=S.roof?scopeOf(S.roof):null,secScope=q=>S.roof&&(S.roof.sec[q.k]||{}).scope||rs,RSn=RS.filter(q=>secScope(q)==='new'),RSd=RS.filter(q=>secScope(q)==='demo');
@@ -3667,7 +3671,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

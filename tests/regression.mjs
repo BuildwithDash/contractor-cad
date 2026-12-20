@@ -1159,6 +1159,18 @@ r = await page.evaluate(() => {
 check(r.flat[1] === Math.round(r.A) && r.flat[0] === Math.ceil(r.A / 32 * 1.1) && Math.abs(r.vault[2] - r.Am * Math.hypot(1, .5)) <= 2 && Math.abs(r.vault[1] - (r.vault[2] + r.other)) <= 1 && r.ins === r.vault[1],
   'ceiling drywall and top-level ceiling insulation: flat ceilings by room area, a vault by its sloped area (6/12: × 1.118)', JSON.stringify(r));
 
+// ---- walls that follow the roof are counted by their real area ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {};
+  const w0 = S.walls.find(w => !c.extSide(w)), cross = { ...w0, a: [15, 1], b: [15, 19], h: 30, o: [], rt: true }; S.walls.push(cross); c.rebuild();
+  const s = c.rs()[0], F = 7.25 / 12, half = (z0, z1) => (z1 - z0) * (s.ye1 - F + ((z0 + z1) / 2 - s.e1) * s.p1); // rafter underside is linear each side of the ridge
+  const far = (z0, z1) => (z1 - z0) * (s.ye2 - F + (s.e2 - (z0 + z1) / 2) * s.p2), want = half(1, s.vr) + far(s.vr, 19), got = c.wallGross(cross, 0), plain = c.wallGross(w0, 0);
+  const T1 = document.getElementById('to').textContent; delete cross.rt; c.rebuild(); const T2 = document.getElementById('to').textContent;
+  const sheets = T => +(T.match(/½ in drywall \((\d+) sheets\)/) || [])[1];
+  return { got, want, plain, plainExp: c.wlen(w0) * w0.h, s1: sheets(T1), s2: sheets(T2) };
+});
+check(Math.abs(r.got - r.want) < 0.05 && Math.abs(r.plain - r.plainExp) < 1e-9 && r.s1 < r.s2, 'a wall whose top follows the roof is counted by the area under the rafters, not its full height', `${r.got.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}); drywall ${r.s1} sheets against ${r.s2} at full height`);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
