@@ -690,6 +690,18 @@ function sectionRafters(s){const g=new THREE.Group(),F=FASCIA,ax=s.along==='x',W
   const sides=s.shed?[s.shed===2?[s.e1,s.ye1,s.p1,s.vr]:[s.e2,s.ye2,s.p2,s.vr]]:[[s.e1,s.ye1,s.p1,s.vr],[s.e2,s.ye2,s.p2,s.vr]];
   sides.forEach(([v,ye,p,c])=>{const hp=F/Math.hypot(1,p),ytop=ye+Math.abs(c-v)*p;us.forEach(u=>beam(Wp(u,v,ye-F/2),Wp(u,c,ytop-F/2),hp,'rafter'))});
   if(!s.shed){const yt=s.yt,d=(9.25)/12;const o=new THREE.Mesh(new THREE.BoxGeometry(...(ax?[s.r1-s.r0,d,T15]:[T15,d,s.r1-s.r0])),mat);const c=Wp((s.r0+s.r1)/2,s.vr,yt-F/2);o.position.copy(c);o.userData.frame='ridge';o.userData.rs=s.k;g.add(o)}
+  /* hip ends: a 2×10 hip rafter from each eave corner to the end of the ridge, a king common up the middle of the end, and jack
+     rafters at 16 in on center from the eaves (side and end) up to the hips, each at its own face's pitch. Members are drawn on their
+     centerlines (no seat cuts or backing) */
+  const any=(A,B,h,tag)=>{const X=B.clone().sub(A),L=X.length();if(L<1e-6)return;X.normalize();let H=new THREE.Vector3().crossVectors(X,new THREE.Vector3(0,1,0));if(H.lengthSq()<1e-9)H.set(1,0,0);H.normalize();
+    const Y=new THREE.Vector3().crossVectors(H,X);if(Y.y<0)Y.negate();const Z=new THREE.Vector3().crossVectors(X,Y);const o=new THREE.Mesh(new THREE.BoxGeometry(L,h,T15),mat);
+    o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));o.position.copy(A).add(B).multiplyScalar(.5);o.castShadow=true;o.userData.frame=tag;o.userData.rs=s.k;o.userData.len=L;g.add(o)};
+  [[s.hip0,s.u0,s.r0],[s.hip1,s.u1,s.r1]].forEach(([h,u,r])=>{if(!h||s.shed)return;const sg=r>u?1:-1,hd=9.25/12,he=F/Math.hypot(1,s.pe),hs=F/Math.hypot(1,s.p1);
+    [s.e1,s.e2].forEach(v=>any(Wp(u,v,s.ye1-F/2),Wp(r,s.vr,s.yt-F/2),hd,'hip'));any(Wp(u,s.vr,s.ye1-F/2),Wp(r,s.vr,s.yt-F/2),he,'hipking');
+    // side jacks: from each eave up to the hip, at layout from the end
+    for(let k=1;;k++){const uu=u+sg*k*OC,f=(uu-u)/(r-u);if(f>=1-1e-6||f<=0)break;[[s.e1,1],[s.e2,-1]].forEach(([v,dv])=>{const vh=v+dv*f*Math.abs(s.vr-v);any(Wp(uu,v,s.ye1-F/2),Wp(uu,vh,s.ye1+Math.abs(vh-v)*s.p1-F/2),hs,'hipjack')})}
+    // end jacks: from the end eave up to the hips, either side of the king common
+    for(let k=1;;k++){const dv=k*OC;if(dv>=s.vr-s.e1-1e-6)break;[-1,1].forEach(sd=>{const v=s.vr+sd*dv,f=1-dv/(s.vr-s.e1),uh=u+(r-u)*f;any(Wp(u,v,s.ye1-F/2),Wp(uh,v,s.ye1+Math.abs(uh-u)*s.pe-F/2),he,'hipjack')})}});
   return g}
 /* the wall's layers on the plan, as on a drawing: a line at each face of the framing and between the exterior finish and the
    sheathing, and the batt insulation symbol in the stud cavity of an exterior wall. Lines stop at the mitred wall ends and break
@@ -2731,7 +2743,7 @@ function drawLabels(g,k){const css=getComputedStyle(document.documentElement),pa
       g.fillStyle=ink;g.fillText(t,x,yy)})})}
 $('dims').onchange=e=>{S.dims=e.target.checked;rebuild()};
 $('dref').innerHTML=Object.keys(DREF).map(k=>`<option value="${k}">${DREF[k]}</option>`).join('');$('dref').onchange=e=>{S.dref=e.target.value;rebuild();autosave()};$('lyr').onchange=e=>{S.lyr=e.target.checked;rebuild();autosave()};$('dstr').onchange=e=>{S.dstr=e.target.checked;rebuild();autosave()};$('dsro').onchange=e=>{S.dsro=e.target.checked;rebuild();autosave()};
-$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters. A picture of the layout, not an engineered design.':'')};
+$('frm').onchange=e=>{S.frm=e.target.checked;rebuild();msg(S.frm?'Framing view: studs at 16 in on center, headers sized by a rule of thumb, common rafters, and hip, king and jack rafters on hip roofs. A picture of the layout, not an engineered design.':'')};
 /* the saved image can be rendered at 2 or 4 times the screen's pixels, up to what the graphics card allows */
 $('png').onclick=()=>{const r=view.getBoundingClientRect(),base=Math.min(devicePixelRatio,2),lim=Math.min(renderer.capabilities.maxTextureSize,8192);
   const k=Math.max(base,Math.min(base*(+$('pngk').value||1),lim/Math.max(r.width,r.height)));if(k!==base)renderer.setPixelRatio(k);renderer.setSize(r.width,r.height,false);renderer.render(scene,cam);aoRender();

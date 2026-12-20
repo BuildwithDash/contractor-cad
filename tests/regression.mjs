@@ -1253,6 +1253,21 @@ r = await page.evaluate(() => {
 check(Math.abs(r.side - r.sideExp) < 1e-9 && Math.abs(r.area - r.expectArea) < 1e-9 && Math.abs(r.lw - r.lwExp) < 1e-9 && r.gr === 1 && r.gb >= 1 && r.back === 0.5,
   'a U stair can have a gap between its flights: the second flight moves over, the landing and stairwell widen, a guard crosses the gap at the landing; saved', JSON.stringify(r));
 
+// ---- hip framing: hip, king and jack rafters ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'hip'; S.roof.sec = {}; c.rebuild();
+  const cb = document.getElementById('frm'); cb.checked = true; cb.dispatchEvent(new Event('change'));
+  const s = c.rs()[0], M = { hip: [], hipking: [], hipjack: [] }; c.root.traverse(o => { if (M[o.userData.frame]) M[o.userData.frame].push(o); });
+  // a hip runs from an eave corner to the ridge end: plan legs B and B (45° at equal pitch), rise B·p
+  const B = s.vr - s.e1, hipL = Math.hypot(B, s.r0 - s.u0, B * s.p1), lens = M.hip.map(o => o.userData.len);
+  // every jack's top lands on a hip line: plan distance from the hip line under 1/16 in
+  const bad = []; const onHip = M.hipjack.every(o => { const e = new THREE.Vector3(o.userData.len / 2, 0, 0).applyQuaternion(o.quaternion).add(o.position), f = o.position.clone().multiplyScalar(2).sub(e), top = e.y > f.y ? e : f;
+    const u = s.along === 'x' ? top.x : top.z, v = s.along === 'x' ? top.z : top.x, du = Math.min(Math.abs(u - s.u0), Math.abs(s.u1 - u)), dv = Math.min(Math.abs(v - s.e1), Math.abs(s.e2 - v)); const ok = Math.abs(du - dv) < 1 / 192 + .01; if (!ok && bad.length < 3) bad.push([u, v, du, dv, s.u0, s.u1, s.e1, s.e2]); return ok; });
+  cb.checked = false; cb.dispatchEvent(new Event('change'));
+  return { hips: M.hip.length, king: M.hipking.length, jacks: M.hipjack.length, hipErr: Math.max(...lens.map(l => Math.abs(l - hipL))), hipL, onHip, bad };
+});
+check(r.hips === 4 && r.king === 2 && r.jacks > 20 && r.hipErr < 1e-6 && r.onHip, 'the framing view draws hip rafters corner to ridge, king commons and jack rafters that land on the hips', JSON.stringify(r));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
