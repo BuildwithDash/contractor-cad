@@ -617,6 +617,11 @@ function roofTop(w){if(!w.rt||!GCLIP.length)return null;const t=wallT(w),len=wle
   return{y,d:out}}
 /* a wall's face area before openings: length × height, or for a wall whose top follows the roof on the roof level, the area under its
    cut top (integrated every 1/4 in along the wall) */
+/* the wall's vertical framing as laid out in the framing view: full-length pieces (studs, kings and jacks, one stock stud each) and
+   cripples, which are cut from stock studs by length; the header length (ft of doubled header stock) comes with it */
+function studCount(w,li){const keep=GCLIP;GCLIP=li===roofLevel()&&RS.length&&S.roof&&shown(S.roof)?RS:[];try{const M=wallFraming(w);let full=0,cl=0,hl=0;
+  M.forEach(m=>{if(m.k==='stud'||m.k==='king'||m.k==='jack')full++;else if(m.k==='cripple')cl+=m.y1-m.y0;else if(m.k==='header')hl+=2*(m.x1-m.x0)});
+  const sl=(studStock(w.h)-0)/12;return{n:full+Math.ceil(cl/Math.max(1,sl)-1e-9),full,cl,hl}}finally{GCLIP=keep}}
 function wallGross(w,li){const l=wlen(w);if(!w.rt||li!==roofLevel()||!RS.length||!S.roof||!shown(S.roof))return l*w.h;
   const keep=GCLIP;GCLIP=RS;try{const rt=roofTop(w);if(!rt)return l*w.h;const n=Math.max(1,Math.ceil(l*48));let a=0;for(let i=0;i<n;i++)a+=rt.y((i+.5)*l/n);return a*l/n}finally{GCLIP=keep}}
 function gableTop(w){const rt=roofTop(w);if(rt)return rt;for(const s of GCLIP){const k=s.along==='x'?0:1;
@@ -1193,7 +1198,7 @@ const RATES=[
  ['Decks','deckpt','Deck boards, pressure-treated 5/4×6','ft',2.2],['Decks','deckcomp','Deck boards, composite (generic)','ft',4.5],['Decks','dj8','2×8 pressure-treated joist','ft',1.6],['Decks','dj10','2×10 pressure-treated joist','ft',2.1],['Decks','dj12','2×12 pressure-treated joist','ft',2.9],
  ['Decks','post6','6×6 pressure-treated post','ft',4.2],['Decks','pier','Concrete pier footing','each',45],['Decks','hanger','Joist hanger','each',2.5],['Decks','dguard','Deck guard (posts, rail, balusters)','ft',28],['Decks','screen','Porch screen panels','sq ft',6],
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
- ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
+ ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','header','Header stock, 2× (per ft of each ply)','ft',2.2],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
  ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Interiors','iguard','Guard at a floor opening (posts, rail, balusters), installed','ft',95],['Interiors','insulceil','Ceiling insulation under the roof (set the rate for the R-value your code requires)','sq ft',1.6],['Interiors','fireplace','Masonry fireplace allowance (firebox, hearth, breast to the ceiling; not the chimney above)','each',9000],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
@@ -1710,7 +1715,7 @@ function takeoff(){
   /* walls, per new wall: studs at 16 in on center plus a king and jack stud each side of an opening, studs as long as the wall is tall,
      bottom plate and double top plate; drywall on the interior face (both faces of an interior wall); sheathing, insulation and finish
      outside. Existing and out-of-contract work is not priced; demolition is listed on its own */
-  let dSt=0,di=0,L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0,0],out:[0,0,0,0,0]};
+  let hdrL=0,dSt=0,di=0,L=0,dr=0,wn=0,extA=0,dA=0,dW=0,dL=0,dO=0,inf=0,infN=0,nIn=0,cExt=0,cInt=0,dF=0;const pp={door:0,window:0},pn={door:0,window:0},fr={},dry={},fin={},insu={},kept={existing:[0,0,0,0,0],out:[0,0,0,0,0]};
   const G={sum:[],fdn:[],deck:[],open:[],frame:[],ext:[],roof:[],int:[],demo:[]};
   eachLevel((Lv,li)=>S.walls.forEach(w=>{const ws=scopeOf(w),l=wlen(w),ext=isExt(w),gA=wallGross(w,li);
     if(ws==='demo'){dW++;dL+=l;dA+=gA;return}
@@ -1721,7 +1726,7 @@ function takeoff(){
       o.type==='door'?(ext||o.prod?dr++:di++):wn++;if(ws!=='new')nIn++;if(o.prod&&o.prod.price!=null){pp[o.type]+=o.prod.price;pn[o.type]++}
       const per=o.type==='door'?2*o.uh+o.uw:2*(o.uh+o.uw);if(ext){cExt+=per;cInt+=per}else cInt+=2*per});
     if(ws!=='new')return;
-    const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=gA-ops.reduce((a,o)=>a+o.w*o.h,0),n=Math.ceil(l*.75)+1+4*ops.length;L+=l;
+    const ops=w.o.filter(o=>scopeOf(o)!=='demo'),net=gA-ops.reduce((a,o)=>a+o.w*o.h,0),SC=studCount(w,li),n=SC.n;L+=l;hdrL+=SC.hl;
     const F=fr[w.frame]||(fr[w.frame]={studs:0,lf:0,plates:0,byL:{},pc:0});F.studs+=n;F.lf+=n*(l?gA/l:w.h);F.plates+=3*l;const sl=studStock(w.h);F.byL[sl]=(F.byL[sl]||0)+n;F.pc+=3*Math.ceil(l/16-1e-9);
     if(w.int!=='none')dry[w.int]=(dry[w.int]||0)+net*(ext?1:2);
     if(ext){fin[w.ext]=(fin[w.ext]||0)+net;extA+=net;insu[w.frame]=(insu[w.frame]||0)+net}}));
@@ -1730,7 +1735,8 @@ function takeoff(){
   const RCn=!RSn.length?null:RSn.length===RS.length?RC:roofCalc(RS,new Set(RSn)),RCd=!RSd.length?null:RSd.length===RS.length?RC:roofCalc(RS,new Set(RSd));if(RCn)Object.keys(RCn.gab).forEach(k=>{fin[k]=(fin[k]||0)+RCn.gab[k];extA+=RCn.gab[k]});
   const c={dr:(dr-pn.door)*R('door')+pp.door,wn:(wn-pn.window)*R('window')+pp.window};
   Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;c['st'+k]=(F.lf+F.plates)*R('lf'+k);
-    G.frame.push([FRAMING[k].name+' studs ('+F.studs+') and plates ('+Math.round(F.plates)+' ft)',usd(c['st'+k])])});
+    G.frame.push([FRAMING[k].name+' studs ('+F.studs+', from the framing layout) and plates ('+Math.round(F.plates)+' ft)',usd(c['st'+k])])});
+  if(hdrL>0){c.sthdr=hdrL*R('header');G.frame.push(['Door and window headers, doubled ('+Math.round(hdrL)+' ft of 2× stock, sized by span)',usd(c.sthdr)])}
   Object.keys(FRAMING).forEach(k=>{const F=fr[k];if(!F)return;Object.keys(F.byL).map(Number).sort((a,b)=>a-b).forEach(L=>G.frame.push(['Order: '+FRAMING[k].name+' studs, '+(L>240?'over 20 ft (special order)':STUD_PRECUT.includes(L)?inn(L)+' precut':L/12+' ft'),F.byL[L]+' pcs']));
     G.frame.push(['Order: '+FRAMING[k].name+' plates, 16 ft',F.pc+' pcs'])});
   Object.keys(dry).forEach(k=>{const n=Math.ceil(dry[k]/32*W('wSheet'));c['dry'+k]=n*R(INTERIOR[k].rate);G.int.push([INTERIOR[k].name.replace(', painted','')+' ('+n+' sheets)',usd(c['dry'+k])])});
@@ -3773,7 +3779,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
