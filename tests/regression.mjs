@@ -1334,10 +1334,10 @@ r = await page.evaluate(() => {
   // a plain 30 ft wall: studs every 16 in from the start (0, 16, ... 352 in = 23 studs) plus the end stud = 24
   const plain = { ...S.walls[0], a: [0, 40], b: [30, 40], o: [] }, n30 = c.studCount(plain, 0).n;
   const T = document.getElementById('to').textContent, got = [...T.matchAll(/2×(\d) studs \((\d+), from the framing layout\)/g)].reduce((a, m) => a + +m[2], 0);
-  const want = S.walls.reduce((a, w) => a + c.studCount(w, 0).n, 0), hdr = /Door and window headers, doubled \((\d+) ft/.test(T);
-  return { n30, got, want, hdr };
+  const backers = S.walls.reduce((a, w) => a + c.wallFraming(w).filter(m => m.k === 'backer').length, 0), want = S.walls.reduce((a, w) => a + c.studCount(w, 0).n, 0), hdr = /Door and window headers, doubled \((\d+) ft/.test(T);
+  return { n30, got, want, hdr, backers };
 });
-check(r.n30 === 24 && r.got === r.want && r.hdr, 'the takeoff counts studs from the framing layout (a plain 30 ft wall: 24) and lists the door and window headers', JSON.stringify(r));
+check(r.n30 === 24 && r.got === r.want && r.hdr && r.backers === 8, 'the takeoff counts studs from the framing layout (a plain 30 ft wall: 24; one backing stud at each of 4 corners, two at each of 2 T\'s) and lists the door and window headers', JSON.stringify(r));
 
 // ---- source checks ----
 {
