@@ -267,11 +267,14 @@ r = await page.evaluate(() => {
   const railTop = Math.max(...rails.map(o => o.position.y + 1.25 / 12)); // group-local heights
   // the takeoff prices the same edges: the hole's 4 × 4 ft perimeter plus the stairwell's two long sides and its start end
   const gT = (document.getElementById('to').textContent.match(/Guards at floor openings, 36 in \(([^)]+)\)/) || [])[1], gWant = 16 + 2 * G.run + st.w;
+  // posts: the hole's 4 corners shared; the stairwell's 3 guarded edges meet at 2 corners and end at the arrival edge's 2 corners
+  const posts = []; c.root.traverse(o => { if (o.userData.rail === 'wellpost') posts.push([o.position.x, o.position.z]); });
+  const holeCorner = posts.some(p => Math.abs(p[0] - (24 + 1.75 / 12)) < 1e-6 && Math.abs(p[1] - (9 + 1.75 / 12)) < 1e-6);
   const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j));
-  return { off: Object.keys(off).length, rails: on.wellrail || 0, arrival, railTop, back: c.S.levels[1].gd === true, base: c.S.levels[0].gd, same: j === JSON.stringify(c.toJSON()), gT, gWant: c.fmt(gWant) };
+  return { off: Object.keys(off).length, rails: on.wellrail || 0, posts: on.wellpost || 0, holeCorner, arrival, railTop, back: c.S.levels[1].gd === true, base: c.S.levels[0].gd, same: j === JSON.stringify(c.toJSON()), gT, gWant: c.fmt(gWant) };
 });
 // hole: 4 edges; straight stairwell: 4 edges less the arrival edge = 3 (an edge on a wall would also be skipped)
-check(r.off === 0 && r.rails === 7 && r.arrival === 0, 'guards go around a floor opening and a stairwell, leaving the stair\'s arrival edge open', `${r.rails} guard runs`);
+check(r.off === 0 && r.rails === 7 && r.arrival === 0 && r.posts === 8 && r.holeCorner, 'guards go around a floor opening and a stairwell, leaving the stair\'s arrival edge open, with one post at each corner', `${r.rails} guard runs, ${r.posts} posts`);
 check(r.gT && r.gT === r.gWant, 'opening guards are in the takeoff by length', `${r.gT} (hand ${r.gWant})`);
 check(Math.abs(r.railTop - 3) < 1e-6, 'opening guards are 36" high', `${(r.railTop * 12).toFixed(3)}"`);
 check(r.back && r.base === undefined && r.same, 'the guard setting saves and reopens unchanged');

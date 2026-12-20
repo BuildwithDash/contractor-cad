@@ -1606,9 +1606,16 @@ function wellEdges(i){const L=S.levels[i],B=S.levels[i-1],E=[],same=(a,b)=>Math.
       const t=((mx-w.a[0])*wx+(mz-w.a[1])*wz)/(wl*wl);return t>0&&t<1&&Math.abs((mx-w.a[0])*wz-(mz-w.a[1])*wx)/wl<=wallT(w)/2+.05})})}
 function wellGuards(i,g){const L=S.levels[i],H=3,bar=railBar(g),paint=new THREE.MeshStandardMaterial({color:0xf3f1ec,roughness:.6}),
     wood=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xb08d62,roughness:.7});
-  wellEdges(i).forEach(([p,q,P])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz),mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2,ux=dx/len,uz=dz/len;
-    let nx=-uz,nz=ux;if(inPoly(mx+nx*.05,mz+nz*.05,P)){nx=-nx;nz=-nz}const o=1.75/12,at=(f,y)=>[p[0]+dx*f+nx*o,y,p[1]+dz*f+nz*o];
-    bar(at(0,0),at(0,H+2/12),1.75/12,paint,true,'wellpost');bar(at(1,0),at(1,H+2/12),1.75/12,paint,true,'wellpost');
+  // each guard runs 1 3/4 in outside its edge; where two guarded edges meet at a corner the two runs are carried to the point where
+  // their lines cross, and the one post there is shared
+  const o=1.75/12,same=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-6,R=wellEdges(i).map(([p,q,P])=>{const dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz),mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;
+    let nx=-dz/len,nz=dx/len;if(inPoly(mx+nx*.05,mz+nz*.05,P)){nx=-nx;nz=-nz}return{p,q,a:[p[0]+nx*o,p[1]+nz*o],b:[q[0]+nx*o,q[1]+nz*o]}});
+  const meet=(r,s2)=>{const d1=[r.b[0]-r.a[0],r.b[1]-r.a[1]],d2=[s2.b[0]-s2.a[0],s2.b[1]-s2.a[1]],x=d1[0]*d2[1]-d1[1]*d2[0];if(Math.abs(x)<1e-9)return null;
+    const t=((s2.a[0]-r.a[0])*d2[1]-(s2.a[1]-r.a[1])*d2[0])/x;return[r.a[0]+d1[0]*t,r.a[1]+d1[1]*t]};
+  const A=R.map(r=>({a:r.a.slice(),b:r.b.slice()}));R.forEach((r,k)=>R.forEach((s2,j)=>{if(j===k)return;const m=meet(r,s2);if(!m)return;if(same(r.q,s2.p)||same(r.q,s2.q))A[k].b=m;if(same(r.p,s2.p)||same(r.p,s2.q))A[k].a=m}));
+  const posts=[];A.forEach(({a,b})=>[a,b].forEach(c=>{if(!posts.some(d=>Math.hypot(d[0]-c[0],d[1]-c[1])<1e-4))posts.push(c)}));
+  posts.forEach(c=>bar([c[0],0,c[1]],[c[0],H+2/12,c[1]],1.75/12,paint,true,'wellpost'));
+  A.forEach(({a,b})=>{const at=(f,y)=>[a[0]+(b[0]-a[0])*f,y,a[1]+(b[1]-a[1])*f],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
     bar(at(0,H-1.25/12),at(1,H-1.25/12),1.25/12,wood,true,'wellrail');
     const m=Math.max(1,Math.ceil(len*12/5.375));for(let j=1;j<m;j++)bar(at(j/m,3.5/12),at(j/m,H-2.5/12),.75/12,paint,true,'wellbaluster');
     bar(at(0,3.5/12),at(1,3.5/12),.75/12,paint,true,'wellshoe')})}
