@@ -144,7 +144,7 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Takeoff: cabinets by the foot, countertops by area, sinks, fixtures and appliance allowances; demolition of existing ones
    - [x] Cabinet runs that join into one countertop: items with a top that face the same way, share a back line, height and countertop and stand side by side get one continuous top; the takeoff lists each material's runs. Runs do not turn corners (an L counter is two runs) (tests/regression.mjs)
    - [x] Corner base cabinets (lazy susan, 3 × 3 ft, priced each) and base filler strips (no doors, priced with base cabinets by the foot); generic sizes, not products (tests/regression.mjs)
-   - [~] Fireplaces, interior doors and trim — interior doors are priced separately from exterior doors, and baseboard runs the room perimeters less door openings; fireplaces and casing details remain
+   - [x] Fireplaces, interior doors and trim — interior doors are priced separately from exterior doors; baseboard runs the room perimeters less door openings; casing is counted around both faces of each door and window. A generic masonry fireplace (Cabinets and fixtures, Living) has an editable firebox opening and draws its hearth extension to IRC R1001.10 (16" in front and 8" beyond each side, or 20" and 12" at 6 sq ft of opening and over, 2" thick); it is priced as one allowance. Its firebox, damper, flue and clearances are not designed
    - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract

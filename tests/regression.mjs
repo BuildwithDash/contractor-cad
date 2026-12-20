@@ -1126,6 +1126,20 @@ r = await page.evaluate(() => {
 check(Math.abs(r.a5 - r.w5) < 0.01 * r.w5 && Math.abs(r.a7 - r.w7) < 0.01 * r.w7 && near(r.lo, r.loExp, 0.25 * 0.5) && r.none && r.tallLo >= 7 && /sq ft has 5' or more/.test(r.note) && /R304\.3/.test(r.note),
   'an attic room reports its floor area with 5 ft and 7 ft headroom under the rafters (IRC R304.3/R305.1 figures)', `5' ${r.a5.toFixed(1)} sq ft (hand ${r.w5.toFixed(1)}), 7' ${r.a7.toFixed(1)} (hand ${r.w7.toFixed(1)}) of ${r.area.toFixed(1)}; lowest ${(r.lo * 12).toFixed(1)}"`);
 
+// ---- fireplaces: hearth extension from the firebox opening ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  const f = c.newFx('fireplace', 9, 2, 0); S.levels[0].fx.push(f); S.fsel = f; c.rebuild(); c.showFx();
+  const ext = (k) => { let b = null; c.root.traverse(o => { if (o.userData.hearth) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; b = { w: bb.max.x - bb.min.x, d: bb.max.z - bb.min.z, t: bb.max.y - bb.min.y }; } }); return b; };
+  const big = ext(), info1 = document.getElementById('fxi').textContent, T = document.getElementById('to').textContent;
+  const w = document.getElementById('fxopw'); w.value = '30"'; w.dispatchEvent(new Event('change')); const hh = document.getElementById('fxoph'); hh.value = '24"'; hh.dispatchEvent(new Event('change'));
+  const small = ext(), info2 = document.getElementById('fxi').textContent;
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); const back = c.S.levels[0].fx.find(q => q.t === 'fireplace'); S.fsel = null;
+  return { big, small, info1, info2, row: /Masonry fireplace allowance \(1\)/.test(T) && /Hearth extensions[^)]*5'-0" × 1'-8"/.test(T), back: back && back.ow === 2.5 && back.oh === 2 };
+});
+check(near(r.big.w, 5) && near(r.big.d, 20 / 12) && near(r.big.t, 2 / 12) && near(r.small.w, 2.5 + 16 / 12) && near(r.small.d, 16 / 12) && /R1001\.10/.test(r.info1) && /5\.0 sq ft/.test(r.info2) && r.row && r.back,
+  'a fireplace draws its hearth extension from the opening size (20" × 12" sides at 6 sq ft and over, else 16" × 8") and is priced as an allowance; opening saved', JSON.stringify({ big: r.big, small: r.small }));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

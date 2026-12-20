@@ -170,6 +170,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
       <label for="fxhh">Height (without countertop)</label><input id="fxhh" type="text" autocomplete="off" spellcheck="false">
       <label for="fxm">Bottom above the floor</label><input id="fxm" type="text" autocomplete="off" spellcheck="false">
       <label for="fxr">Facing (degrees)</label><input id="fxr" type="text" autocomplete="off" spellcheck="false">
+      <div id="fxow" hidden class="pair"><div><label for="fxopw">Firebox opening, width</label><input id="fxopw" type="text" autocomplete="off" spellcheck="false"></div><div><label for="fxoph">Opening height</label><input id="fxoph" type="text" autocomplete="off" spellcheck="false"></div></div>
       <div id="fxfw"><label for="fxf">Cabinet finish</label><select id="fxf"></select></div>
       <div id="fxcw"><label for="fxc">Countertop</label><select id="fxc"></select></div>
       <label for="fxsc">Scope</label><select id="fxsc" class="scope"></select>
@@ -1024,6 +1025,7 @@ const FX={base:{n:'Base cabinet',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,cab:1,top:1},
   range:{n:'Range',g:'Kitchen',w:2.5,d:26/12,h:3,m:0},fridge:{n:'Refrigerator',g:'Kitchen',w:3,d:2.5,h:70/12,m:0},dw:{n:'Dishwasher',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,top:1},
   vanity:{n:'Vanity',g:'Bathroom',w:2.5,d:21/12,h:31.5/12,m:0,cab:1,top:1,sink:1},toilet:{n:'Toilet',g:'Bathroom',w:20/12,d:28/12,h:2.5,m:0},
   tub:{n:'Bathtub',g:'Bathroom',w:5,d:2.5,h:20/12,m:0},shower:{n:'Shower',g:'Bathroom',w:3,d:3,h:6.5,m:0},
+  fireplace:{n:'Fireplace, masonry (generic)',g:'Living',w:5,d:2,h:8,m:0,fp:1},
   model:{n:'Imported 3D model',g:'Imported',w:2,d:2,h:2,m:0,imp:1}};
 const CABF={white:{n:'Painted white',c:0xf1efe8},gray:{n:'Painted gray',c:0x8b9196},navy:{n:'Painted navy',c:0x2f3d57},wood:{n:'Natural wood',tex:'planks'}};
 const CTOP={quartz:{n:'Quartz',tex:'quartz',rate:'ctquartz'},laminate:{n:'Laminate',c:0xd8d2c4,rate:'ctlam'},butcher:{n:'Butcher block',tex:'planks',rep:1.2,rate:'ctbutcher'}};
@@ -1041,7 +1043,11 @@ function ctRuns(fx,all){const T=(fx||[]).filter(f=>f.t!=='model'&&FX[f.t]&&FX[f.
 function buildRunTops(fx){const g=new THREE.Group();ctRuns(fx).forEach(R=>{if(R.items.length<2)return;const tm=CTOP[R.mat]||CTOP.quartz,m=tm.tex&&S.real?pbr(tm.tex,tm.rep||.25):new THREE.MeshStandardMaterial({color:tm.tex?0xe9e7e2:tm.c,roughness:.25});
     const b=new THREE.Mesh(boxUV(new THREE.BoxGeometry(R.len,CT,R.depth)),m),sm=(R.s0+R.s1)/2,nm=R.back+R.depth/2;b.position.set(R.u[0]*sm+R.n[0]*nm,R.top+CT/2,R.u[1]*sm+R.n[1]*nm);b.rotation.y=R.r*Math.PI/180;
     b.castShadow=b.receiveShadow=true;b.userData.ctrun=R.items.length;b.raycast=()=>{};g.add(b)});return g}
-function newFx(t,x,z,r){const D=FX[t];return{t,x:q16(x),z:q16(z),r:r||0,w:D.w,d:D.d,h:D.h,m:D.m,...(D.cab?{fin:'white'}:{}),...(D.top?{top:'quartz'}:{})}}
+/* a fireplace's hearth extension, from its firebox opening (ow × oh): IRC R1001.10 asks for 16 in in front and 8 in beyond each side,
+   or 20 in and 12 in where the opening is 6 sq ft or more; R1001.9.2 sets its thickness at 2 in or more, noncombustible */
+function hearthExt(f){const a=f.ow*f.oh,big=a>=6-1e-9,front=big?20/12:16/12,side=big?1:8/12;return{a,big,front,side,w:f.ow+2*side,t:2/12}}
+const fpFits=f=>f.ow<=f.w-16/12+1e-9&&f.oh<=f.h-1+1e-9;
+function newFx(t,x,z,r){const D=FX[t];return{t,x:q16(x),z:q16(z),r:r||0,w:D.w,d:D.d,h:D.h,m:D.m,...(D.fp?{ow:3,oh:2.5}:{}),...(D.cab?{fin:'white'}:{}),...(D.top?{top:'quartz'}:{})}}
 // plan unit vectors: front of the item, and its width direction (local +x)
 const fxDir=f=>{const a=f.r*Math.PI/180;return{f:[Math.sin(a),Math.cos(a)],x:[Math.cos(a),-Math.sin(a)]}};
 /* near a wall (within 2 ft of its face), an item backs onto the face nearest the click, keeping the click's place along the wall */
@@ -1107,6 +1113,11 @@ function buildFx(f,i){if(f.t==='model')return buildModel(f,i);const D=FX[f.t],hl
     const st=new THREE.Mesh(new THREE.CylinderGeometry(W*.45,W*.45,.06,24),white);st.scale.z=1.35;st.position.set(0,1.28,Dp/2-W*.6);st.userData.fi=i;g.add(st)}
   if(f.t==='tub'){const t=3/12;box(white,W,2/12,Dp,0,1/12,0);box(white,W,H,t,0,H/2,-Dp/2+t/2);box(white,W,H,t,0,H/2,Dp/2-t/2);box(white,t,H,Dp,-W/2+t/2,H/2,0);box(white,t,H,Dp,W/2-t/2,H/2,0);box(steel,.04,.04,.3,0,H+.5,-Dp/2+.15)}
   if(f.t==='shower'){box(white,W,4/12,Dp,0,2/12,0);const gl=glassMat();mats.push(gl);box(gl,W,H-4/12,.03,0,4/12+(H-4/12)/2,fz-.02);box(steel,.12,.04,.4,0,H-.3,-Dp/2+.2)}
+  if(D.fp){const br=M({color:0x9a5a46,roughness:.9}),fb=Math.min(Dp-.5,20/12),ow=f.ow,oh=f.oh,pw=(W-ow)/2,he=hearthExt(f),st=M({color:0x8d8a84,roughness:.85});
+    box(br,W,H,Dp-fb,0,H/2,-Dp/2+(Dp-fb)/2);box(br,pw,H,fb,-W/2+pw/2,H/2,fz-fb/2);box(br,pw,H,fb,W/2-pw/2,H/2,fz-fb/2);box(br,ow,H-oh,fb,0,oh+(H-oh)/2,fz-fb/2);
+    box(dark,ow,oh,.02,0,oh/2,fz-fb+.01);box(dark,ow,.02,fb,0,.01,fz-fb/2);
+    box(st,he.w,he.t,he.front,0,he.t/2,fz+he.front/2).userData.hearth=true;
+    const he2=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(he.w,.01,he.front)),new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));he2.position.set(0,he.t+.01,fz+he.front/2);he2.userData.planOnly=true;he2.visible=cam===ocam;he2.raycast=()=>{};g.add(he2)}
   // plan view outline, as on a drawing
   const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W,.01,Dp)),new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));e.position.y=H+(D.top?CT:0)+.01;e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};g.add(e);
   g.position.set(f.x,f.m,f.z);g.rotation.y=f.r*Math.PI/180;return g}
@@ -1120,7 +1131,7 @@ const RATES=[
  ['Foundation','concrete','Ready-mix concrete','cu yd',165],['Foundation','rebar','#4 rebar','ft',1.1],['Foundation','abolt','Anchor bolt, ½ in, with nut and washer','each',3],['Foundation','sill','Pressure-treated 2×6 sill plate','ft',2.4],['Foundation','gravel','Gravel base','cu yd',45],
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
- ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
+ ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','idoor','Interior door, prehung, generic','each',250],['Interiors','baseboard','Baseboard, installed','ft',3.5],['Interiors','fireplace','Masonry fireplace allowance (firebox, hearth, breast to the ceiling; not the chimney above)','each',9000],['Openings','casing','Door and window casing, per face','ft',2.75],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','demostair','Remove a stair (allowance)','each',600],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
@@ -1669,9 +1680,10 @@ function takeoff(){
       G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+Gs.treads+' treads at '+ins(Gs.t)+(Gs.land?Gs.u?' and a '+fmt(Gs.landW)+' × '+fmt(s.w)+' landing (U stair)':' and a '+fmt(s.w)+' square landing':'')+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   if(nr){c.paint=paint*R('paint');G.int.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
-  const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
+  const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{},hearth:[]};
   eachLevel(Lv=>(Lv.fx||[]).forEach(f=>{const sc=scopeOf(f),D=FX[f.t];if(sc==='demo'){fq.dem++;return}if(sc!=='new'){kept[sc][3]++;return}
     if(f.prod){const k=prodName(f.prod)+' ('+FX[f.t].n.toLowerCase()+')',e=fq.ps[k]||(fq.ps[k]={n:0,pr:f.prod.price});e.n++}
+    if(D.fp)fq.hearth.push(hearthExt(f));
     if(f.prod&&f.prod.price!=null){fq.pp+=f.prod.price;fq.pn++}
     else if(f.t==='base'||f.t==='sinkbase'||f.t==='filler')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
     if(D.sink)fq.n.sink=(fq.n.sink||0)+1;}));
@@ -1679,8 +1691,9 @@ function takeoff(){
   if(fq.lf.base){c.cabb=fq.lf.base*R('cabbase');G.int.push(['Base cabinets ('+fmt(fq.lf.base)+')',usd(c.cabb)])}
   if(fq.lf.wall){c.cabw=fq.lf.wall*R('cabwall');G.int.push(['Wall cabinets ('+fmt(fq.lf.wall)+')',usd(c.cabw)])}
   Object.keys(fq.top).forEach(k=>{const a=fq.top[k].a,rn=fq.top[k].runs;c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft; '+(rn.length===1?'one run':rn.length+' runs')+' '+rn.map(fmt).join(', ')+')',usd(c['ct'+k])])});
-  const FN={corner:['Corner base cabinets','cabcorner'],tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
+  const FN={corner:['Corner base cabinets','cabcorner'],tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw'],fireplace:['Masonry fireplace allowance','fireplace']};
   Object.keys(FN).forEach(k=>{const n=fq.n[k];if(!n)return;c['fx'+k]=n*R(FN[k][1]);G.int.push([FN[k][0]+' ('+n+')',usd(c['fx'+k])])});
+  if(fq.hearth.length)G.int.push(['Hearth extensions, noncombustible, 2" min. ('+fq.hearth.map(h=>fmt(h.w)+' × '+fmt(h.front)).join(', ')+')','in allowance']);
   if(fq.n.model)G.int.push(['Imported 3D models ('+fq.n.model+')','not priced']);
   Object.keys(fq.ps).sort().forEach(k=>{const e=fq.ps[k];G.int.push([e.n+' × '+esc(k),e.pr!=null?cents(e.pr)+' each':'generic rate'])});
   if(fq.pn){c.fxprod=fq.pp;G.int.push(['Cabinets, fixtures and appliances at product prices ('+fq.pn+')',usd(c.fxprod)])}
@@ -2710,7 +2723,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   // walls and rooms of the first level stay at the top for older versions; levels hold every level
   walls:wallsJ(L0.walls),
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),openingGuards:L.gd||undefined,floorScope:L.fs||undefined,
-    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
+    fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,openingWidth:f.t==='fireplace'?f.ow:undefined,openingHeight:f.t==='fireplace'?f.oh:undefined,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.o?{opening:r.w.o.indexOf(r.o),at:r.k}:r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined,scope:q.scope&&q.scope!=='new'?q.scope:undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
@@ -2755,7 +2768,7 @@ function fromJSON(d){
         const im=f.type==='model';if(im&&!(f.model&&typeof f.model.id==='string'&&/^m[a-z0-9]{3,40}$/.test(f.model.id)))throw new Error('an imported model has no id');
         const o={t:f.type,x:num(f.x,-1e4,1e4),z:num(f.z,-1e4,1e4),r:((num(f.facing??0,-1e4,1e4)%360)+360)%360,w:num(f.width,im?.05:.5,im?60:20),d:num(f.depth,im?.05:.5,im?60:10),h:num(f.height,im?.05:.25,im?40:10),m:num(f.bottom??0,0,im?40:10),
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
-          ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
+          ...(D.fp?{ow:num(f.openingWidth??3,1,12),oh:num(f.openingHeight??2.5,1,8)}:{}),...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2,...(d.from?{_ra:d.from}:{}),...(d.to?{_rb:d.to}:{})})),
       stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(['l','r','ul','ur'].includes(t.turn)?{turn:t.turn}:{}),...(t.landingAt!=null?{at:num(t.landingAt,2,100)|0}:{}),...(t.railLeft==='rail'||t.railLeft==='guard'?{rl:t.railLeft}:{}),...(t.railRight==='rail'||t.railRight==='guard'?{rr:t.railRight}:{}),...(t.railHeight!=null?{rht:num(t.railHeight,24,48)}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined,...(SCOPES[t.scope]&&t.scope!=='new'?{scope:t.scope}:{})}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
@@ -3491,11 +3504,16 @@ function showFx(){const f=S.fsel;$('fxs').hidden=!f;if(!f)return;const D=FX[f.t]
   $('fxx').value=fmt(f.x);$('fxz').value=fmt(f.z);$('fxw').value=fmt(f.w);$('fxd').value=fmt(f.d);$('fxhh').value=fmt(f.h);$('fxm').value=fmt(f.m);$('fxr').value=String(f.r);
   $('fxmw').hidden=!D.imp;$('fxpw').hidden=!!D.imp;if(D.imp){$('fxsh').textContent=f.mn||D.n;$('fxmu').value=f.mu;$('fxi').textContent=modelInfo(f);$('fxi').style.color=(MODELS[f.mid]||{}).err?'#b45309':'';$('fxmi').textContent='';$('fxfw').hidden=$('fxcw').hidden=true;$('fxsc').value=scopeOf(f);return}
   $('fxfw').hidden=!D.cab;if(D.cab)$('fxf').value=f.fin;$('fxcw').hidden=!D.top;if(D.top)$('fxc').value=f.top;$('fxsc').value=scopeOf(f);
-  showFxProd(f);const c=fxCheck(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+'.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
+  $('fxow').hidden=!D.fp;if(D.fp){$('fxopw').value=fmt(f.ow);$('fxoph').value=fmt(f.oh)}
+  showFxProd(f);const c=fxCheck(f)+(D.fp?fpInfo(f):'');$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+'.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
 const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value),im=f.t==='model'&&k!=='x'&&k!=='z',a=im?(k==='m'?0:.05):lo,z=im?(k==='m'?40:60):hi;if(v===null||v<a||v>z){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);
   let note='';if(f.prod&&!fxFits(f.prod,f)){note='Those sizes no longer match '+prodName(f.prod)+', so it is generic again.';delete f.prod}rebuild();showFx();if(note)msg(note)};
 $('fxx').onchange=fxSet('fxx','x',-1e4,1e4);$('fxz').onchange=fxSet('fxz','z',-1e4,1e4);$('fxw').onchange=fxSet('fxw','w',.5,20);$('fxd').onchange=fxSet('fxd','d',.5,10);
-$('fxhh').onchange=fxSet('fxhh','h',.25,10);$('fxm').onchange=fxSet('fxm','m',0,10);
+$('fxhh').onchange=fxSet('fxhh','h',.25,10);
+function fpInfo(f){const h=hearthExt(f);return'Firebox opening '+fmt(f.ow)+' × '+fmt(f.oh)+' = '+h.a.toFixed(1)+' sq ft, so the hearth extension runs at least '+ins(h.front)+' in front and '+ins(h.side)+' beyond each side (IRC R1001.10), '+
+  ins(h.t)+' thick or more, noncombustible (R1001.9.2): drawn '+fmt(h.w)+' × '+fmt(h.front)+'.'+(fpFits(f)?'':' The opening leaves less than 8" of masonry at a side or 1 ft above it: widen the fireplace or shrink the opening.')+' Generic masonry fireplace for layout and an allowance; firebox, damper, flue and clearances need the mason\'s or manufacturer\'s design.'}
+const fpSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value);if(v===null||v<lo||v>hi){msg('Enter an opening size like 36" or 3\'-0".');showFx();return}f[k]=q16(v);rebuild();showFx()};
+$('fxopw').onchange=fpSet('fxopw','ow',1,12);$('fxoph').onchange=fpSet('fxoph','oh',1,8);$('fxm').onchange=fxSet('fxm','m',0,10);
 $('fxr').onchange=()=>{const f=S.fsel,v=parseFloat($('fxr').value);if(!f)return;if(!isFinite(v)){msg('Enter an angle in degrees, like 90.');showFx();return}f.r=((Math.round(v*100)/100)%360+360)%360;rebuild();showFx()};
 $('fxf').onchange=()=>{if(S.fsel){S.fsel.fin=$('fxf').value;rebuild()}};$('fxc').onchange=()=>{if(S.fsel){S.fsel.top=$('fxc').value;rebuild();showFx()}};
 $('fxsc').onchange=e=>{setScope(S.fsel,e.target.value);showFx()};
@@ -3634,7 +3652,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,headroom,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,headroom,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
