@@ -1239,9 +1239,17 @@ function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<
   // the finish floor is cut where the deck is: open-to-below areas and stairwells from the level below that lie inside the room
   const H=S.lv>0?deckHoles(S.lv).filter(h=>h.every(q=>inPoly(q[0],q[1],P))):[];
   const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
-/* the area of a room's finish floor: its net area less the openings to below (open areas and stairwells) that lie wholly inside it,
-   which buildRoom() cuts out of the floor */
-function floorCut(m,li){if(!li||!S.levels[li])return 0;const P=rnet(m);return deckHoles(li).filter(h=>h.every(q=>inPoly(q[0],q[1],P))).reduce((a,h)=>a+Math.abs(parea(h)),0)}
+/* the openings to below (open areas and stairwells) taken off a room's finish floor: the part of each that lies inside the room.
+   buildRoom() cuts out of the 3D floor only the openings wholly inside it */
+function floorCut(m,li){if(!li||!S.levels[li])return 0;const P=rnet(m);return deckHoles(li).reduce((a,h)=>a+polyAnd(P,h),0)}
+/* the area two simple polygons (either may be concave, either winding) have in common: each is split into signed triangles fanned
+   from one point, and the overlaps of every pair of triangles (convex, so clipped one by the other) are added with the product of
+   their signs */
+function polyAnd(P,Q){const o=P[0],fan=A=>{const T=[];for(let k=0;k<A.length;k++){const t=[o,A[k],A[(k+1)%A.length]],a=parea(t);if(Math.abs(a)>1e-12)T.push([a>0?t:[t[0],t[2],t[1]],Math.sign(a)])}return T};
+  const clip=(sub,cl)=>{let out=sub;for(let k=0;k<cl.length&&out.length;k++){const a=cl[k],b=cl[(k+1)%cl.length],side=p=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]),inp=out;out=[];
+      for(let j=0;j<inp.length;j++){const p=inp[j],q=inp[(j+1)%inp.length],sp=side(p),sq=side(q);if(sp>=0)out.push(p);if((sp>=0)!==(sq>=0)){const t=sp/(sp-sq);out.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t])}}}return out};
+  let a=0;const TP=fan(P),TQ=fan(Q);TP.forEach(([t,s1])=>TQ.forEach(([u,s2])=>{const c=clip(t,u);if(c.length>2)a+=s1*s2*Math.abs(parea(c))}));
+  return Math.abs(a)}
 /* the slab follows each closed building outline, out to the outside face of its exterior walls */
 const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)));
 /* ---------- foundations: under the closed building outlines of the first level ----------
@@ -3818,7 +3826,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={polyAnd,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

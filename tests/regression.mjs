@@ -170,6 +170,16 @@ r = await page.evaluate(() => {
   return { lv: S.lv, hole: floorAt(7, 7), beside: floorAt(12, 7), m, net: Math.round(Math.abs(c.parea(c.rnet(L.rooms[0]))) - 16), ceil, ceilExp: Math.round(rooms0 - 16 + Math.abs(c.parea(c.rnet(L.rooms[0])))) };
 });
 check(r.lv > 0 && !r.hole && r.beside && r.m[1] === 16 && r.m[0] === r.net && Math.abs(r.ceil - r.ceilExp) <= 1, 'an upper room\'s finish floor is cut where the floor is open to below; its flooring and the ceiling below are counted less the opening', JSON.stringify([r.m, r.ceil, r.ceilExp]));
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S, sq = (a, b) => [[a, a], [b, a], [b, b], [a, b]], L6 = [[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]];
+  const unit = [c.polyAnd(sq(0, 10), sq(5, 15)), c.polyAnd(L6, sq(2, 8)), c.polyAnd(L6.slice().reverse(), sq(2, 8)), c.polyAnd(sq(2, 8), L6), c.polyAnd(sq(0, 1), sq(5, 6))];
+  // an opening across the line between two upper rooms is split between them
+  const L = S.levels[S.lv]; L.rooms = [{ name: 'West', floor: 'hardwood', pts: [[0, 0], [15, 0], [15, 20], [0, 20]] }, { name: 'East', floor: 'hardwood', pts: [[15, 0], [30, 0], [30, 20], [15, 20]] }];
+  L.holes = [{ pts: [[13, 5], [17, 5], [17, 9], [13, 9]] }]; c.rebuild();
+  const T = document.getElementById('to').textContent, less = ['West', 'East'].map(n => +(T.match(new RegExp(n + ': \\d+ sq ft net hardwood \\(less (\\d+) sq ft open to below\\)')) || [])[1]);
+  return { unit, less, cut: L.rooms.map(m => c.floorCut(m, S.lv)) };
+});
+check([25, 20, 20, 20, 0].every((v, k) => Math.abs(r.unit[k] - v) < 1e-9) && r.cut.every(v => Math.abs(v - 8) < 1e-9) && r.less.every(v => v === 8), 'an opening that crosses rooms is deducted from each by the part inside it (overlap areas of concave polygons by hand)', JSON.stringify(r));
 
 // ---- stair handrails and guards ----
 r = await page.evaluate(() => {
