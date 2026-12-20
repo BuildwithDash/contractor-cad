@@ -1021,6 +1021,19 @@ const FX={base:{n:'Base cabinet',g:'Kitchen',w:2,d:2,h:34.5/12,m:0,cab:1,top:1},
 const CABF={white:{n:'Painted white',c:0xf1efe8},gray:{n:'Painted gray',c:0x8b9196},navy:{n:'Painted navy',c:0x2f3d57},wood:{n:'Natural wood',tex:'planks'}};
 const CTOP={quartz:{n:'Quartz',tex:'quartz',rate:'ctquartz'},laminate:{n:'Laminate',c:0xd8d2c4,rate:'ctlam'},butcher:{n:'Butcher block',tex:'planks',rep:1.2,rate:'ctbutcher'}};
 const CT=1.5/12;// countertop thickness, overhanging the front by 1 in
+/* countertop runs: items with a top (base and sink cabinets, dishwashers, vanities) that face the same way, share a back line and a
+   top height, have the same countertop and stand side by side (within 1/16 in) carry one continuous top. Runs turn no corners: an
+   L-shaped counter is two runs. Each run: its items, its length, its depth (deepest item plus the 1 in overhang) and its frame */
+let CTJ=new Set();
+function ctRuns(fx,all){const T=(fx||[]).filter(f=>f.t!=='model'&&FX[f.t]&&FX[f.t].top&&(all||shown(f))),tol=1/192,out=[],used=new Set();
+  const fr=f=>{const a=f.r*Math.PI/180,u=[Math.cos(a),-Math.sin(a)],n=[Math.sin(a),Math.cos(a)],s=f.x*u[0]+f.z*u[1];return{u,n,s0:s-f.w/2,s1:s+f.w/2,back:f.x*n[0]+f.z*n[1]-f.d/2,top:f.m+f.h}};
+  const same=(a,b)=>{const A=fr(a),B=fr(b),dr=((a.r-b.r)%360+360)%360;return Math.min(dr,360-dr)<1e-6&&a.top===b.top&&Math.abs(A.back-B.back)<=tol&&Math.abs(A.top-B.top)<=tol&&(Math.abs(A.s1-B.s0)<=tol||Math.abs(B.s1-A.s0)<=tol)};
+  T.forEach(f=>{if(used.has(f))return;const g=[f];used.add(f);for(let i=0;i<g.length;i++)T.forEach(q=>{if(!used.has(q)&&same(g[i],q)){used.add(q);g.push(q)}});
+    const F=g.map(fr),s0=Math.min(...F.map(q=>q.s0)),s1=Math.max(...F.map(q=>q.s1)),dp=Math.max(...g.map(q=>q.d))+1/12;out.push({items:g,len:s1-s0,depth:dp,u:F[0].u,n:F[0].n,s0,s1,back:F[0].back,top:F[0].top,mat:f.top,r:f.r})});
+  return out}
+function buildRunTops(fx){const g=new THREE.Group();ctRuns(fx).forEach(R=>{if(R.items.length<2)return;const tm=CTOP[R.mat]||CTOP.quartz,m=tm.tex&&S.real?pbr(tm.tex,tm.rep||.25):new THREE.MeshStandardMaterial({color:tm.tex?0xe9e7e2:tm.c,roughness:.25});
+    const b=new THREE.Mesh(boxUV(new THREE.BoxGeometry(R.len,CT,R.depth)),m),sm=(R.s0+R.s1)/2,nm=R.back+R.depth/2;b.position.set(R.u[0]*sm+R.n[0]*nm,R.top+CT/2,R.u[1]*sm+R.n[1]*nm);b.rotation.y=R.r*Math.PI/180;
+    b.castShadow=b.receiveShadow=true;b.userData.ctrun=R.items.length;b.raycast=()=>{};g.add(b)});return g}
 function newFx(t,x,z,r){const D=FX[t];return{t,x:q16(x),z:q16(z),r:r||0,w:D.w,d:D.d,h:D.h,m:D.m,...(D.cab?{fin:'white'}:{}),...(D.top?{top:'quartz'}:{})}}
 // plan unit vectors: front of the item, and its width direction (local +x)
 const fxDir=f=>{const a=f.r*Math.PI/180;return{f:[Math.sin(a),Math.cos(a)],x:[Math.cos(a),-Math.sin(a)]}};
@@ -1077,7 +1090,7 @@ function buildFx(f,i){if(f.t==='model')return buildModel(f,i);const D=FX[f.t],hl
     const n=W>1.9?2:1,gap=1/96,dw=(W-gap*(n+1))/n,dr=D.top&&!D.sink&&f.t!=='tall'?.5:0,dh=H-tk-dr-gap*(dr?3:2);
     for(let k=0;k<n;k++){const x=-W/2+gap+dw/2+k*(dw+gap);box(cm,dw,dh,.06,x,tk+gap+dh/2,fz+.03);const hx=n===2?(k?x-dw/2+.12:x+dw/2-.12):x+dw/2-.12;box(hand,.03,.35,.04,hx,tk+gap+dh*(f.t==='wall'?.15:.85),fz+.08)}
     if(dr){box(cm,W-2*gap,dr-gap,.06,0,H-dr/2,fz+.03);box(hand,.4,.03,.04,0,H-dr/2,fz+.08)}}
-  if(D.top){const tm=CTOP[f.top]||CTOP.quartz,m=tm.tex&&S.real?pbr(tm.tex,tm.rep||.25):M({color:tm.tex?0xe9e7e2:tm.c,roughness:.25});if(hl&&tm.tex&&S.real)glow(m);mats.push(m);box(m,W,CT,Dp+1/12,0,H+CT/2,1/24);
+  if(D.top){const tm=CTOP[f.top]||CTOP.quartz,m=tm.tex&&S.real?pbr(tm.tex,tm.rep||.25):M({color:tm.tex?0xe9e7e2:tm.c,roughness:.25});if(hl&&tm.tex&&S.real)glow(m);mats.push(m);if(!CTJ.has(f))box(m,W,CT,Dp+1/12,0,H+CT/2,1/24);
     if(D.sink){box(steel,Math.min(W-.5,f.t==='vanity'?1.3:2.2),.02,Dp*.55,0,H+CT+.006,0);const fa=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.7,10),steel);fa.position.set(0,H+CT+.35,-Dp/2+.2);fa.userData.fi=i;g.add(fa)}}
   if(f.t==='range'){box(steel,W,H-.1,Dp,0,(H-.1)/2,0);box(dark,W-.02,.1,Dp-.02,0,H-.05,0);box(steel,W,.5,.12,0,H+.25,-Dp/2+.06);box(dark,W*.7,1.1,.02,0,1.1,fz+.01);box(hand,W*.8,.05,.06,0,H-.45,fz+.06);
     [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.03,20),M({color:0x111214}));c.position.set(a*W/4,H+.005,b*Dp/4);c.userData.fi=i;g.add(c)})}
@@ -1354,7 +1367,7 @@ function rebuild(){followWalls();lvElevs();msPrune();
     S.walls.forEach((w,j)=>{if(shown(w))g.add(buildWall(w,j))});
     const f=i===0?buildFloor():buildDeck(i);f&&g.add(f);if(i===0){const fd=buildFdn();fd&&g.add(fd);const dk=buildDecks();dk&&g.add(dk)}
     S.rooms.forEach((m,j)=>{if(!shown(m))return;const o=buildRoom(m,j);o&&g.add(o)});
-    (L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});
+    CTJ=new Set(ctRuns(L.fx).filter(R=>R.items.length>1).flatMap(R=>R.items));(L.fx||[]).forEach((f,j)=>{if(shown(f))g.add(buildFx(f,j))});g.add(buildRunTops(L.fx));CTJ=new Set();
     const il=buildInterior(i);il&&g.add(il);
     if(i===act&&S.dims&&!document.body.classList.contains('pres')&&L.dl.length)g.add(buildDims(L));
     if(i===act&&S.dims&&S.dstr!==false&&!document.body.classList.contains('pres')){const q=buildStrings();if(q)g.add(q)}
@@ -1640,10 +1653,11 @@ function takeoff(){
     if(f.prod){const k=prodName(f.prod)+' ('+FX[f.t].n.toLowerCase()+')',e=fq.ps[k]||(fq.ps[k]={n:0,pr:f.prod.price});e.n++}
     if(f.prod&&f.prod.price!=null){fq.pp+=f.prod.price;fq.pn++}
     else if(f.t==='base'||f.t==='sinkbase')fq.lf.base+=f.w;else if(f.t==='wall')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
-    if(D.sink)fq.n.sink=(fq.n.sink||0)+1;if(D.top)fq.top[f.top]=(fq.top[f.top]||0)+f.w*(f.d+1/12)}));
+    if(D.sink)fq.n.sink=(fq.n.sink||0)+1;}));
+  eachLevel(Lv=>ctRuns((Lv.fx||[]).filter(f=>scopeOf(f)==='new'),true).forEach(R=>{const e=fq.top[R.mat]||(fq.top[R.mat]={a:0,runs:[]});e.a+=R.len*R.depth;e.runs.push(R.len)}));
   if(fq.lf.base){c.cabb=fq.lf.base*R('cabbase');G.int.push(['Base cabinets ('+fmt(fq.lf.base)+')',usd(c.cabb)])}
   if(fq.lf.wall){c.cabw=fq.lf.wall*R('cabwall');G.int.push(['Wall cabinets ('+fmt(fq.lf.wall)+')',usd(c.cabw)])}
-  Object.keys(fq.top).forEach(k=>{const a=fq.top[k];c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft)',usd(c['ct'+k])])});
+  Object.keys(fq.top).forEach(k=>{const a=fq.top[k].a,rn=fq.top[k].runs;c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft; '+(rn.length===1?'one run':rn.length+' runs')+' '+rn.map(fmt).join(', ')+')',usd(c['ct'+k])])});
   const FN={tall:['Tall cabinets','cabtall'],vanity:['Vanities','vanity'],sink:['Sinks and faucets','sink'],toilet:['Toilets','toilet'],tub:['Bathtubs','tub'],shower:['Showers','shower'],range:['Range allowance','range'],fridge:['Refrigerator allowance','fridge'],dw:['Dishwasher allowance','dw']};
   Object.keys(FN).forEach(k=>{const n=fq.n[k];if(!n)return;c['fx'+k]=n*R(FN[k][1]);G.int.push([FN[k][0]+' ('+n+')',usd(c['fx'+k])])});
   if(fq.n.model)G.int.push(['Imported 3D models ('+fq.n.model+')','not priced']);
@@ -3590,7 +3604,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

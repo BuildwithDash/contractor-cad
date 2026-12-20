@@ -1054,6 +1054,21 @@ r = await page.evaluate(() => {
 });
 check(r.L.rails === 3 && r.L.at && r.L.newels === 1 && r.L.bal === r.L.need && r.inside === 0 && r.straight === 0 && r.U.rails === 4 && r.U.newels === 2, 'the guard on the outside of a turn runs on around the landing to the next flight (L: one corner, U: two)', JSON.stringify(r));
 
+// ---- countertop runs ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click();
+  // along the north wall, facing south: base 2 ft, sink base 3 ft, dishwasher 2 ft side by side, then a gap, then a 2 ft base
+  const mk = (t, x, w) => ({ t, x, z: 1.5, r: 0, w, d: 2, h: 34.5 / 12, m: 0, ...(t === 'dw' ? {} : { fin: 'white' }), top: 'quartz' });
+  S.levels[0].fx = [mk('base', 2, 2), mk('sinkbase', 4.5, 3), mk('dw', 7, 2), mk('base', 12, 2)]; c.rebuild();
+  const R = c.ctRuns(S.levels[0].fx), big = R.find(q => q.items.length === 3);
+  let tops = 0, runTop = null; c.root.traverse(o => { if (o.userData.ctrun) { tops++; runTop = o; } });
+  const T = document.getElementById('to').textContent;
+  // a different top or facing breaks the run
+  S.levels[0].fx[2].top = 'laminate'; const split = c.ctRuns(S.levels[0].fx).length;
+  return { runs: R.length, len: big && big.len, depth: big && big.depth, tops, w: runTop && runTop.geometry.parameters.width, x: runTop && runTop.position.x, row: /Quartz countertop \(18\.8 sq ft; 2 runs 7'-0", 2'-0"\)/.test(T), T: (T.match(/Quartz countertop[^$]*?\)/) || [''])[0], split };
+});
+check(r.runs === 2 && Math.abs(r.len - 7) < 1e-9 && Math.abs(r.depth - 25 / 12) < 1e-9 && r.tops === 1 && Math.abs(r.w - 7) < 1e-9 && Math.abs(r.x - 4.5) < 1e-9 && r.row && r.split === 3, 'cabinets and a dishwasher side by side share one countertop; the takeoff lists the runs', r.T);
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

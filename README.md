@@ -142,7 +142,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Items placed near a wall back onto its face; Duplicate beside lines up runs of cabinets; cabinet finishes (painted white, gray, navy, natural wood) and countertops (quartz, laminate, butcher block) with a 1 in front overhang
    - [x] Toilet clearance check against walls: 15 in each side of center and 21 in in front (IRC R307.1)
    - [x] Takeoff: cabinets by the foot, countertops by area, sinks, fixtures and appliance allowances; demolition of existing ones
-   - [ ] Fireplaces, interior doors and trim, corner and filler cabinets, cabinet runs that join into one countertop
+   - [x] Cabinet runs that join into one countertop: items with a top that face the same way, share a back line, height and countertop and stand side by side get one continuous top; the takeoff lists each material's runs. Runs do not turn corners (an L counter is two runs) (tests/regression.mjs)
+   - [ ] Fireplaces, interior doors and trim, corner and filler cabinets
    - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract
