@@ -165,9 +165,11 @@ r = await page.evaluate(() => {
   L.holes = [{ pts: [[5, 5], [9, 5], [9, 9], [5, 9]] }];
   c.rebuild();
   const ray = new THREE.Raycaster(), floorAt = (x, z) => { ray.set(new THREE.Vector3(x, 80, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(c.root.children, true).some(h => h.object.userData.ri !== undefined); };
-  return { lv: S.lv, hole: floorAt(7, 7), beside: floorAt(12, 7) };
+  const ceil = +(document.getElementById('to').textContent.match(/Ceiling drywall, ½ in \(\d+ sheets; (\d+) sq ft/) || [])[1], rooms0 = S.levels[0].rooms.reduce((a, q) => a + Math.abs(c.parea(c.rnet(q))), 0);
+  const T = document.getElementById('to').textContent, m = (T.match(/Upper: (\d+) sq ft net hardwood \(less (\d+) sq ft open to below\)/) || []).slice(1).map(Number);
+  return { lv: S.lv, hole: floorAt(7, 7), beside: floorAt(12, 7), m, net: Math.round(Math.abs(c.parea(c.rnet(L.rooms[0]))) - 16), ceil, ceilExp: Math.round(rooms0 - 16 + Math.abs(c.parea(c.rnet(L.rooms[0])))) };
 });
-check(r.lv > 0 && !r.hole && r.beside, 'an upper room\'s finish floor is cut where the floor is open to below');
+check(r.lv > 0 && !r.hole && r.beside && r.m[1] === 16 && r.m[0] === r.net && Math.abs(r.ceil - r.ceilExp) <= 1, 'an upper room\'s finish floor is cut where the floor is open to below; its flooring and the ceiling below are counted less the opening', JSON.stringify([r.m, r.ceil, r.ceilExp]));
 
 // ---- stair handrails and guards ----
 r = await page.evaluate(() => {

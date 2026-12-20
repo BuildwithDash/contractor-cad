@@ -1163,6 +1163,9 @@ function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<
   // the finish floor is cut where the deck is: open-to-below areas and stairwells from the level below that lie inside the room
   const H=S.lv>0?deckHoles(S.lv).filter(h=>h.every(q=>inPoly(q[0],q[1],P))):[];
   const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001,H),mat);f.receiveShadow=true;f.userData.ri=i;return f}
+/* the area of a room's finish floor: its net area less the openings to below (open areas and stairwells) that lie wholly inside it,
+   which buildRoom() cuts out of the floor */
+function floorCut(m,li){if(!li||!S.levels[li])return 0;const P=rnet(m);return deckHoles(li).filter(h=>h.every(q=>inPoly(q[0],q[1],P))).reduce((a,h)=>a+Math.abs(parea(h)),0)}
 /* the slab follows each closed building outline, out to the outside face of its exterior walls */
 const slabPoly=P=>offsetPoly(P,P.map((p,i)=>-edgeHalfT(p,P[(i+1)%P.length],true)));
 /* ---------- foundations: under the closed building outlines of the first level ----------
@@ -1671,8 +1674,8 @@ function takeoff(){
   let paint=0,nr=0;const multi=S.levels.length>1;
   eachLevel((Lv,li)=>{const wl=S.walls.reduce((a,w)=>a+wlen(w),0),avgH=wl?S.walls.reduce((a,w)=>a+w.h*wlen(w),0)/wl:S.def.h;
     S.rooms.forEach(m=>{const ms=scopeOf(m);if(ms==='demo'){dF+=rarea(m);return}if(ms!=='new'){kept[ms][2]++;return}
-      const k='room'+nr++;c[k]=rarea(m)*R(m.floor)*W('wFloor');paint+=perim(rnet(m))*avgH;
-      G.int.push([(multi?esc(Lv.name)+', ':'')+esc(m.name)+': '+Math.round(rarea(m))+' sq ft net '+FLOORS[m.floor].name.toLowerCase(),usd(c[k])])});
+      const k='room'+nr++,cut=floorCut(m,li),fa=Math.max(0,rarea(m)-cut);c[k]=fa*R(m.floor)*W('wFloor');paint+=perim(rnet(m))*avgH;
+      G.int.push([(multi?esc(Lv.name)+', ':'')+esc(m.name)+': '+Math.round(fa)+' sq ft net '+FLOORS[m.floor].name.toLowerCase()+(cut>.05?' (less '+Math.round(cut)+' sq ft open to below)':''),usd(c[k])])});
     if(li&&Lv.deckA>0&&Lv.fs){kept[Lv.fs][5]=(kept[Lv.fs][5]||0)+1}
     else if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*W('wSheet'));c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
       G.frame.push([esc(Lv.name)+' floor framing, '+fmt(Lv.fd)+' deep ('+Math.round(A)+' sq ft)',usd(c['deck'+li])],['¾ in subfloor ('+n+' sheets)',usd(c['sub'+li])])}
@@ -1707,9 +1710,9 @@ function takeoff(){
   {let bb=0;eachLevel(Lv=>{const rm=Lv.rooms.filter(m=>scopeOf(m)==='new');if(!rm.length)return;rm.forEach(m=>{const P=rnet(m);P.forEach((p,i)=>{const q=P[(i+1)%P.length];bb+=Math.hypot(q[0]-p[0],q[1]-p[1])})});
       Lv.walls.forEach(w=>{if(scopeOf(w)==='demo')return;const ex=!!extSide(w);w.o.forEach(o=>{if(o.type==='door'&&scopeOf(o)!=='demo')bb-=o.w*(ex?1:2)})})});
     if(bb>0){const n=bb*W('wCasing');c.bb=n*R('baseboard');G.int.push(['Baseboard ('+Math.round(n)+' ft, room perimeters less doors)',usd(c.bb)])}}
-  // ceiling drywall: each new room's area, or under a vault the sloped area of the rafter underside (flat where a ceiling height caps it)
+  // ceiling drywall: each new room's area less openings in the floor above, or under a vault the sloped area of the rafter underside (flat where a ceiling height caps it)
   // insulation over the rooms of the level the roof sits on: their flat ceilings, or along the rafters under a vault
-  {let ca=0,cv=0,ti=0;const rl=roofLevel();eachLevel((Lv,i)=>Lv.rooms.filter(m=>scopeOf(m)==='new').forEach(m=>{const hd=headroom(m,i),a=hd?hd.ceil:rarea(m);ca+=a;if(hd)cv+=a;if(i===rl)ti+=a}));
+  {let ca=0,cv=0,ti=0;const rl=roofLevel();eachLevel((Lv,i)=>Lv.rooms.filter(m=>scopeOf(m)==='new').forEach(m=>{const hd=headroom(m,i),a=hd?hd.ceil:Math.max(0,rarea(m)-floorCut(m,i+1));ca+=a;if(hd)cv+=a;if(i===rl)ti+=a}));
     if(ti>0){c.insceil=ti*R('insulceil');G.int.push(['Ceiling insulation under the roof, generic ('+Math.round(ti)+' sq ft)',usd(c.insceil)])}
     if(ca>0){const n=Math.ceil(ca/32*W('wSheet'));c.dryceil=n*R('drywall');G.int.push(['Ceiling drywall, ½ in ('+n+' sheets; '+Math.round(ca)+' sq ft'+(cv?', '+Math.round(cv)+' of it sloped under vaults':'')+')',usd(c.dryceil)])}}if(wn)G.open.push(['Windows ('+wn+')'+pq('window',wn),usd(c.wn)]);
   if(nIn){c.nin=nIn*R('newopen');G.open.push(['New openings cut in existing walls ('+nIn+')',usd(c.nin)])}
@@ -3657,7 +3660,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={setWall,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={setWall,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
