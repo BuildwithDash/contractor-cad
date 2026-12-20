@@ -1189,6 +1189,21 @@ r = await page.evaluate(() => {
 });
 check(r.area && Math.abs(r.area - r.want) < 1e-6 && r.row && r.none, 'a skylight over a flat ceiling gets a plumb shaft from the ceiling to the rafters, counted as drywall; none under a vault', `${r.area && r.area.toFixed(2)} sq ft (hand ${r.want.toFixed(2)}), shaft ${(r.h0 * 12).toFixed(1)}" to ${(r.h1 * 12).toFixed(1)}" deep`);
 
+// ---- dormer front windows ----
+r = await page.evaluate(() => {
+  const c = window.__cad, S = c.S; document.getElementById('sample').click(); S.roof.type = 'gable'; S.roof.sec = {}; S.roof.items = []; const pitch0 = S.pitch; S.pitch = 12; c.rebuild();
+  let s = c.rs()[0]; const V = s.w1 + 3, Y0 = s.ye1 + (V - s.e1) * s.p1, F = 7.25 / 12, d = { x: 15, z: V, w: 5, fh: Y0 - F + 4.5, p: 8, style: 'gable' };
+  S.roof.dorm = [d]; c.rebuild(); const wallsNo = c.dp()[0].walls, win0 = (document.getElementById('to').textContent.match(/Windows(\d+)/) || [])[1];
+  d.ww = 2.5; d.wh = 2.5; c.rebuild(); const P = c.dp()[0], T = document.getElementById('to').textContent;
+  let glass = 0; c.root.traverse(o => { if (o.isMesh && o.userData.di === 0 && o.material && o.material.transparent) glass++; });
+  const out = { win: P.win, sill: P.win && P.win.sill, sillExp: 4.5 - F - .75 - 2.5, cut: wallsNo - P.walls, row: /Dormer windows, generic \(30" × 30" RO\)/.test(T), n0: +win0, n1: +(T.match(/Windows(\d+)/) || [])[1], glass };
+  const j = JSON.stringify(c.toJSON()); c.fromJSON(JSON.parse(j)); out.back = c.S.roof.dorm[0].ww === 2.5 && c.S.roof.dorm[0].wh === 2.5;
+  const d2 = c.S.roof.dorm[0]; d2.wh = 3; c.rebuild(); out.low = c.dp()[0].winErr; d2.wh = 2.5; d2.ww = 4.5; c.rebuild(); out.wide = c.dp()[0].winErr;
+  c.S.pitch = pitch0; return out;
+});
+check(r.win && Math.abs(r.sill - r.sillExp) < 1e-9 && Math.abs(r.cut - 6.25) < 1e-9 && r.row && r.n1 === r.n0 + 1 && r.glass >= 1 && r.back && /sill/.test(r.low || '') && /wider/.test(r.wide || ''),
+  'a dormer can have a front window: head 9 in below the plate, refused when its sill is under 6 in above the roof or it leaves under 6 in each side; counted and priced, saved', JSON.stringify({ sill: r.sill && (r.sill * 12).toFixed(3), n: [r.n0, r.n1] }));
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

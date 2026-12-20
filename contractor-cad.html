@@ -316,6 +316,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="drw">Width (outside of the walls)</label><input id="drw" type="text" autocomplete="off" spellcheck="false">
     <label for="drh">Top of its walls above the floor</label><input id="drh" type="text" autocomplete="off" spellcheck="false">
     <label for="drpi">Roof pitch</label><select id="drpi"></select>
+    <div class="pair"><div><label for="drww">Window RO width (blank: none)</label><input id="drww" type="text" autocomplete="off" spellcheck="false"></div><div><label for="drwh">Window RO height</label><input id="drwh" type="text" autocomplete="off" spellcheck="false"></div></div>
     <p class="note" id="dri" style="margin:4px 0"></p>
     <div class="row"><button id="drdone">Done</button><button id="drdel">Remove</button></div></div>
   <div id="pnp" hidden><h3 id="pnh">Skylight</h3>
@@ -933,7 +934,13 @@ function dormPlace(d){const T=topSec(d.x,d.z);if(!T)return{err:'This dormer is n
   // roofing on the dormer, in sq ft along the slope, and the main roof it replaces
   const roof=d.style==='shed'?(d.w+2*DOV)*(te+DOV)*Math.hypot(1,pd):2*(hw+DOV)*((te+DOV)+(to+DOV))/2*Math.hypot(1,pd),cut=Math.abs(parea(hole))*Math.hypot(1,pm);
   const tk=d.style==='shed'?(d.fh-Y0)/(pm-pd):(d.fh-Y0)/pm,walls=d.w*(d.fh-Y0+F)+(d.style==='shed'?0:hw*hw*pd)+2*tk*(d.fh-Y0)/2;
-  return{s,ax,U,V,low,dir,pm,pd,Y0,top,te,tc,to,yr,hw,tk,hole,roof,cut,walls}}
+  /* the front window, when it has one (d.ww × d.wh rough opening): centered, its head 9 in below the plate (double top plate and a
+     header), at least 6 in of wall each side and its sill at least 6 in above the roof at the front (layout rules, for step flashing
+     and framing; not a code requirement) */
+  let win=null,winErr='';if(d.ww&&d.wh){const y1=d.fh-.75,y0=y1-d.wh;
+    if(d.ww>d.w-1+1e-9)winErr='The window is wider than the dormer allows (its width less 6 in each side).';else if(y0<Y0+.5-1e-9)winErr='The window\'s sill would be '+fmt(Math.max(0,y0-Y0))+' above the roof; keep at least 6 in: lower the window or raise the plate.';
+    else win={u0:U-d.ww/2,u1:U+d.ww/2,y0,y1,sill:y0-Y0}}
+  return{s,ax,U,V,low,dir,pm,pd,Y0,top,te,tc,to,yr,hw,tk,hole,roof,cut,walls:walls-(win?d.ww*d.wh:0),win,winErr}}
 function buildDorms(){const A=dorms();if(!A.length)return null;const g=new THREE.Group();
   A.forEach((d,i)=>{const P=DP[i];if(!P||P.err)return;const hl=S.drsel===d,F=FASCIA,{U,hw,pd,te,to,yr,top,Y0,tk}=P,bk={roof:[],trim:[],wall:[]};
     const Wp=(u,t,y)=>{const v=P.V+P.dir*t;return P.ax?[u,y,v]:[v,y,u]},dn=(()=>{const a=Wp(0,0,0),b=Wp(0,-1,0);return[b[0]-a[0],0,b[2]-a[2]]})(),side=k=>P.ax?[k,0,0]:[0,0,k];
@@ -954,8 +961,13 @@ function buildDorms(){const A=dorms();if(!A.length)return null;const g=new THREE
         poly(bk.trim,[[ue,-DOV,ye-F,0,0],[ue,to,ye-F,1,0],[ue,to,ye,1,1],[ue,-DOV,ye,0,1]],side(k));// eave fascia
         const uc=U+k*hw;poly(bk.wall,[[uc,0,Y0,0,Y0],[uc,0,d.fh,0,d.fh],[uc,tk,d.fh,tk,d.fh]],side(k))});
       poly(bk.wall,[[U-hw,0,d.fh,U-hw,d.fh],[U+hw,0,d.fh,U+hw,d.fh],[U,0,d.fh+hw*pd,U,d.fh+hw*pd]],dn)}
-    poly(bk.wall,[[U-hw,0,Y0-F,U-hw,Y0-F],[U+hw,0,Y0-F,U+hw,Y0-F],[U+hw,0,d.fh,U+hw,d.fh],[U-hw,0,d.fh,U-hw,d.fh]],dn);// front wall
-    const mats={roof:roofSurfMat(hl),trim:trimMat(hl),wall:extMat(P.s.ext,hl)};
+    const Q=(a0,a1,b0,b1)=>poly(bk.wall,[[a0,0,b0,a0,b0],[a1,0,b0,a1,b0],[a1,0,b1,a1,b1],[a0,0,b1,a0,b1]],dn);
+    if(!P.win)Q(U-hw,U+hw,Y0-F,d.fh);// front wall
+    else{const w=P.win,c=3.5/12,e=-.04;Q(U-hw,w.u0,Y0-F,d.fh);Q(w.u1,U+hw,Y0-F,d.fh);Q(w.u0,w.u1,Y0-F,w.y0);Q(w.u0,w.u1,w.y1,d.fh);// front wall around the window
+      bk.glass=[];poly(bk.glass,[[w.u0,.12,w.y0,0,0],[w.u1,.12,w.y0,1,0],[w.u1,.12,w.y1,1,1],[w.u0,.12,w.y1,0,1]],dn);
+      const T=(a0,a1,b0,b1)=>poly(bk.trim,[[a0,e,b0,0,0],[a1,e,b0,1,0],[a1,e,b1,1,1],[a0,e,b1,0,1]],dn);// casing
+      T(w.u0-c,w.u0,w.y0-c,w.y1+c);T(w.u1,w.u1+c,w.y0-c,w.y1+c);T(w.u0,w.u1,w.y1,w.y1+c);T(w.u0,w.u1,w.y0-c,w.y0)}
+    const mats={roof:roofSurfMat(hl),trim:trimMat(hl),wall:extMat(P.s.ext,hl),...(bk.glass?{glass:glassMat()}:{})};
     Object.keys(bk).forEach(key=>{const a=bk[key];if(!a.length){mats[key].dispose();return}const pos=[],uv=[];for(let j=0;j<a.length;j+=2){pos.push(...a[j]);uv.push(...a[j+1])}
       const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
       const m=new THREE.Mesh(geo,mats[key]);m.castShadow=m.receiveShadow=true;m.userData.di=i;g.add(m)})});
@@ -1666,6 +1678,7 @@ function takeoff(){
   const PI=rs==='new'||rs==='existing'?roofItems().map((it,i)=>[it,PEN[i]||{err:1}]).filter(q=>!q[1].err):[],sky=PI.filter(q=>q[0].kind==='sky'),chim=PI.filter(q=>q[0].kind==='chim');
   const DV=rs==='new'||rs==='existing'?dorms().map((d,i)=>[d,DP[i]||{err:1}]).filter(q=>!q[1].err):[];
   const onNew=it=>{const T=topSec(it.x,it.z);return!!T&&RSn.includes(T.s)},cut=RCn?sky.filter(q=>onNew(q[0])).reduce((a,q)=>a+q[0].w*q[0].l,0)+chim.filter(q=>onNew(q[0])).reduce((a,q)=>a+q[1].sq,0)+(rs==='new'?DV.reduce((a,q)=>a+q[1].cut-q[1].roof,0):0):0;
+  const DW=DV.filter(q=>q[1].win);if(DW.length){c.drwin=DW.length*R('window');G.open.push(['Dormer windows, generic ('+DW.map(q=>ins(q[0].ww)+' × '+ins(q[0].wh)+' RO').join(', ')+')',usd(c.drwin)])}
   if(DV.length)G.roof.push(['Dormers ('+DV.length+'): roofing on them '+Math.round(DV.reduce((a,q)=>a+q[1].roof,0))+' sq ft (in the roof area above), main roof cut away '+Math.round(DV.reduce((a,q)=>a+q[1].cut,0))+' sq ft, front and side walls '+Math.round(DV.reduce((a,q)=>a+q[1].walls,0))+' sq ft (not priced)','']);
   if(RCn){const RC=RCn,A=Math.max(0,RC.area-cut),sq=A/100,waste=W(RC.hips||RC.valley?'wRoofCut':'wRoof')-1,M=S.roof.mat,ft=v=>Math.round(v)+' ft',hv=RC.hip+RC.valley;let mrow;
     const osb=Math.ceil(A/32*W('wSheet')),und=Math.ceil(sq*W('wUnder')),drip=Math.ceil((RC.eave+RC.rake+RC.high)*W('wTrim')/10),cap=RC.ridge+RC.hip,trim=(RC.eave+RC.rake+RC.high)*W('wTrim');
@@ -1741,7 +1754,7 @@ function takeoff(){
   if(dO){c.dop=dO*R('demoop');G.demo.push(['Remove doors and windows ('+dO+')',usd(c.dop)]);c.inf=inf*R('infill');G.demo.push(['Infill where they were ('+Math.round(inf)+' sq ft)',usd(c.inf)])}
   if(dSt){c.dst=dSt*R('demostair');G.demo.push(['Remove '+dSt+' stair'+(dSt===1?'':'s')+' (the stairwell is left open)',usd(c.dst)])}
   if(dF){c.dfl=dF*R('demofloor');G.demo.push(['Remove flooring ('+Math.round(dF)+' sq ft)',usd(c.dfl)])}
-  G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr+di],['Windows',wn]);
+  G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr+di],['Windows',wn+DW.length]);
   const kt=k=>{const q=kept[k],nk=RS.filter(s=>secScope(s)===k).length,r=nk&&(nk===RS.length?'the roof':nk+' roof section'+(nk===1?'':'s')),p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),q[4]&&q[4]+' stair'+(q[4]===1?'':'s'),q[5]&&q[5]+' floor framing level'+(q[5]===1?'':'s'),r].filter(Boolean);return p.join(', ')};
   if(kt('existing'))G.sum.push(['Existing to remain, not priced',kt('existing')]);if(kt('out'))G.sum.push(['Not in contract, not priced',kt('out')]);
   const FC=fdnCalc();if(FC){const f=S.fdn,cy=v=>v/27,tot=cy(FC.foot+FC.wall+FC.slab)*W('wConc'),n=Math.ceil(tot*4)/4,rb=Math.ceil(FC.footL*2*1.1);
@@ -2203,7 +2216,7 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 /* rates panel */
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
-const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|di|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
+const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair|fdn)/],['lOpen','Doors and windows',/^(dr|di|wn|nin|drwin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$|dk)/],
   ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|bb$|iguard$|room\d|paint$|cab[bw]$|ct|fx)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
@@ -2761,7 +2774,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,openingWidth:f.t==='fireplace'?f.ow:undefined,openingHeight:f.t==='fireplace'?f.oh:undefined,finish:f.fin,countertop:f.top,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>{const o={a:d.a.slice(),b:d.b.slice(),offset:d.off},R=r=>({wall:L.walls.indexOf(r.w),face:r.f,...(r.o?{opening:r.w.o.indexOf(r.o),at:r.k}:r.e?{end:r.e}:{along:r.x})});if(d.ra&&L.walls.includes(d.ra.w))o.from=R(d.ra);if(d.rb&&L.walls.includes(d.rb.w))o.to=R(d.rb);return o}):undefined,
     stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,turn:q.turn||undefined,landingAt:q.turn&&q.at?q.at:undefined,railLeft:q.rl||undefined,railRight:q.rr||undefined,railHeight:q.rht||undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined,scope:q.scope&&q.scope!=='new'?q.scope:undefined}))})),
-  roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
+  roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),dormers:dorms().length?dorms().map(d=>({x:d.x,z:d.z,width:d.w,wallTop:d.fh,pitch:d.p,style:d.style,window:d.ww&&d.wh?{width:d.ww,height:d.wh}:undefined})):undefined,sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   foundation:S.fdn?{type:S.fdn.type,footingWidth:S.fdn.fw,footingThickness:S.fdn.fth,wallThickness:S.fdn.wt,aboveGrade:S.fdn.rev,frostDepth:S.fdn.frost,floorFramingDepth:S.fdn.ff,basementWallHeight:S.fdn.bh,slabThickness:S.fdn.st}:undefined,
   decks:S.decks&&S.decks.length?S.decks.map(k=>({x0:k.x0,z0:k.z0,x1:k.x1,z1:k.z1,top:k.top,joists:k.joist,spacing:k.sp,decking:k.boards,joistsRun:k.dir||undefined,guard:k.guard||undefined,stairs:k.st?{edge:k.st.edge,width:k.st.w,middle:k.st.c}:undefined,roof:k.roof||undefined,roofPitch:k.roof?k.rp||4:undefined,postHeight:k.roof?k.ph||8:undefined,screened:k.roof&&k.screen?true:undefined})):undefined,
   rates:{...S.rates},
@@ -2790,7 +2803,7 @@ function fromJSON(d){
     if(o.kind==='skylight')roof.items.push({kind:'sky',x,z,w:num(o.width,1,8),l:num(o.length,1,12)});
     else if(o.kind==='chimney')roof.items.push({kind:'chim',x,z,w:num(o.width,1,12),d:num(o.depth,1,12),top:o.top!=null?num(o.top,1,200):null,mat:o.finish==='plaster'?'plaster':'brick'});
     else throw new Error('a roof item is not a skylight or chimney')});
-  if(roof&&Array.isArray(d.roof.dormers))roof.dorm=d.roof.dormers.slice(0,50).map(o=>({x:num(o.x,-1e4,1e4),z:num(o.z,-1e4,1e4),w:num(o.width,2,30),fh:num(o.wallTop,1,60),p:num(o.pitch,1,14),style:o.style==='shed'?'shed':'gable'}));
+  if(roof&&Array.isArray(d.roof.dormers))roof.dorm=d.roof.dormers.slice(0,50).map(o=>({x:num(o.x,-1e4,1e4),z:num(o.z,-1e4,1e4),w:num(o.width,2,30),fh:num(o.wallTop,1,60),p:num(o.pitch,1,14),style:o.style==='shed'?'shed':'gable',...(o.window?{ww:num(o.window.width,1,20),wh:num(o.window.height,1,10)}:{})}));
   if(roof)(Array.isArray(d.roof.sections)?d.roof.sections:[]).forEach(o=>{const k=num(o.index,0,1e4)|0,q={};if(o.type==='gable'||o.type==='hip'||o.type==='shed')q.type=o.type;if(o.high===1||o.high===2)q.high=o.high;
     if(o.pitch!=null)q.pitch=num(o.pitch,1,24);if(o.pitch2!=null)q.pitch2=num(o.pitch2,1,24);if(o.pitche!=null)q.pitche=num(o.pitche,1,24);if(o.roff!=null)q.roff=num(o.roff,-200,200);if(o.ridge==='x'||o.ridge==='z')q.ridge=o.ridge;if(SCOPES[o.scope])q.scope=o.scope;roof.sec[k]=q});
   const parseRooms=A=>(A||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
@@ -3520,11 +3533,14 @@ function dormClick(e){if(!S.roof||!RS.length){msg('Add a roof first.');return}se
   if(P&&P.err){S.roof.dorm.pop();S.drsel=null;$('drp').hidden=true;rebuild();msg('A 5\'-0" gable dormer does not fit there: '+P.err);return}
   showDorm();msg('Dormer added. Set its size and height on the left.')}
 function showDorm(){const d=S.drsel;$('drp').hidden=!d;if(!d)return;const P=DP[dorms().indexOf(d)]||{};
-  $('drs').value=d.style;$('drx').value=fmt(d.x);$('drz').value=fmt(d.z);$('drw').value=fmt(d.w);$('drh').value=fmt(d.fh);$('drpi').value=String(d.p);$('dri').style.color=P.err?'#b45309':'';
-  $('dri').textContent=P.err?P.err:'On a '+Math.round(P.pm*1200)/100+'/12 slope. Front wall '+fmt(d.fh-P.Y0+FASCIA)+' tall where it stands on the roof; its roof runs back '+fmt(P.te)+' up the slope to meet the main roof'+(d.style==='shed'?'':' in two valleys')+'. Roofing on it '+Math.round(P.roof)+' sq ft. Layout geometry: headers, doubled rafters and flashing are not modeled.'}
+  $('drs').value=d.style;$('drx').value=fmt(d.x);$('drz').value=fmt(d.z);$('drw').value=fmt(d.w);$('drh').value=fmt(d.fh);$('drpi').value=String(d.p);$('drww').value=d.ww?fmt(d.ww):'';$('drwh').value=d.wh?fmt(d.wh):'';$('dri').style.color=P.err||P.winErr?'#b45309':'';
+  $('dri').textContent=P.err?P.err:'On a '+Math.round(P.pm*1200)/100+'/12 slope. Front wall '+fmt(d.fh-P.Y0+FASCIA)+' tall where it stands on the roof; its roof runs back '+fmt(P.te)+' up the slope to meet the main roof'+(d.style==='shed'?'':' in two valleys')+'. Roofing on it '+Math.round(P.roof)+' sq ft. '+(P.win?'Window rough opening '+fmt(d.ww)+' × '+fmt(d.wh)+', head '+fmt(P.win.y1)+' above the floor, sill '+fmt(P.win.sill)+' above the roof. ':P.winErr?P.winErr+' ':'No window. ')+'Layout geometry: headers, doubled rafters and flashing are not modeled.'}
 const drSet=(id,f)=>()=>{const d=S.drsel;if(!d)return;const t=$(id).value.trim(),v=parseLen(t);if(f(d,v)===false){msg('Enter a length like 5\'-0", within a sensible range.');showDorm();return}rebuild();showDorm()};
 $('drx').onchange=drSet('drx',(d,v)=>v===null?false:(d.x=q16(v),true));$('drz').onchange=drSet('drz',(d,v)=>v===null?false:(d.z=q16(v),true));
 $('drw').onchange=drSet('drw',(d,v)=>v===null||v<2||v>30?false:(d.w=q16(v),true));$('drh').onchange=drSet('drh',(d,v)=>v===null||v<1||v>60?false:(d.fh=q16(v),true));
+const drWin=k=>()=>{const d=S.drsel;if(!d)return;const t=$(k==='ww'?'drww':'drwh').value.trim();if(!t){delete d.ww;delete d.wh;rebuild();showDorm();return}
+  const v=parseLen(t);if(v===null||v<1||v>(k==='ww'?20:10)){msg('Enter a rough opening size like 2\'-6" or 30".');showDorm();return}d[k]=q16(v);if(!d.ww)d.ww=Math.min(2.5,q16(d.w-1));if(!d.wh)d.wh=3;rebuild();showDorm()};
+$('drww').onchange=drWin('ww');$('drwh').onchange=drWin('wh');
 $('drpi').onchange=()=>{if(S.drsel){S.drsel.p=+$('drpi').value;rebuild();showDorm()}};$('drs').onchange=()=>{if(S.drsel){S.drsel.style=$('drs').value;if(S.drsel.style==='shed'&&S.drsel.p>3)S.drsel.p=2;rebuild();showDorm()}};
 $('drdone').onclick=()=>{S.drsel=null;$('drp').hidden=true;rebuild()};
 $('drdel').onclick=()=>{const A=dorms(),i=A.indexOf(S.drsel);if(i<0)return;A.splice(i,1);S.drsel=null;$('drp').hidden=true;rebuild();msg('Dormer removed.')};
