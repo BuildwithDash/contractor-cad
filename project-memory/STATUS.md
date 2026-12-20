@@ -40,7 +40,8 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 | 2026-12-19 | Scope per roof section; fixed the roof section panel, which never opened because the building section's panel function had the same name (since e1f368b) | Done, tested (124 checks) | 69a723f |
 | 2026-12-19 | Source guard test: no function declared twice, no regex lookbehind (older iPad Safari) | Done (125 checks) | 4bc43c8 |
 | 2026-12-19 | Scope for floor framing per level | Done, tested (126 checks) | 9fd846a |
-| 2026-12-19 | Rails and guards continue around L and U landings; stairwell guard balusters respaced (centers were up to 5.7", leaving more than 4" clear) | Done, tested (127 checks) | this commit |
+| 2026-12-19 | Rails and guards continue around L and U landings; stairwell guard balusters respaced (centers were up to 5.7", leaving more than 4" clear) | Done, tested (127 checks) | 476cfe4 |
+| 2026-12-20 | Countertop runs: one continuous top across side-by-side cabinets and dishwashers; takeoff lists runs | Done, tested (128 checks) | 47b9f96 |
 | 2026-12-19 | Wall lengths on centerline, finished faces or framing faces | Done, tested | 98f06bf |
 | 2026-12-19 | Framing view: plates, studs, kings, jacks, headers, sills, cripples, rafters, ridge board | Done, tested | 44ed48e |
 | 2026-12-19 | Decks: ledger or freestanding, joists, beam, posts, decking, guards, takeoff | Done, tested | 501799d |
