@@ -3422,15 +3422,16 @@ async function ulShow(n){const page=await UL.doc.getPage(n),sv0=UL.saved&&UL.sav
    (page rotation included, through the viewport). Stroked and filled paths give segments with their line weight; curves are
    kept for door swings. Images are measured by the area they cover, which tells a scanned sheet from a CAD export */
 async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await page.getOperatorList();
-  let ctm=v1.transform.slice(),lw=1,dash=0,path=[],img=0,text=0;const st=[],segs=[],curves=[];
+  // the current point and open subpath carry across constructPath operations: pdf.js can split one path into several (a lone moveTo, then its lines)
+  let ctm=v1.transform.slice(),lw=1,dash=0,path=[],img=0,text=0,sp=null,cur=null,start=null;const st=[],segs=[],curves=[];
   const ap=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]],sc=()=>Math.sqrt(Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]));
-  const paint=fill=>{const w=fill?0:Math.max(.01,lw*sc());path.forEach(sp=>{for(let i=1;i<sp.length;i++)segs.push([sp[i-1][0],sp[i-1][1],sp[i][0],sp[i][1],w,fill?1:0,fill?0:dash])});path=[]};
+  const paint=fill=>{const w=fill?0:Math.max(.01,lw*sc());path.forEach(sp=>{for(let i=1;i<sp.length;i++)segs.push([sp[i-1][0],sp[i-1][1],sp[i][0],sp[i][1],w,fill?1:0,fill?0:dash])});path=[];sp=cur=start=null};
   for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
     if(f===O.save)st.push([ctm.slice(),lw,dash]);else if(f===O.restore||f===O.paintFormXObjectEnd){const q=st.pop();if(q){ctm=q[0];lw=q[1];dash=q[2]}}
     else if(f===O.transform)ctm=U.transform(ctm,a);else if(f===O.paintFormXObjectBegin){st.push([ctm.slice(),lw,dash]);if(a&&a[0])ctm=U.transform(ctm,a[0])}
     else if(f===O.setLineWidth)lw=a[0];
     else if(f===O.setDash){const D=Array.isArray(a[0])?a[0]:[];dash=D.some(v=>v>0)&&(D.length===1||D.some((v,j)=>j%2===1&&v>0))?1:0}
-    else if(f===O.constructPath){const ops=a[0],c=a[1];let k=0,sp=null,cur=null,start=null;
+    else if(f===O.constructPath){const ops=a[0],c=a[1];let k=0;
       for(const op of ops){if(op===O.moveTo){cur=ap(c[k],c[k+1]);k+=2;sp=[cur];start=cur;path.push(sp)}
         else if(op===O.lineTo){cur=ap(c[k],c[k+1]);k+=2;if(!sp){sp=[cur];start=cur;path.push(sp)}else sp.push(cur)}
         else if(op===O.curveTo||op===O.curveTo2||op===O.curveTo3){let p1,p2,p3;
@@ -3441,7 +3442,7 @@ async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await
         else if(op===O.rectangle){const x=c[k],y=c[k+1],w=c[k+2],h=c[k+3];k+=4;const r=[ap(x,y),ap(x+w,y),ap(x+w,y+h),ap(x,y+h)];sp=[...r,r[0]];path.push(sp);cur=start=r[0]}}}
     else if(f===O.stroke)paint(false);else if(f===O.closeStroke){path.forEach(sp=>sp.push(sp[0]));paint(false)}
     else if(f===O.fill||f===O.eoFill)paint(true);else if(f===O.fillStroke||f===O.eoFillStroke||f===O.closeFillStroke||f===O.closeEOFillStroke)paint(false);
-    else if(f===O.endPath)path=[];
+    else if(f===O.endPath){path=[];sp=cur=start=null}
     else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintImageMaskXObject)img+=Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]);
     else if(f===O.showText||f===O.showSpacedText)text++}
   const n=segs.filter(q=>Math.hypot(q[2]-q[0],q[3]-q[1])>=2).length,imgF=Math.min(1,img/(v1.width*v1.height));
@@ -4476,7 +4477,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={ulSkew,crownGeo,crownH,pageNotes,schedRead,CASE_W,baseRuns,stairRead,cutFloor,polyAnd,planAngles,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={pdfVec,ulSkew,crownGeo,crownH,pageNotes,schedRead,CASE_W,baseRuns,stairRead,cutFloor,polyAnd,planAngles,setWall,studCount,showDeck,skyShaft,wallGross,wlen,floorCut,headroom,parea,newFx,showFx,hearthExt,ctRuns,roofCalc,pens:()=>PEN,detectWalls,wallDims,dimChains,setDims:L=>{DIMS={list:L};dimList()},wallOffset,wallReach,dimStrings,elevMarks,planShot,fitScale,sheetArea,SCALES,toDXF,cutParts,secDefault,get ecam(){return ECAM},elevCam,elevShot,openSchedule,schedHTML,extSide,wallLayers,refPt,faceZ,houseRoof,porchGeo,wallLenAt,wallFraming,headerD,deckGeo,deckCalc,fdn:()=>fdnCalc(),slabPoly,groundY:()=>ground.position.y,dp:()=>DP,ceilAt,roofUnder,setGclip:()=>{GCLIP=roofSections()},stairGeo,roofHoles,wallEnds,wallT,planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});

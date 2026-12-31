@@ -1436,6 +1436,22 @@ check(r.n30 === 24 && r.got === r.want && r.hdr && r.backers === 8, 'the takeoff
   }
 }
 
+// ---- a path that pdf.js splits across operations ----
+{
+  // pdf.js can hand one path over as several constructPath operations (a lone moveTo, then its lines and closePath, when the operator list is
+  // cut into chunks between them, as on a real foundation plan). The rectangle's four sides must come out, not three sides and a diagonal
+  r = await page.evaluate(async () => {
+    const c = window.__cad, L = window.pdfjsLib, O = L.OPS, ops = [[O.setLineWidth, [1.1]], [O.constructPath, [[O.moveTo], [132.5, 141.64]]],
+      [O.constructPath, [[O.lineTo, O.lineTo, O.lineTo, O.closePath], [132.5, 91, 120.5, 91, 120.5, 141.64]]], [O.eoFillStroke, []]];
+    const fake = { getOperatorList: async () => ({ fnArray: ops.map(q => q[0]), argsArray: ops.map(q => q[1]) }) };
+    const V = await c.pdfVec(fake, { transform: [1, 0, 0, 1, 0, 0], width: 612, height: 792 });
+    return V.segs.map(q => q.slice(0, 4));
+  });
+  const side = (x0, y0, x1, y1) => r.some(q => (Math.abs(q[0] - x0) + Math.abs(q[1] - y0) + Math.abs(q[2] - x1) + Math.abs(q[3] - y1)) < .01);
+  check(r.length === 4 && side(132.5, 141.64, 132.5, 91) && side(120.5, 141.64, 132.5, 141.64) && r.every(q => Math.abs(q[0] - q[2]) < .01 || Math.abs(q[1] - q[3]) < .01),
+    'a rectangle that pdf.js splits into a moveTo and then its lines keeps all four sides, with no diagonal', JSON.stringify(r));
+}
+
 // ---- flattening a photographed sheet ----
 {
   // a 36 x 28 ft rectangle (with a partition at 12 ft) drawn through a perspective, as a phone photo of a sheet would show it.
