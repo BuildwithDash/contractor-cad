@@ -1595,7 +1595,7 @@ $('rs').onchange=e=>{$('rr').disabled=e.target.value==='hip';if(S.roof)setRoof(e
 const money=v=>(+v).toFixed(2).replace(/\.00$/,'');
 /* labor is a percentage of each section's material cost; demolition rates already include the work */
 const LABOR=[['lFrame','Framing',/^(st|rafters$|deck|sub\d|stair)/],['lOpen','Doors and windows',/^(dr|wn|nin)$/],['lExt','Exterior',/^(wsheath$|fin|cext$)/],
-  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx)/]];
+  ['lRoof','Roof',/^(osb|underlay|roofing|cap|valley|drip|fascia|soffit|sky|skyf)$|^ch[fc]?\d/],['lInt','Interior',/^(dry|ins[a-z0-9]|cint$|room\d|paint$|cab[bw]$|ct|fx|base$|crown$)/]];
 function laborOf(c){const rows=[];let total=0;LABOR.forEach(([k,n,re])=>{const m=Object.keys(c).filter(x=>re.test(x)).reduce((a,x)=>a+c[x],0),v=m*R(k)/100;
   if(v>0){total+=v;rows.push([n+' ('+R(k)+'% of '+usd(m)+')',usd(v)])}});return{rows,total}}
 function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]!==q[0]?'<h3>'+q[0]+'</h3>':'')+
