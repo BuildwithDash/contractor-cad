@@ -180,6 +180,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div id="pdfpages" class="thumbs"></div>
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <p class="note" id="pdfk" style="margin:0 0 6px"></p>
+    <div id="pdfnotes" class="note" style="margin:0 0 6px" hidden></div>
     <label class="chk" style="margin:0 0 6px"><input type="checkbox" id="pdfkeep"> Keep this drawing in the project (larger files)</label>
     <div class="row"><label for="pdftag" style="margin:0">Sheet</label><select id="pdftag" aria-label="What this page shows"><option value="">Not tagged</option><option value="plan">Floor plan</option><option value="elev">Elevation</option><option value="sect">Section</option><option value="site">Site plan</option><option value="detail">Details</option><option value="photo">Photos</option><option value="other">Other</option></select>
       <select id="pdflv" aria-label="Level this floor plan shows" hidden></select></div>
@@ -2270,7 +2271,7 @@ function needPdf(){return pdfLib||(pdfLib=new Promise((ok,no)=>{if(window.pdfjsL
   el.onload=()=>{const L=window.pdfjsLib;if(!L)return no(new Error('PDF reader did not load'));L.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';ok(L)};
   el.onerror=()=>{pdfLib=null;no(new Error('could not download the PDF reader. Check your connection'))};document.head.appendChild(el)}))}
 /* UL: the drawing under the plan. ftPerPt maps PDF points (1/72 in on the sheet) to feet; x,z place the sheet's top-left corner */
-const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textContent=UL.name+' · page '+UL.page+' of '+UL.pages;
+const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;notesPanel();$('pdfn').textContent=UL.name+' · page '+UL.page+' of '+UL.pages;
   const inPerFt=1/(UL.ftPerPt*72);
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
@@ -2534,6 +2535,24 @@ function schedApply(ops){const V=UL.vec;if(!V||!V.words)return null;const Sd=sch
   Sd.tags.forEach(t=>{const p=[UL.x+t.x*f,UL.z+t.y*f],k=t.m[0]==='W'?'window':'door';let best=null,bd=4;ops.forEach(o=>{if(o.kind!==k||o.mark)return;const d=Math.hypot(o.c[0]-p[0],o.c[1]-p[1]);if(d<bd){bd=d;best=o}});
     if(best){best.mark=t.m;best.sched=Sd.rows[t.m]||null}});
   return{n,tagged:ops.filter(o=>o.mark).length,sized:ops.filter(o=>o.sched).length,missing:[...new Set(ops.filter(o=>o.mark&&!o.sched).map(o=>o.mark))]}}
+/* notes in a vector page's text that set the model: a roof pitch (6/12), a top-of-plate height and a finished floor elevation.
+   They are offered with a button each; nothing is changed until one is clicked */
+function pageNotes(words0){const W=words0.map(r=>({...r,s:r.s.replace(/[\u2018\u2019\u2032]/g,"'").replace(/[\u201c\u201d\u2033]/g,'"')})).filter(r=>Math.abs(r.dx)>.9),out=[],seen=new Set(),used=new Set();
+  const LEN=/\d+'\s*-?\s*\d+(?:\s+\d+\/\d+)?"|\d+'(?:\s*-?\s*0")?|\d+(?:\s+\d+\/\d+)?"/;
+  W.sort((a,b)=>a.y-b.y||a.x-b.x).forEach(r=>{if(used.has(r))return;let t=r.s,end=r.x+r.w;W.filter(o=>o!==r&&!used.has(o)&&Math.abs(o.y-r.y)<.35*r.fs&&o.x>r.x).sort((a,b)=>a.x-b.x).forEach(o=>{if(o.x-end<=2*r.fs){t+=' '+o.s;end=o.x+o.w;used.add(o)}});
+    const add=(k,v,txt)=>{const key=k+v.toFixed(4);if(!seen.has(key)){seen.add(key);out.push({k,v,txt:txt.trim()})}};
+    const pm=t.match(/(?:^|[^\d\/])(\d{1,2}(?:\.\d+)?)\s*[\/:]\s*12(?![\d\/])/);if(pm&&/PITCH|ROOF|SLOPE/i.test(t)){const v=+pm[1];if(v>0&&v<=24)add('pitch',v,t)}
+    const lm=t.match(LEN),len=lm?parseLen(lm[0].replace(/\s*-\s*/,' ')):null;if(!(len>0))return;
+    if(/T\.?\s*O\.?\s*(?:TOP\s*)?PLATE|TOP OF PLATE|PLATE\s*(?:HT|HEIGHT)|PLT\.?\s*HT|WALL\s*(?:HT|HEIGHT)/i.test(t)&&len>=6&&len<=20)add('plate',len,t);
+    else if(/FIN(?:ISH)?\.?\s*(?:FLR|FLOOR)|F\.\s*F\.|T\.?\s*O\.?\s*SUBFLOOR/i.test(t)&&len<=60)add('floor',len,t)});
+  return out}
+function notesPanel(){const box=$('pdfnotes');box.innerHTML='';const V=UL.vec,N=V&&V.words?pageNotes(V.words):[];box.hidden=!N.length;if(!N.length)return;
+  const h=document.createElement('div');h.textContent='Notes on this page that can set the model (nothing changes until you click):';box.appendChild(h);
+  N.forEach(n=>{const r=document.createElement('div'),b=document.createElement('button');r.textContent='“'+n.txt+'” ';
+    if(n.k==='pitch'){const ok=Number.isInteger(n.v)&&n.v>=3&&n.v<=12;b.textContent=ok?'Use '+n.v+'/12 for the roof':'Pitch '+n.v+'/12 is not offered';b.disabled=!ok;b.onclick=()=>{S.pitch=n.v;$('rp').value=String(n.v);rebuild();msg('Roof pitch set to '+n.v+'/12 from the note on the drawing. Sections with their own pitch keep it.')}}
+    else if(n.k==='plate'){b.textContent='Use '+fmt(n.v)+' for walls on '+LV().name;b.onclick=()=>{S.walls.forEach(w=>w.h=n.v);S.def.h=n.v;rebuild();msg('Walls on '+LV().name+' set to '+fmt(n.v)+' high (top of plate) from the note on the drawing.')}}
+    else{b.textContent='Use '+fmt(n.v)+' as the floor of '+LV().name;b.disabled=S.lv===0;b.onclick=()=>{$('lvel').value=fmt(n.v);$('lvel').onchange({target:$('lvel')})}}
+    r.appendChild(b);box.appendChild(r)})}
 function stairRead(t){const V=UL.vec;if(!V||!V.words)return;const f=UL.ftPerPt,Wp=(x,y)=>[UL.x+x*f,UL.z+y*f],d=STAIR_DIRS[t.dir],ac=[-d[1],d[0]],len=t.len,hw=t.w/2,
     U=q=>(q[0]-t.x)*d[0]+(q[1]-t.z)*d[1],Vv=q=>(q[0]-t.x)*ac[0]+(q[1]-t.z)*ac[1];
   const labs=V.words.filter(r=>/^(UP|DN|DOWN)\b/i.test(r.s.trim())).map(r=>{const c=Wp(r.cx,r.cy);return{up:/^UP/i.test(r.s.trim()),u:U(c),v:Vv(c)}}).filter(l=>l.u>-1.5&&l.u<len+1.5&&Math.abs(l.v)<hw+1)
@@ -2871,7 +2890,7 @@ $('dimclose').onclick=()=>{dimEnd();msg('Dimension check closed.')};
 
 
 /* ---------- levels ---------- */
-function lvSync(){pl.constant=-LV().elev;prevG.position.y=LV().elev;S.start=null;line.visible=false;S.rstart=null;rect.visible=false;ulPlace()}
+function lvSync(){pl.constant=-LV().elev;prevG.position.y=LV().elev;S.start=null;line.visible=false;S.rstart=null;rect.visible=false;ulPlace();if(UL.doc&&UL.vec)notesPanel()}
 function lvPanel(){const sel=$('lvsel');sel.innerHTML=S.levels.map((L,i)=>`<option value="${i}">${esc(L.name)}${i?' · '+fmt(L.elev):''}</option>`).join('');sel.value=String(S.lv);
   const L=LV(),up=S.lv>0;$('lvup').hidden=!up;$('lvall').checked=S.allLv;
   if(up){if(document.activeElement!==$('lvname'))$('lvname').value=L.name;if(document.activeElement!==$('lvel'))$('lvel').value=fmt(L.elev);if(document.activeElement!==$('lvfd'))$('lvfd').value=fmt(L.fd)}
@@ -3067,7 +3086,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={schedRead,CASE_W,baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={pageNotes,schedRead,CASE_W,baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
