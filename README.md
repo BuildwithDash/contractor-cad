@@ -94,7 +94,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Takeoff: cabinets by the foot, countertops by area, sinks, fixtures and appliance allowances; demolition of existing ones
    - [x] Drawer base cabinets (three drawers), blind corner base cabinets (blind panel and door, blind side swappable), and base and wall filler strips down to 1 in wide; all generic typical sizes, priced by the foot with the other cabinets
    - [x] Cabinets and appliances with a countertop that stand side by side (same facing, depth and top height, fronts in line, ends touching within 1/2 in) get one continuous countertop; a range or a gap breaks the run. The countertop area in the takeoff is unchanged (the sum of the units)
-   - [ ] Fireplaces, interior doors and trim; countertops turning a corner (L-shaped runs) as one piece; end overhangs and backsplashes
+   - [x] Painted 3½ in baseboard around every room, along the inside faces of its walls and broken at each door (with 1 in each side for the casing); shown in 3D and hidden in the plan view; listed in the takeoff by the foot with the casing waste factor
+   - [ ] Fireplaces, interior doors, window stools and aprons, crown molding; countertops turning a corner (L-shaped runs) as one piece; end overhangs and backsplashes
    - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract
