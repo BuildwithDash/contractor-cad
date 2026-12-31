@@ -45,7 +45,7 @@ Work follows the priorities in [CLAUDE.md](CLAUDE.md), one feature per commit. A
 
 ### PDF import and 3D reconstruction (current priority)
 
-Tested against a real seven-page plan set (kept out of this repository) whose pages are all scanned or rasterized images, with no text or vector layer.
+Tested against a real seven-page plan set (kept out of this repository) whose pages are all scanned or rasterized images, with no text or vector layer, and against synthetic plans generated for the tests (a 40 × 28 ft house with a 45° corner wall, 6½ in exterior walls, 4½ in partitions, swing doors, windows, dimension strings, hatching and furniture), as a vector page, the same page rotated 90°, and a scanned copy with noise. Vector recognition has not yet been tested on a real architect's CAD export.
 
 1. PDF import, page selection, scale calibration and tracing
    - [x] Import a multi-page PDF (PDF.js, loaded on demand); thumbnails of every page
@@ -57,6 +57,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [ ] Rotate or deskew a page
    - [ ] Tag each page as floor plan, elevation, section, photos or other
 2. Assisted recognition
+   - [x] Tell vector drawings from scanned images: the page's drawing operators are read (lines, curves, fills, line weights, images and the area they cover), and the panel says which kind the page is
+   - [x] Walls from vector lines on vector pages: parallel line pairs 2½ to 14 in apart at any angle (angled walls kept, lines within ¾° of square snapped square), run side by side for at least a foot; hatching (several evenly spaced parallels), thin-lined furniture and single dimension lines are left out or proposed as uncertain; ends are run to the walls they meet so corners and T-junctions join, duplicates are dropped, and each wall is classed exterior or interior (open space on one side) with the usual thickness worked out separately for each. Walls 8 in or thicker are flagged as possible foundation or masonry walls. Page rotation is handled. Scanned pages, and vector pages where nothing is found, fall back to the picture reader below
    - [x] Detect wall lines in raster pages and propose walls for confirmation (likely walls preselected, uncertain ones left for you to pick; walls added this way are flagged "needs check" until confirmed)
    - [x] Detect windows (glazing lines between the wall faces) and doors (gaps between lined-up walls or beside a short stub) in proposed walls; only the width is read from the drawing, so heights and sills are defaults and each opening is flagged "needs check"
    - [x] Detect straight stairs (five or more evenly spaced tread lines of one length) and propose them with their width and tread depth; the direction is not known from a plan, so each detected stair is marked to check

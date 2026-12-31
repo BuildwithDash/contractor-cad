@@ -176,6 +176,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note" id="pdfn" style="margin:0 0 6px"></p>
     <div id="pdfpages" class="thumbs"></div>
     <p class="note" id="pdfs" style="margin:6px 0"></p>
+    <p class="note" id="pdfk" style="margin:0 0 6px"></p>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
@@ -2177,7 +2178,8 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textCont
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
   $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
-  document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page))};
+  document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page));
+  const V=UL.vec;$('pdfk').textContent=!V?'Reading the page…':V.kind==='vector'?'Vector drawing ('+V.n+' lines): walls are read from the drawing\'s own lines.':V.kind==='mixed'?'Vector lines ('+V.n+') over an embedded image: walls are read from the vector lines.':V.kind==='scanned'?'Scanned image: walls are found in the picture, which is less exact. Check each one.':'No drawing found on this page.'};
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,LV().elev+.06,UL.z+h/2);
   m.material.opacity=UL.opacity;m.visible=UL.visible;if(DIMS)dimDraw()}
 function ulDrop(){if(UL.mesh){scene.remove(UL.mesh);UL.mesh.geometry.dispose();UL.mesh.material.map.dispose();UL.mesh.material.dispose();UL.mesh=null}}
@@ -2190,7 +2192,95 @@ async function ulShow(n){const page=await UL.doc.getPage(n),v1=page.getViewport(
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
   const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}));
-  m.renderOrder=5;m.userData.underlay=true;UL.mesh=m;scene.add(m);ulPlace();ulPanel();ulRemember();ulFrame()}
+  m.renderOrder=5;m.userData.underlay=true;UL.mesh=m;scene.add(m);UL.vec=null;UL.pageObj=page;
+  pdfVec(page,v1).then(V=>{if(UL.pageObj===page){UL.vec=V;ulPanel()}}).catch(()=>{if(UL.pageObj===page){UL.vec={kind:'scanned',n:0,segs:[],curves:[],img:1};ulPanel()}});
+  ulPlace();ulPanel();ulRemember();ulFrame()}
+/* ---------- vector geometry straight from the PDF ----------
+   The page's drawing operators are replayed with their transforms, so lines come out in sheet points exactly as drawn
+   (page rotation included, through the viewport). Stroked and filled paths give segments with their line weight; curves are
+   kept for door swings. Images are measured by the area they cover, which tells a scanned sheet from a CAD export */
+async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await page.getOperatorList();
+  let ctm=v1.transform.slice(),lw=1,path=[],img=0,text=0;const st=[],segs=[],curves=[];
+  const ap=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]],sc=()=>Math.sqrt(Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]));
+  const paint=fill=>{const w=fill?0:Math.max(.01,lw*sc());path.forEach(sp=>{for(let i=1;i<sp.length;i++)segs.push([sp[i-1][0],sp[i-1][1],sp[i][0],sp[i][1],w,fill?1:0])});path=[]};
+  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
+    if(f===O.save)st.push([ctm.slice(),lw]);else if(f===O.restore||f===O.paintFormXObjectEnd){const q=st.pop();if(q){ctm=q[0];lw=q[1]}}
+    else if(f===O.transform)ctm=U.transform(ctm,a);else if(f===O.paintFormXObjectBegin){st.push([ctm.slice(),lw]);if(a&&a[0])ctm=U.transform(ctm,a[0])}
+    else if(f===O.setLineWidth)lw=a[0];
+    else if(f===O.constructPath){const ops=a[0],c=a[1];let k=0,sp=null,cur=null,start=null;
+      for(const op of ops){if(op===O.moveTo){cur=ap(c[k],c[k+1]);k+=2;sp=[cur];start=cur;path.push(sp)}
+        else if(op===O.lineTo){cur=ap(c[k],c[k+1]);k+=2;if(!sp){sp=[cur];start=cur;path.push(sp)}else sp.push(cur)}
+        else if(op===O.curveTo||op===O.curveTo2||op===O.curveTo3){let p1,p2,p3;
+          if(op===O.curveTo){p1=ap(c[k],c[k+1]);p2=ap(c[k+2],c[k+3]);p3=ap(c[k+4],c[k+5]);k+=6}else if(op===O.curveTo2){p1=cur;p2=ap(c[k],c[k+1]);p3=ap(c[k+2],c[k+3]);k+=4}else{p1=ap(c[k],c[k+1]);p3=ap(c[k+2],c[k+3]);p2=p3;k+=4}
+          const p0=cur||p1;curves.push([p0,p1,p2,p3,lw*sc()]);if(!sp){sp=[p0];start=p0;path.push(sp)}
+          for(let q=1;q<=8;q++){const t=q/8,u=1-t;sp.push([u*u*u*p0[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*p3[0],u*u*u*p0[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*p3[1]])}cur=p3}
+        else if(op===O.closePath){if(sp&&start)sp.push(start.slice());cur=start}
+        else if(op===O.rectangle){const x=c[k],y=c[k+1],w=c[k+2],h=c[k+3];k+=4;const r=[ap(x,y),ap(x+w,y),ap(x+w,y+h),ap(x,y+h)];sp=[...r,r[0]];path.push(sp);cur=start=r[0]}}}
+    else if(f===O.stroke)paint(false);else if(f===O.closeStroke){path.forEach(sp=>sp.push(sp[0]));paint(false)}
+    else if(f===O.fill||f===O.eoFill)paint(true);else if(f===O.fillStroke||f===O.eoFillStroke||f===O.closeFillStroke||f===O.closeEOFillStroke)paint(false);
+    else if(f===O.endPath)path=[];
+    else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintImageMaskXObject)img+=Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]);
+    else if(f===O.showText||f===O.showSpacedText)text++}
+  const n=segs.filter(q=>Math.hypot(q[2]-q[0],q[3]-q[1])>=2).length,imgF=Math.min(1,img/(v1.width*v1.height));
+  return{segs,curves,img:imgF,text,n,kind:n>=150?(imgF>.5?'mixed':'vector'):imgF>.3?'scanned':n>=20?'vector':'empty'}}
+const pdfUseVec=()=>!!(UL.vec&&(UL.vec.kind==='vector'||UL.vec.kind==='mixed'));
+/* walls from vector lines: parallel line pairs 2 1/2 to 14 in apart (at any angle) that run side by side for at least a foot.
+   Hatching (several evenly spaced parallels), thin furniture lines and single dimension lines are left out or marked uncertain;
+   ends are run on to the walls they meet, duplicates dropped, and each wall is classed exterior or interior by whether open
+   space lies on one side of it */
+function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftPerPt,UL.z+y*UL.ftPerPt],deg=Math.PI/180,bk=th=>Math.round(th/deg*2)%360;
+  const S0=[];V.segs.forEach(q=>{const[x0,y0,x1,y1,w,fl]=q;if(Math.hypot(x1-x0,y1-y0)<pti*3)return;let th=Math.atan2(y1-y0,x1-x0);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-12)th-=Math.PI;
+    if(th<.75*deg||th>Math.PI-.75*deg)th=0;else if(Math.abs(th-Math.PI/2)<.75*deg)th=Math.PI/2;
+    const d=[Math.cos(th),Math.sin(th)],n=[-d[1],d[0]],o=n[0]*(x0+x1)/2+n[1]*(y0+y1)/2,ta=d[0]*x0+d[1]*y0,tb=d[0]*x1+d[1]*y1;S0.push({th,o,t0:Math.min(ta,tb),t1:Math.max(ta,tb),w,fl})});
+  // collinear pieces join (a face broken by a partition meeting it, or drawn in parts)
+  const grp=a=>{const B=new Map();a.forEach(q=>{const k=bk(q.th);if(!B.has(k))B.set(k,[]);B.get(k).push(q)});return B};const M=[];
+  grp(S0).forEach(arr=>{arr.sort((a,b)=>a.o-b.o||a.t0-b.t0);const used=arr.map(()=>false);
+    for(let i=0;i<arr.length;i++){if(used[i])continue;const g={...arr[i]};used[i]=true;let grew=true;
+      while(grew){grew=false;for(let j=i+1;j<arr.length&&arr[j].o-g.o<=pti*.3;j++){const q=arr[j];if(used[j]||Math.abs(q.th-g.th)>.3*deg||q.t0>g.t1+pti*10||q.t1<g.t0-pti*10)continue;
+        g.t0=Math.min(g.t0,q.t0);g.t1=Math.max(g.t1,q.t1);g.w=Math.max(g.w,q.w);g.fl=g.fl||q.fl;used[j]=true;grew=true}}
+      if(g.t1-g.t0>=pti*6)M.push(g)}});
+  const BM=grp(M),cand=[];
+  BM.forEach((arr,k)=>{const pool=arr.concat(BM.get((k+1)%360)||[]).sort((a,b)=>a.o-b.o);
+    pool.forEach((si,i)=>{if(bk(si.th)!==k)return;for(let j=i+1;j<pool.length;j++){const sj=pool[j],dd=sj.o-si.o;if(dd>pti*14)break;if(dd<pti*2.5||Math.abs(sj.th-si.th)>.6*deg)continue;
+      const t0=Math.max(si.t0,sj.t0),t1=Math.min(si.t1,sj.t1),len=t1-t0;if(len<pti*12)continue;
+      // hatching: three or more other parallels close by, running along most of the pair
+      let par=0;for(const q of pool){if(q===si||q===sj||q.o<si.o-3*dd-pti*.1||q.o>sj.o+3*dd+pti*.1)continue;if(Math.min(q.t1,t1)-Math.max(q.t0,t0)>.5*len&&++par>=3)break}if(par>=3)continue;
+      cand.push({th:si.th,o:(si.o+sj.o)/2,d:dd,t0,t1,len,w:Math.min(si.w,sj.w),fl:si.fl&&sj.fl,f0:si.o,f1:sj.o})}})});
+  cand.sort((a,b)=>b.len-a.len||a.d-b.d);const keep=[];
+  cand.forEach(c=>{if(keep.some(q=>Math.abs(q.th-c.th)<1*deg&&Math.min(q.o+q.d/2,c.o+c.d/2)-Math.max(q.o-q.d/2,c.o-c.d/2)>pti*.25&&Math.min(q.t1,c.t1)-Math.max(q.t0,c.t0)>.5*Math.min(c.len,q.len)))return;keep.push(c)});
+  // line weight: walls are drawn heavier than furniture and annotation; thin pairs stay uncertain
+  const ws=keep.filter(c=>c.w>0).map(c=>[c.w,c.len]).sort((a,b)=>a[0]-b[0]);let half=ws.reduce((a,q)=>a+q[1],0)/2,heavy=0;for(const[w,l]of ws){half-=l;if(half<=0){heavy=w;break}}
+  const ks=UL.canvas?UL.canvas.width/UL.ptW:1,un=v=>{const l=Math.hypot(v[0],v[1])||1;return[v[0]/l,v[1]/l]};
+  let walls=keep.map(c=>{const d=[Math.cos(c.th),Math.sin(c.th)],n=[-d[1],d[0]],P=t=>toW(d[0]*t+n[0]*c.o,d[1]*t+n[1]*c.o),w={a:P(c.t0),b:P(c.t1),t:c.d*UL.ftPerPt,len:c.len*UL.ftPerPt,ang:c.th,thin:c.w>0&&heavy>0&&c.w<.6*heavy,vec:c};
+    if(c.th===0)w.px={horiz:true,r0:Math.floor(c.f0*ks)-1,r1:Math.ceil(c.f1*ks)+1,a:Math.round(c.t0*ks),b:Math.round(c.t1*ks)};
+    else if(c.th===Math.PI/2)w.px={horiz:false,r0:Math.floor(-c.f1*ks)-1,r1:Math.ceil(-c.f0*ks)+1,a:Math.round(c.t0*ks),b:Math.round(c.t1*ks)};return w});
+  // run each end on (or back) to the centerline of a wall it meets at an angle
+  for(let pass=0;pass<2;pass++)walls.forEach(p=>['a','b'].forEach(k=>{const e=p[k],o=k==='a'?p.b:p.a,u=un([e[0]-o[0],e[1]-o[1]]);let best=null,bd=Infinity;
+    walls.forEach(q=>{if(q===p)return;const qd=[q.b[0]-q.a[0],q.b[1]-q.a[1]],ql=Math.hypot(qd[0],qd[1])||1,den=u[0]*qd[1]-u[1]*qd[0];if(Math.abs(den)/ql<Math.sin(10*deg))return;
+      const sN=((q.a[0]-e[0])*qd[1]-(q.a[1]-e[1])*qd[0])/den,r=((q.a[0]-e[0])*u[1]-(q.a[1]-e[1])*u[0])/den*ql;
+      if(sN<-(p.t/2+q.t/2+.1)||sN>q.t/2+p.t+.5||r<-q.t-.25||r>ql+q.t+.25)return;if(Math.abs(sN)<bd){bd=Math.abs(sN);best=[e[0]+sN*u[0],e[1]+sN*u[1]]}});
+    if(best){e[0]=best[0];e[1]=best[1]}}));
+  walls.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
+  // ends that nearly meet become one corner
+  const E=[];walls.forEach(p=>E.push(p.a,p.b));E.forEach((e,i)=>E.forEach((f,j)=>{if(j>i&&Math.hypot(e[0]-f[0],e[1]-f[1])<.15){f[0]=e[0];f[1]=e[1]}}));
+  walls=walls.filter(p=>p.len>=1);
+  // duplicates: the same wall found twice (collinear, mostly overlapping) keeps the longer
+  walls.sort((a,b)=>b.len-a.len);walls=walls.filter((p,i)=>!walls.slice(0,i).some(q=>{const d=un([q.b[0]-q.a[0],q.b[1]-q.a[1]]),pd=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]);if(Math.abs(d[0]*pd[1]-d[1]*pd[0])>.02)return false;
+    const off=Math.abs((p.a[0]-q.a[0])*d[1]-(p.a[1]-q.a[1])*d[0]);if(off>Math.max(p.t,q.t)/2)return false;const s0=(p.a[0]-q.a[0])*d[0]+(p.a[1]-q.a[1])*d[1],s1=(p.b[0]-q.a[0])*d[0]+(p.b[1]-q.a[1])*d[1];
+    return Math.min(Math.max(s0,s1),q.len)-Math.max(Math.min(s0,s1),0)>.8*p.len}));
+  // exterior: from just outside one face, rays fanned outward cross no other wall
+  const hit=(P,r,q)=>{const qd=[q.b[0]-q.a[0],q.b[1]-q.a[1]],den=r[0]*qd[1]-r[1]*qd[0];if(Math.abs(den)<1e-9)return false;const sN=((q.a[0]-P[0])*qd[1]-(q.a[1]-P[1])*qd[0])/den,t=((q.a[0]-P[0])*r[1]-(q.a[1]-P[1])*r[0])/den;return sN>0&&t>=-.02&&t<=1.02};
+  walls.forEach(p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]),n=[-d[1],d[0]],m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2];
+    p.ext=[1,-1].some(sg=>{const dir=[n[0]*sg,n[1]*sg],P=[m[0]+dir[0]*(p.t/2+.3),m[1]+dir[1]*(p.t/2+.3)];
+      return[0,-.35,.35].every(a=>{const c=Math.cos(a),sn=Math.sin(a),r=[dir[0]*c-dir[1]*sn,dir[0]*sn+dir[1]*c];return!walls.some(q=>q!==p&&q.len>=2&&!q.thin&&hit(P,r,q))})})});
+  const med=a=>{const v=a.map(p=>p.t).sort((x,y)=>x-y);return v.length?v[v.length>>1]:null},mE=med(walls.filter(p=>p.ext&&!p.thin&&p.len>=3)),mI=med(walls.filter(p=>!p.ext&&!p.thin&&p.len>=3));
+  walls.forEach(p=>{const m=p.ext?mE:mI;p.kind=p.t>=7.75/12?'masonry':'framed';p.likely=!p.thin&&m!=null&&Math.abs(p.t-m)<=1.5/12&&p.len>=3;p.on=p.likely});
+  // raster pass for openings and stairs on the page image, as on scanned sheets
+  const c=UL.canvas,W=c.width,H=c.height,pxd=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);for(let i=0;i<W*H;i++)bin[i]=(pxd[4*i]*.3+pxd[4*i+1]*.59+pxd[4*i+2]*.11)<140?1:0;
+  const ftPerPx=UL.ftPerPt*UL.ptW/W,pxin=1/(ftPerPx*12),toP=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx],stairs=detectStairs(bin,W,H,pxin,ftPerPx,toP);
+  walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2];if(stairs.some(t=>inPoly(m[0],m[1],t.foot))){w.on=false;w.likely=false}});
+  const all=walls.filter(p=>!p.thin);
+  return{list:walls,med:mE!=null?mE*12:mI!=null?mI*12:null,ops:detectOpenings(walls.filter(w=>w.px),bin,W,pxin,ftPerPx,toP),stairs,src:'vector',nExt:all.filter(p=>p.ext).length,nInt:all.filter(p=>!p.ext).length}}
 /* top view fitted to the drawing */
 const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
 /* calibration and placement are remembered per file and page, in the project, without the drawing itself */
@@ -2336,12 +2426,12 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x9333ea,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
-  $('propn').textContent=PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
+  $('propn').textContent=(PROP.src==='vector'?'Read from the drawing\'s vector lines: '+PROP.nExt+' exterior and '+PROP.nInt+' interior. ':'')+PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
     return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple): which end is the bottom is not known from the plan, so check its direction. ':'')+'Click a proposal to include or leave it out.';
   $('propw').hidden=false}
 function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
-  msg('Looking for walls…');setTimeout(()=>{const r=detectWalls();
+  msg('Looking for walls…');setTimeout(()=>{let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.length)r=detectWalls();
     // leave out proposals that repeat walls already drawn
     r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
       t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
@@ -2359,8 +2449,10 @@ $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops
   // walls joined by an accepted door become one wall, so the door has wall on both sides
   const grp=new Map(add.map(p=>[p,[p]]));let skipped=0;ops.forEach(o=>{if(o.stub&&o.on&&grp.has(o.p))grp.set(o.q,[o.q])});
   ops.filter(o=>o.kind==='door').forEach(o=>{if(!grp.has(o.p)||!grp.has(o.q)){skipped++;o.on=false;return}const A=grp.get(o.p),B=grp.get(o.q);if(A===B)return;A.push(...B);B.forEach(p=>grp.set(p,A))});
-  const made=[];new Set(grp.values()).forEach(G=>{const hz=G[0].px.horiz,k=hz?0:1,lo=G.reduce((m,p)=>p.a[k]<m.a[k]?p:m),hi=G.reduce((m,p)=>p.b[k]>m.b[k]?p:m),main=G.reduce((m,p)=>p.len>m.len?p:m);
-    const a=lo.a.slice(),b=hi.b.slice();a[1-k]=b[1-k]=main.a[1-k];const w=newWall(a,b);w.t=main.t;w.chk=G.some(p=>!p.likely);made.push(w);S.walls.push(w)});
+  const made=[];new Set(grp.values()).forEach(G=>{const main=G.reduce((m,p)=>p.len>m.len?p:m),L=Math.hypot(main.b[0]-main.a[0],main.b[1]-main.a[1])||1,d=[(main.b[0]-main.a[0])/L,(main.b[1]-main.a[1])/L];
+    let lo=Infinity,hi=-Infinity;G.forEach(p=>[p.a,p.b].forEach(q=>{const t=(q[0]-main.a[0])*d[0]+(q[1]-main.a[1])*d[1];lo=Math.min(lo,t);hi=Math.max(hi,t)}));
+    const at=t=>[q16(main.a[0]+d[0]*t),q16(main.a[1]+d[1]*t)],a=G.length===1?main.a.slice():at(lo),b=G.length===1?main.b.slice():at(hi);
+    const w=newWall(a,b);w.t=main.t;w.chk=G.some(p=>!p.likely);if(main.kind==='masonry'){w.chk=true;w.cn='Drawn '+inch(main.t*12)+' thick: a foundation or masonry wall? Check the drawing and set its construction.'}made.push(w);S.walls.push(w)});
   let placed=0;ops.filter(o=>o.on).forEach(o=>{let best=null,bd=Infinity;
     S.walls.forEach(w=>{const len=wlen(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len,x=(o.c[0]-w.a[0])*dx+(o.c[1]-w.a[1])*dz,d=Math.abs((o.c[0]-w.a[0])*dz-(o.c[1]-w.a[1])*dx);
       if(x>0&&x<len&&d<=wallT(w)/2+.25&&d<bd){bd=d;best={w,x}}});
