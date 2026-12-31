@@ -177,12 +177,19 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div id="pdfpages" class="thumbs"></div>
     <p class="note" id="pdfs" style="margin:6px 0"></p>
     <p class="note" id="pdfk" style="margin:0 0 6px"></p>
+    <label class="chk" style="margin:0 0 6px"><input type="checkbox" id="pdfkeep"> Keep this drawing in the project (larger files)</label>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
     <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimlist" class="dimlist"></div>
       <div class="row"><button id="dimscale">Set scale from agreeing dimensions</button><button id="dimclose">Close</button></div></div>
-    <div id="propw" hidden><p class="note" id="propn" style="margin:4px 0"></p>
+    <div id="propw" hidden><h2 style="margin:6px 0 2px">Import review</h2><p class="note" id="propn" style="margin:4px 0"></p>
+      <div id="propkey" class="note" style="display:flex;flex-wrap:wrap;gap:2px 10px;margin:2px 0 4px"><span><b style="color:#c2410c">■</b> exterior wall</span><span><b style="color:#f59e0b">■</b> interior wall</span><span><b style="color:#2563eb">■</b> door</span><span><b style="color:#0891b2">■</b> window</span><span><b style="color:#9333ea">■</b> stair</span><span><b style="color:#dc2626">■</b> included, uncertain</span><span><b style="color:#94a3b8">┄</b> left out</span></div>
+      <div class="row" style="flex-wrap:wrap;gap:2px 10px"><label class="chk" style="margin:0"><input type="checkbox" id="pvW" checked> Walls</label><label class="chk" style="margin:0"><input type="checkbox" id="pvD" checked> Doors</label><label class="chk" style="margin:0"><input type="checkbox" id="pvN" checked> Windows</label><label class="chk" style="margin:0"><input type="checkbox" id="pvS" checked> Stairs</label><label class="chk" style="margin:0"><input type="checkbox" id="pvU" checked> Drawing</label></div>
+      <label for="pvo">Drawing opacity</label><input id="pvo" type="range" min="0.1" max="1" step="0.05" value="0.6">
+      <div class="row"><button id="pvlik">Select likely</button><button id="pvall">Select all</button><button id="pvnone">Select none</button></div>
+      <div class="row"><button id="pvarea">Detect again in an area</button></div>
+      <p class="note" style="margin:2px 0 4px">Click a proposal to include or leave it out. Drag a box to include everything inside it; Shift-drag to leave it out. Walls you have already added are kept and not proposed again.</p>
       <div class="row"><button id="propok">Add selected walls</button><button id="propno">Discard</button></div></div>
     <label for="pdfo">Drawing opacity</label><input id="pdfo" type="range" min="0.1" max="1" step="0.05" value="0.6">
     <div class="row"><button id="pdfvis">Hide drawing</button><button id="pdfdel">Remove drawing</button></div>
@@ -786,7 +793,7 @@ function fxCheck(f){if(f.t!=='toilet')return'';const D=fxDir(f),s1=rayFace(f.x,f
 const MODELS={},MUNITS={m:['meters (glTF standard)',3.280839895],cm:['centimeters',.03280839895],mm:['millimeters',.003280839895],in:['inches',1/12],ft:['feet',1]};
 function modelId(u8){let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<u8.length;i++){a=Math.imul(a^u8[i],16777619);b=Math.imul(b^u8[i],2246822519)}return'm'+(a>>>0).toString(36)+(b>>>0).toString(36)+u8.length.toString(36)}
 let idbP=null;
-const idb=()=>idbP||(idbP=new Promise((ok,no)=>{try{const r=indexedDB.open('contractor-cad',2);r.onupgradeneeded=()=>['models','photos'].forEach(n=>{if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n)});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+const idb=()=>idbP||(idbP=new Promise((ok,no)=>{try{const r=indexedDB.open('contractor-cad',3);r.onupgradeneeded=()=>['models','photos','pdfs'].forEach(n=>{if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n)});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
 const idbDo=(mode,fn,store='models')=>idb().then(db=>new Promise((ok,no)=>{const t=db.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>no(t.error)}));
 const modelKeep=(id,M)=>idbDo('readwrite',st=>st.put({name:M.name,bytes:M.bytes},id)).catch(()=>{});
 function modelParse(buf){return new Promise((ok,no)=>{const glb=new Uint8Array(buf,0,Math.min(4,buf.byteLength)).reduce((t,c)=>t+String.fromCharCode(c),'')==='glTF';
@@ -2018,7 +2025,7 @@ function fromJSON(d){
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={};
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal}});
-    UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg}}
+    UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg,keep:d.drawing.keep===true||undefined}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
@@ -2048,14 +2055,18 @@ function applyView(d){const v=d&&d.settings&&d.settings.view;if(!v||typeof v!=='
     const z=+c.zoom,H=+c.height;setCam(!!c.plan);if(c.plan){if(isFinite(H)&&H>.5&&H<5000)PH=H;ocam.zoom=isFinite(z)&&z>.01&&z<100?z:1;resize()}
     cam.position.fromArray(c.position);ctl.target.fromArray(c.target);cam.updateProjectionMatrix();ctl.update();return true}catch(e){return false}}
 function restore(){try{const t=localStorage.getItem(AUTOSAVE);if(!t)return 0;const d=JSON.parse(t);fromJSON(d);return applyView(d)?2:1}catch(e){return 0}}
+/* a drawing kept in a project file opens with it; one kept in this browser comes back with the autosave */
+function pdfFromProject(d){const k=d&&d.drawingFile;if(!k||typeof k.data!=='string'||typeof k.name!=='string')return;try{const t=atob(k.data),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);pdfOpen(k.name.slice(0,200),u)}catch(e){msg('The drawing kept in this project could not be read.')}}
+function pdfFromBrowser(){if(!UL.saved||!UL.saved.keep||UL.doc)return;idbDo('readonly',st=>st.get(UL.saved.file),'pdfs').then(r=>{if(r&&r.bytes&&!UL.doc)pdfOpen(UL.saved.file,new Uint8Array(r.bytes))}).catch(()=>{})}
 const b64=buf=>{const u=new Uint8Array(buf);let t='';for(let i=0;i<u.length;i+=32768)t+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(t)};
 $('save').onclick=()=>{const d=toJSON();(d.photos||[]).forEach(f=>{const P=PHOTOS[f.id];if(P&&P.data)f.data=P.data});const ids=[...new Set(S.levels.flatMap(L=>(L.fx||[]).filter(f=>f.t==='model').map(f=>f.mid)))],have=ids.filter(id=>MODELS[id]&&MODELS[id].bytes);
   if(have.length)d.models=have.map(id=>({id,name:MODELS[id].name,data:b64(MODELS[id].bytes)}));
+  const kd=UL.saved&&UL.saved.keep&&UL.bytes&&UL.name===UL.saved.file;if(kd)d.drawingFile={name:UL.name,data:b64(UL.bytes)};
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='contractor-cad-project.json';a.click();
-  msg('Project saved as contractor-cad-project.json'+(have.length?', with '+have.length+' 3D model'+(have.length>1?'s':''):'')+'.'+(have.length<ids.length?' '+(ids.length-have.length)+' model file'+(ids.length-have.length>1?'s are':' is')+' missing from this browser and not included.':''))};
+  msg('Project saved as contractor-cad-project.json'+(kd?', with the drawing '+UL.name:'')+(have.length?', with '+have.length+' 3D model'+(have.length>1?'s':''):'')+'.'+(have.length<ids.length?' '+(ids.length-have.length)+' model file'+(ids.length-have.length>1?'s are':' is')+' missing from this browser and not included.':''))};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-  f.text().then(t=>{const d=JSON.parse(t);fromJSON(d);if(!applyView(d))frame(false);msg('Opened '+f.name+'.')}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
+  f.text().then(t=>{const d=JSON.parse(t);fromJSON(d);if(!applyView(d))frame(false);msg('Opened '+f.name+'.');pdfFromProject(d)}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
 /* ---------- path tracer ----------
    The model's triangles, materials and textures go to Web Workers. Each worker builds a BVH and traces
    every Nth row: sun light with soft shadows, sky light, diffuse bounces, and glass that tints what passes.
@@ -2194,7 +2205,7 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;$('pdfn').textCont
   const inPerFt=1/(UL.ftPerPt*72);
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
-  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
+  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfkeep').checked=!!(UL.saved&&UL.saved.keep&&UL.saved.file===UL.name);$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
   document.querySelectorAll('#pdfpages button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===UL.page));
   const V=UL.vec;$('pdfk').textContent=!V?'Reading the page…':V.kind==='vector'?'Vector drawing ('+V.n+' lines): walls are read from the drawing\'s own lines.':V.kind==='mixed'?'Vector lines ('+V.n+') over an embedded image: walls are read from the vector lines.':V.kind==='scanned'?'Scanned image: walls are found in the picture, which is less exact. Check each one.':'No drawing found on this page.'};
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,LV().elev+.06,UL.z+h/2);
@@ -2334,8 +2345,9 @@ const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.
 function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,pages:{}});
   s.page=UL.page;s.opacity=UL.opacity;s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal};autosave()}
 $('ipdf').onclick=()=>$('fpdf').click();
-$('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;msg('Reading '+f.name+'…');
-  try{const L=await needPdf(),doc=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+$('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;pdfOpen(f.name,new Uint8Array(await f.arrayBuffer()))};
+async function pdfOpen(fname,bytes){const f={name:fname};msg('Reading '+f.name+'…');
+  try{const L=await needPdf(),doc=await L.getDocument({data:bytes.slice()}).promise;UL.bytes=bytes;
     if(UL.doc)UL.doc.destroy();UL.doc=doc;UL.name=f.name;UL.pages=doc.numPages;UL.page=0;
     const box=$('pdfpages');box.innerHTML='';
     for(let i=1;i<=doc.numPages;i++){const b=document.createElement('button');b.dataset.p=i;b.title='Show page '+i+' under the plan';
@@ -2344,11 +2356,15 @@ $('fpdf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
       b.append(c,'Page '+i);b.onclick=()=>{msg('Showing page '+i+'…');ulShow(i).then(()=>msg('Page '+i+' is under the plan.'+(UL.cal?'':' Calibrate the scale before tracing.')))};box.appendChild(b)}
     const start=UL.saved&&UL.saved.file===f.name&&UL.saved.page||1;UL.opacity=UL.saved&&UL.saved.file===f.name&&UL.saved.opacity||.6;
     await ulShow(Math.min(start,doc.numPages));
+    if(UL.saved&&UL.saved.keep&&UL.saved.file===f.name)pdfKeep(true);
     msg('Opened '+f.name+', '+doc.numPages+' page'+(doc.numPages===1?'':'s')+'. Pick the page to trace, then calibrate its scale from a labeled dimension.')}
-  catch(err){msg('Could not open that PDF: '+err.message+'.')}};
+  catch(err){msg('Could not open that PDF: '+err.message+'.')}}
+const pdfKeep=on=>(on&&UL.bytes?idbDo('readwrite',st=>st.put({bytes:UL.bytes},UL.name),'pdfs'):idbDo('readwrite',st=>st.delete(UL.name),'pdfs')).catch(()=>{});
+$('pdfkeep').onchange=e=>{if(!UL.doc)return;ulRemember();UL.saved.keep=e.target.checked||undefined;pdfKeep(e.target.checked);autosave();
+  msg(e.target.checked?'The drawing ('+(UL.bytes?Math.round(UL.bytes.length/1024)+' KB':'its file')+') is kept in this browser and in saved project files.':'The drawing is no longer kept; only its calibration and placement are saved.')};
 $('pdfo').oninput=e=>{UL.opacity=+e.target.value;ulPlace()};$('pdfo').onchange=()=>ulRemember();
 $('pdfvis').onclick=()=>{UL.visible=!UL.visible;ulPlace();ulPanel()};
-$('pdfdel').onclick=()=>{ulDrop();if(DIMS)dimEnd();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
+$('pdfdel').onclick=()=>{ulDrop();if(DIMS)dimEnd();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.bytes=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
 $('pdfcal').onclick=()=>{if(!UL.mesh)return;setTool('cal');UL.visible=true;ulPlace();ulPanel()};
 $('pdfmove').onclick=()=>{if(!UL.mesh)return;setTool('ulmove');UL.visible=true;ulPlace();ulPanel()};
 function rawPt(e){setRay(e);return ray.ray.intersectPlane(pl,pt)?[pt.x,pt.z]:null}
@@ -2454,38 +2470,63 @@ function detectOpenings(walls,bin,W,pxin,ftPerPx,toW){const ops=[],dk=(horiz,r,c
     const likely=p.likely&&hit>.6*(b-a-1);ops.push({kind:'door',c:at(p,(a+b+1)/2).map(q16),w:q16((b-a-1)*ftPerPx),t:p.t,horiz:P.horiz,p,q:stub,stub:true,likely,on:likely})}
   return ops}
 
-function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geometry.dispose();c.material.dispose()});if(!PROP)return;
-  [true,false].forEach(on=>{const v=[];PROP.list.filter(p=>p.on===on).forEach(p=>{const dx=p.b[0]-p.a[0],dz=p.b[1]-p.a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*p.t/2,nz=dx/L*p.t/2;
+const PCOL={ext:0xc2410c,int:0xf59e0b,door:0x2563eb,window:0x0891b2,stair:0x9333ea,unc:0xdc2626};
+function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geometry.dispose();c.material.dispose()});if(!PROP)return;const V=PROP.vis||(PROP.vis={w:1,d:1,n:1,s:1});
+  const wcol=p=>!p.likely?PCOL.unc:p.ext?PCOL.ext:PCOL.int,keys=[...new Set(PROP.list.filter(p=>p.on).map(wcol))].map(c=>[true,c]).concat([[false,0]]);
+  keys.forEach(([on,col])=>{const v=[];if(V.w)PROP.list.filter(p=>p.on===on&&(!on||wcol(p)===col)).forEach(p=>{const dx=p.b[0]-p.a[0],dz=p.b[1]-p.a[1],L=Math.hypot(dx,dz)||1,nx=-dz/L*p.t/2,nz=dx/L*p.t/2;
       const c=[[p.a[0]+nx,p.a[1]+nz],[p.b[0]+nx,p.b[1]+nz],[p.b[0]-nx,p.b[1]-nz],[p.a[0]-nx,p.a[1]-nz]];
       for(let i=0;i<4;i++){const q=c[i],r=c[(i+1)%4];v.push(q[0],.3,q[1],r[0],.3,r[1])}v.push(p.a[0],.3,p.a[1],p.b[0],.3,p.b[1])});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0xea580c,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.5,gapSize:.35,depthTest:false}));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:col,depthTest:false}):new THREE.LineDashedMaterial({color:0x94a3b8,dashSize:.5,gapSize:.35,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=11;m.frustumCulled=false;propObj.add(m)});
-  [true,false].forEach(on=>{const v=[];PROP.ops.filter(o=>o.on===on).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,an=o.ang!=null?o.ang:o.horiz?0:Math.PI/2,d=[Math.cos(an),Math.sin(an)],n=[-d[1],d[0]],R=(u,w)=>[c[0]+d[0]*u+n[0]*w,c[1]+d[1]*u+n[1]*w],
+  const ocol=o=>!o.likely?PCOL.unc:o.kind==='window'?PCOL.window:PCOL.door,okeys=[...new Set(PROP.ops.filter(o=>o.on).map(ocol))].map(c=>[true,c]).concat([[false,0]]);
+  okeys.forEach(([on,col])=>{const v=[];PROP.ops.filter(o=>o.on===on&&(!on||ocol(o)===col)&&(o.kind==='window'?V.n:V.d)).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,an=o.ang!=null?o.ang:o.horiz?0:Math.PI/2,d=[Math.cos(an),Math.sin(an)],n=[-d[1],d[0]],R=(u,w)=>[c[0]+d[0]*u+n[0]*w,c[1]+d[1]*u+n[1]*w],
       q=[R(-hw,-ht),R(hw,-ht),R(hw,ht),R(-hw,ht)];
       if(o.style){const sy=doorSym({x:0,w:o.w,style:o.style,hinge:o.hinge,swing:o.swing},o.t,0);for(let k=0;k<sy.length;k+=6){const A=R(sy[k]+0,sy[k+2]),B=R(sy[k+3],sy[k+5]);v.push(A[0],.32,A[1],B[0],.32,B[1])}}
       for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];v.push(a[0],.32,a[1],b[0],.32,b[1])}if(o.kind==='door'){v.push(q[0][0],.32,q[0][1],q[2][0],.32,q[2][1],q[1][0],.32,q[1][1],q[3][0],.32,q[3][1])}});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:col,depthTest:false}):new THREE.LineDashedMaterial({color:0x94a3b8,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
-  [true,false].forEach(on=>{const v=[];PROP.stairs.filter(t=>t.on===on).forEach(t=>{const f=t.foot;for(let i=0;i<4;i++){const a=f[i],b=f[(i+1)%4];v.push(a[0],.34,a[1],b[0],.34,b[1])}
+  [true,false].forEach(on=>{const v=[];if(V.s)PROP.stairs.filter(t=>t.on===on).forEach(t=>{const f=t.foot;for(let i=0;i<4;i++){const a=f[i],b=f[(i+1)%4];v.push(a[0],.34,a[1],b[0],.34,b[1])}
       v.push(f[0][0],.34,f[0][1],f[2][0],.34,f[2][1])});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
-    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x9333ea,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
+    const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:PCOL.stair,depthTest:false}):new THREE.LineDashedMaterial({color:0x94a3b8,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
   $('propn').textContent=(PROP.src==='vector'?'Read from the drawing\'s vector lines: '+PROP.nExt+' exterior and '+PROP.nInt+' interior. ':'')+PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
     return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple): which end is the bottom is not known from the plan, so check its direction. ':'')+'Click a proposal to include or leave it out.';
-  $('propw').hidden=false}
-function propEnd(){PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
+  $('propw').hidden=false;$('pvo').value=UL.opacity;$('pvU').checked=UL.visible;$('pvarea').setAttribute('aria-pressed',!!PROP.area)}
+function propEnd(){PBOX=null;rect.visible=false;PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
-  msg('Looking for walls…');setTimeout(()=>{let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.length)r=detectWalls();
-    // leave out proposals that repeat walls already drawn
-    r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
-      t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
+  msg('Looking for walls…');setTimeout(()=>{const r=propRun();
     PROP=r;frame(true,[UL.x,UL.x+UL.ptW*UL.ftPerPt,UL.z,UL.z+UL.ptH*UL.ftPerPt]);setTool('prop');propDraw();
     msg(r.list.length?'Review the proposed walls, then Add selected walls. Nothing is added until you do.':'No walls found on this page. Trace them with Draw wall.')},30)};
-function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
+/* one recognition pass over the page: proposals that repeat walls already in the model are left out, so accepted work is kept */
+function propRun(){let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.length)r=detectWalls();
+    r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
+      t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
+    return r}
+/* review: drag a box to include (or with Shift leave out) everything in it; in area mode the box is detected again */
+let PBOX=null;
+const pIn=(B,q)=>q[0]>=B[0]-1e-6&&q[0]<=B[1]+1e-6&&q[1]>=B[2]-1e-6&&q[1]<=B[3]+1e-6;
+cv.addEventListener('pointerdown',e=>{if(S.tool!=='prop'||!PROP||e.button!==0)return;const p=rawPt(e);if(!p)return;PBOX={p0:p,sx:e.clientX,sy:e.clientY,ex:e.shiftKey,moved:false};ctl.enabled=false;cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!PBOX)return;if(Math.hypot(e.clientX-PBOX.sx,e.clientY-PBOX.sy)>4)PBOX.moved=true;if(!PBOX.moved)return;const p=rawPt(e);if(!p)return;const q=PBOX.p0,a=rg.attributes.position,y=LV().elev+.4;
+  a.setXYZ(0,q[0],y,q[1]);a.setXYZ(1,p[0],y,q[1]);a.setXYZ(2,p[0],y,p[1]);a.setXYZ(3,q[0],y,p[1]);a.needsUpdate=true;rect.visible=true});
+cv.addEventListener('pointerup',e=>{const B0=PBOX;if(!B0)return;PBOX=null;ctl.enabled=true;rect.visible=false;if(!B0.moved||!PROP)return;PROP.skip=true;const p=rawPt(e);if(!p)return;
+  const B=[Math.min(p[0],B0.p0[0]),Math.max(p[0],B0.p0[0]),Math.min(p[1],B0.p0[1]),Math.max(p[1],B0.p0[1])],wIn=w=>pIn(B,w.a)&&pIn(B,w.b),oIn=o=>pIn(B,o.c),sIn=t=>t.foot.every(q=>pIn(B,q));
+  if(PROP.area){PROP.area=false;const r=propRun(),mid=w=>pIn(B,[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2]);
+    const nl=r.list.filter(mid),no=r.ops.filter(oIn),ns=r.stairs.filter(t=>pIn(B,[t.x,t.z]));
+    PROP.list=PROP.list.filter(w=>!mid(w)).concat(nl);PROP.ops=PROP.ops.filter(o=>!oIn(o)).concat(no);PROP.stairs=PROP.stairs.filter(t=>!pIn(B,[t.x,t.z])).concat(ns);propDraw();
+    msg('Detected again inside the box: '+nl.length+' wall'+(nl.length===1?'':'s')+', '+no.length+' opening'+(no.length===1?'':'s')+'. Your choices outside it are kept.');return}
+  const on=!B0.ex;let n=0;if(PROP.vis.w)PROP.list.forEach(w=>{if(wIn(w)){w.on=on;n++}});PROP.ops.forEach(o=>{if(oIn(o)&&(o.kind==='window'?PROP.vis.n:PROP.vis.d)){o.on=on;n++}});if(PROP.vis.s)PROP.stairs.forEach(t=>{if(sIn(t)){t.on=on;n++}});
+  propDraw();msg(n?(on?'Included ':'Left out ')+n+' proposal'+(n===1?'':'s')+' inside the box.':'Nothing proposed is entirely inside that box.')});
+const pvSet=f=>{if(!PROP)return;PROP.list.forEach(w=>w.on=f(w));PROP.ops.forEach(o=>o.on=f(o));PROP.stairs.forEach(t=>t.on=f(t));propDraw()};
+$('pvlik').onclick=()=>{pvSet(x=>!!x.likely);msg('Likely proposals selected; uncertain ones left out.')};$('pvall').onclick=()=>{pvSet(()=>true);msg('Everything proposed is selected. Uncertain proposals show red.')};
+$('pvnone').onclick=()=>{pvSet(()=>false);msg('Nothing selected. Click or box the proposals to include.')};
+[['pvW','w'],['pvD','d'],['pvN','n'],['pvS','s']].forEach(([id,k])=>$(id).onchange=e=>{if(!PROP)return;PROP.vis[k]=e.target.checked?1:0;propDraw()});
+$('pvU').onchange=e=>{UL.visible=e.target.checked;ulPlace();ulPanel()};$('pvo').oninput=e=>{UL.opacity=+e.target.value;ulPlace()};$('pvo').onchange=()=>{ulRemember();ulPanel()};
+$('pvarea').onclick=()=>{if(!PROP)return;PROP.area=!PROP.area;$('pvarea').setAttribute('aria-pressed',PROP.area);msg(PROP.area?'Drag a box around the area to detect again. Proposals outside it keep your choices.':'Area detection cancelled.')};
+function propClick(e){if(PROP&&PROP.skip){PROP.skip=false;return}const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
   PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
     d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
   const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5,an=o.ang!=null?o.ang:o.horiz?0:Math.PI/2,u=(p[0]-o.c[0])*Math.cos(an)+(p[1]-o.c[1])*Math.sin(an),w=-(p[0]-o.c[0])*Math.sin(an)+(p[1]-o.c[1])*Math.cos(an);return Math.abs(u)<=hw&&Math.abs(w)<=ht});
@@ -2808,7 +2849,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
 window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
-resize();setTool('wall');{const r=restore();if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
+resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
 })();
