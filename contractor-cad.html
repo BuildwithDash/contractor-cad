@@ -228,6 +228,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <h2>Selected room</h2>
     <label for="rmn">Name</label><input id="rmn" type="text" maxlength="40" style="width:100%">
     <label for="rmf">Floor finish</label><select id="rmf"></select>
+    <label class="chk"><input type="checkbox" id="rmcr"> Crown molding at the ceiling</label>
     <label for="rmsc">Scope</label><select id="rmsc" class="scope"></select>
     <h3 class="libh">Move or copy</h3>
     <div class="pair"><div><label for="rmdx">Right (− for left)</label><input id="rmdx" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div><div><label for="rmdz">Down the plan (− for up)</label><input id="rmdz" type="text" autocomplete="off" spellcheck="false" placeholder="0&quot;"></div></div>
@@ -888,7 +889,7 @@ const FLOORS={hardwood:{name:'Hardwood',tex:'planks',tile:4,color:0xc9a27a},tile
 const RATES=[
  ['Framing','lf2x4','2×4 lumber','ft',.56],['Framing','lf2x6','2×6 lumber','ft',.85],['Framing','lf2x8','2×8 lumber','ft',1.15],['Framing','rafter','2×8 rafter','ft',1.6],['Framing','hip','2×10 hip rafter','ft',2.4],['Framing','joist','Upper floor framing (joists, rim, hangers)','sq ft',4.5],['Framing','subfloor','¾ in subfloor, 4×8 sheet','each',42],['Framing','stair','Stair (stringers, treads, risers)','each',1200],
  ['Walls','drywall','½ in drywall, 4×8 sheet','each',15.5],['Walls','drywall58','⅝ in drywall, 4×8 sheet','each',18],['Walls','plaster','Stucco finish','sq ft',6.5],['Walls','brick','Brick veneer','sq ft',17],['Walls','siding','Lap siding finish','sq ft',7.5],['Walls','cshingle','Natural cedar shingle siding','sq ft',9.5],['Walls','stone','Adhered stone veneer','sq ft',28],['Walls','paint','Interior paint','sq ft',.9],
- ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','casing','Door and window casing, per face','ft',2.75],['Openings','baseboard','Baseboard, 3½ in, painted','ft',3.25],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
+ ['Openings','door','Door','each',350],['Openings','window','Window','each',480],['Openings','newopen','New opening in an existing wall (header, studs, patching)','each',650],['Openings','casing','Door and window casing, per face','ft',2.75],['Openings','baseboard','Baseboard, 3½ in, painted','ft',3.25],['Openings','crown','Crown molding, 3⅝ in, painted','ft',4.5],['Walls','insul2x4','Batt insulation, 2×4 wall','sq ft',1.1],['Walls','insul2x6','Batt insulation, 2×6 wall','sq ft',1.5],['Walls','insul2x8','Batt insulation, 2×8 wall','sq ft',1.9],['Demolition','demowall','Wall demolition and disposal','sq ft',4],['Demolition','demoop','Remove a door or window','each',85],['Demolition','infill','Infill a removed opening (framing, sheathing, finish)','sq ft',22],['Demolition','demofloor','Remove flooring','sq ft',2.5],['Demolition','demoroof','Strip roofing and dispose','square',120],
  ['Roof','osb','OSB sheathing, 4×8 (walls and roof)','each',24],['Roof','underlay','Synthetic underlayment','square',12],['Roof','shingle','Architectural asphalt shingles','bundle',38],['Roof','shakes','Red cedar shakes','square',450],['Roof','metal','Standing-seam metal','sq ft',9],
  ['Roof','ridgecap','Ridge and hip cap','ft',3],['Roof','skylight','Skylight, generic unit','each',900],['Roof','skyflash','Skylight flashing kit','each',120],['Roof','chimney','Masonry chimney, per ft of height','ft',150],['Roof','chimflash','Chimney step and counter flashing','each',450],['Roof','cricket','Chimney cricket','each',350],['Roof','valley','Valley ice and water membrane','ft',2],['Roof','drip','Drip edge, 10 ft','each',9],
  ['Trim','fascia','Painted 1×8 fascia or rake board','ft',3.5],['Trim','cedar','Red cedar 1×8 fascia or rake board','ft',6.5],['Trim','soffit','Soffit','sq ft',5],
@@ -925,11 +926,22 @@ function baseRuns(m){const P=rnet(m),out=[];if(P.length<3)return out;
         const t=(c[0]-a[0])*u[0]+(c[1]-a[1])*u[1],h=o.w/2+CASE_W;if(t+h>0&&t-h<L)cut.push([t-h,t+h])})});
     cut.sort((p,q)=>p[0]-q[0]);let s0=0;cut.forEach(([c0,c1])=>{if(c0>s0+1/12)out.push({a:s0,b:Math.min(c0,L),p:a,u,n});s0=Math.max(s0,c1)});if(L>s0+1/12)out.push({a:s0,b:L,p:a,u,n})});
   return out}
+/* crown molding: a sprung profile 3 5/8 in high and 2 3/4 in out, swept round the room as rings offset in from the wall faces,
+   so every corner is mitred. It sits under the lowest wall top along the room (the ceiling is taken as the top of the walls) */
+const CROWN=[[0,.302],[.012,.29],[.03,.262],[.055,.23],[.09,.19],[.125,.15],[.16,.11],[.19,.07],[.212,.035],[.229,0]];
+function crownH(m){const P=rnet(m);let h=Infinity;P.forEach((a,i)=>{const b=P[(i+1)%P.length],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  S.walls.forEach(w=>{const L=wlen(w);if(L<1e-6)return;const u=[(w.b[0]-w.a[0])/L,(w.b[1]-w.a[1])/L],t=(mid[0]-w.a[0])*u[0]+(mid[1]-w.a[1])*u[1],off=Math.abs((mid[0]-w.a[0])*u[1]-(mid[1]-w.a[1])*u[0]);
+    if(t>-.1&&t<L+.1&&off<wallT(w)/2+.1)h=Math.min(h,w.h)})});return isFinite(h)?h:S.def.h}
+function crownGeo(m){const P0=rnet(m),P=parea(P0)>0?P0:P0.slice().reverse(),H=crownH(m),R=CROWN.map(([d,y])=>{const Q=offsetPoly(P,P.map(()=>d));return Q.map(q=>[q[0],H-y,q[1]])}),v=[],n=P.length;
+  if(R.some(Q=>Q.length!==n))return null;
+  for(let k=0;k<R.length-1;k++)for(let i=0;i<n;i++){const a=R[k][i],b=R[k][(i+1)%n],c=R[k+1][(i+1)%n],d=R[k+1][i];v.push(...a,...b,...c,...a,...c,...d)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();return g}
 function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<.25)return null;
   const mat=S.real?pbr(F.tex,1/F.tile):new THREE.MeshStandardMaterial({color:new THREE.Color(F.color).multiplyScalar(.68),roughness:1});
   if(m===S.rsel||S.ms.r.has(m)){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
   const f=new THREE.Mesh(slabGeo(parea(P)>0?P:P.slice().reverse(),.04,.04+i*.001),mat);f.receiveShadow=true;f.userData.ri=i;
-  const R=baseRuns(m);if(!R.length)return f;const g=new THREE.Group();g.add(f);const bm=new THREE.MeshStandardMaterial({color:0xf4f2ec,roughness:.45});
+  const R=baseRuns(m);if(!R.length&&!m.crown)return f;const g=new THREE.Group();g.add(f);const bm=new THREE.MeshStandardMaterial({color:0xf4f2ec,roughness:.45});
+  if(m.crown){const cg=crownGeo(m);if(cg){const c=new THREE.Mesh(cg,new THREE.MeshStandardMaterial({color:0xf4f2ec,roughness:.45,side:THREE.DoubleSide}));c.receiveShadow=true;c.raycast=()=>{};c.userData.planHide=true;c.userData.crown=true;c.visible=cam!==ocam;g.add(c)}}
   R.forEach(r=>{const L=r.b-r.a,c=(r.a+r.b)/2,x=r.p[0]+r.u[0]*c+r.n[0]*BASE_T/2,z=r.p[1]+r.u[1]*c+r.n[1]*BASE_T/2,b=new THREE.Mesh(new THREE.BoxGeometry(L,BASE_H,BASE_T),bm);
     b.position.set(x,.045+BASE_H/2,z);b.rotation.y=-Math.atan2(r.u[1],r.u[0]);b.castShadow=false;b.receiveShadow=true;b.raycast=()=>{};b.userData.planHide=true;b.visible=cam!==ocam;g.add(b)});
   return g}
@@ -1184,10 +1196,10 @@ function takeoff(){
   chim.forEach(([it,P],j)=>{c['ch'+j]=P.top*R('chimney');G.roof.push(['Chimney '+(j+1)+': '+ins(it.w)+' × '+ins(it.d)+', '+fmt(P.top)+' tall above the first floor',usd(c['ch'+j])]);
     if(P.through){c['chf'+j]=R('chimflash');G.roof.push(['Chimney '+(j+1)+' flashing',usd(c['chf'+j])])}
     if(P.cricket){c['chc'+j]=R('cricket');G.roof.push(['Chimney '+(j+1)+' cricket (wider than 30" across the slope)',usd(c['chc'+j])])}});
-  let paint=0,nr=0,bb=0;const multi=S.levels.length>1;
+  let paint=0,nr=0,bb=0,cr=0;const multi=S.levels.length>1;
   eachLevel((Lv,li)=>{const wl=S.walls.reduce((a,w)=>a+wlen(w),0),avgH=wl?S.walls.reduce((a,w)=>a+w.h*wlen(w),0)/wl:S.def.h;
     S.rooms.forEach(m=>{const ms=scopeOf(m);if(ms==='demo'){dF+=rarea(m);return}if(ms!=='new'){kept[ms][2]++;return}
-      const k='room'+nr++;c[k]=rarea(m)*R(m.floor)*W('wFloor');paint+=perim(rnet(m))*avgH;bb+=baseRuns(m).reduce((t,r)=>t+r.b-r.a,0);
+      const k='room'+nr++;c[k]=rarea(m)*R(m.floor)*W('wFloor');paint+=perim(rnet(m))*avgH;bb+=baseRuns(m).reduce((t,r)=>t+r.b-r.a,0);if(m.crown)cr+=perim(rnet(m));
       G.int.push([(multi?esc(Lv.name)+', ':'')+esc(m.name)+': '+Math.round(rarea(m))+' sq ft net '+FLOORS[m.floor].name.toLowerCase(),usd(c[k])])});
     if(li&&Lv.deckA>0){const A=Lv.deckA,n=Math.ceil(A/32*W('wSheet'));c['deck'+li]=A*R('joist');c['sub'+li]=n*R('subfloor');
       G.frame.push([esc(Lv.name)+' floor framing, '+fmt(Lv.fd)+' deep ('+Math.round(A)+' sq ft)',usd(c['deck'+li])],['¾ in subfloor ('+n+' sheets)',usd(c['sub'+li])])}
@@ -1195,6 +1207,7 @@ function takeoff(){
       G.frame.push(['Stair from '+esc(Lv.name)+': '+Gs.n+' risers at '+ins(Gs.rh)+', '+(Gs.n-1)+' treads at '+ins(Gs.t)+', '+fmt(s.w)+' wide, run '+fmt(Gs.run),usd(c['stair'+li+'_'+k])])})});
   if(nr){c.paint=paint*R('paint');G.int.push(['Interior paint ('+Math.round(paint)+' sq ft)',usd(c.paint)])}
   if(bb){c.base=bb*W('wCasing')*R('baseboard');G.int.push(['Baseboard ('+Math.round(bb*W('wCasing'))+' ft, broken at doors)',usd(c.base)])}
+  if(cr){c.crown=cr*W('wCasing')*R('crown');G.int.push(['Crown molding ('+Math.round(cr*W('wCasing'))+' ft, room perimeters)',usd(c.crown)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
   const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
   const ctl=new Map();eachLevel(Lv=>ctl.set(Lv,ctRuns((Lv.fx||[]).filter(f=>scopeOf(f)==='new'))));
@@ -1640,9 +1653,10 @@ function showRates(){$('rates').innerHTML=RATES.map((q,i)=>(i===0||RATES[i-1][0]
 $('rreset').onclick=()=>{S.rates={...DEFAULT_RATES};showRates();takeoff();autosave();msg('Rates reset to the defaults.')};
 showRates();
 $('rmf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
-function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmsc').value=scopeOf(m)}rebuild()}
+function setRoom(m){S.rsel=m;$('roomp').hidden=!m;if(m){$('rmn').value=m.name;$('rmf').value=m.floor;$('rmcr').checked=!!m.crown;$('rmsc').value=scopeOf(m)}rebuild()}
 $('rmn').oninput=e=>{if(S.rsel){S.rsel.name=e.target.value.trim()||'Room';takeoff();buildLabels();autosave()}};
 $('rmf').onchange=e=>{if(S.rsel){S.rsel.floor=e.target.value;rebuild()}};
+$('rmcr').onchange=e=>{if(S.rsel){if(e.target.checked)S.rsel.crown=true;else delete S.rsel.crown;rebuild()}};
 document.querySelectorAll('select.scope').forEach(el=>el.innerHTML=Object.keys(SCOPES).map(k=>`<option value="${k}">${SCOPES[k]}</option>`).join(''));
 const setScope=(x,v)=>{if(!x)return;if(v==='new')delete x.scope;else x.scope=v;rebuild()};
 $('swsc').onchange=e=>{setScope(S.wsel,e.target.value);showWall()};$('osc').onchange=e=>{setScope(S.sel,e.target.value);showSel()};
@@ -2044,7 +2058,7 @@ let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const n
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
 const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,checkNote:w.chk&&w.cn||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,checkNote:o.chk&&o.cn||undefined,mark:o.mark||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined,style:o.type==='door'&&o.style||undefined,hinge:o.type==='door'&&o.hinge===1?1:undefined,swing:o.type==='door'&&o.swing===-1?-1:undefined}))}));
-const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
+const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,crown:m.crown||undefined,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   settings:{snap:S.snap,showDimensions:S.dims,newWall:{height:S.def.h,framing:S.def.frame,interiorFinish:S.def.int,exteriorFinish:S.def.ext},roofPitch:S.pitch,roofOverhang:S.over,
@@ -2086,7 +2100,7 @@ function fromJSON(d){
   const parseRooms=A=>(A||[]).map(m=>{if(!FLOORS[m.floor])throw new Error('a room has an unknown floor finish');
     let P;if(Array.isArray(m.points)){P=m.points.map(pt);if(P.length<3)throw new Error('a room has fewer than 3 corners');if(parea(P)<0)P.reverse()}
     else{const x0=num(m.x0,-1e4,1e4),z0=num(m.z0,-1e4,1e4),x1=num(m.x1,-1e4,1e4),z1=num(m.z1,-1e4,1e4);if(x1<=x0||z1<=z0)throw new Error('a room has no area');P=rectPts(x0,z0,x1,z1)}
-    if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P,scope:scp(m.scope)}});
+    if(Math.abs(parea(P))<1e-6)throw new Error('a room has no area');return{name:String(m.name||'Room').slice(0,40),floor:m.floor,pts:P,scope:scp(m.scope),...(m.crown===true?{crown:true}:{})}});
   const poly=A=>{if(!Array.isArray(A))throw new Error('an opening in a floor has no corners');const P=A.map(pt);if(P.length<3||Math.abs(parea(P))<1e-6)throw new Error('an opening in a floor has no area');return parea(P)>0?P:P.reverse()};
   const levels=Array.isArray(d.levels)&&d.levels.length?d.levels.slice(0,20).map((q,i)=>({...newLevel(String(q.name||'Level '+(i+1)).slice(0,40),i?num(q.elevation,-50,500):0,i?num(q.floorDepth,0,5):0),
       auto:i?q.followBelow!==false:true,fx:(q.fixtures||[]).slice(0,2000).map(f=>{if(!FX[f.type])throw new Error('a fixture has an unknown type ('+f.type+')');const D=FX[f.type];
@@ -3096,7 +3110,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={pageNotes,schedRead,CASE_W,baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={crownGeo,crownH,pageNotes,schedRead,CASE_W,baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
