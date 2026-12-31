@@ -198,6 +198,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <p class="note" id="oprodi" style="margin:4px 0 0"></p>
     <label for="os">Rough sill height</label><input id="os" type="text" autocomplete="off" spellcheck="false">
     <label for="osc">Scope</label><select id="osc" class="scope"></select>
+    <div id="odoor"><label for="ost">Door style</label><select id="ost"><option value="swing">Swing door</option><option value="double">Double door</option><option value="sliding">Sliding door</option><option value="pocket">Pocket door</option><option value="bifold">Bifold door</option><option value="opening">Opening, no door</option></select>
+      <div class="row"><button id="ohf">Flip hinge side</button><button id="oswf">Flip swing side</button></div><p class="note" style="margin:2px 0 0">The plan view shows the swing.</p></div>
     <div id="ochk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing. Its width was measured on the drawing; its height and sill are defaults. Check them against the plans.</p><div class="row"><button id="sook">Mark as checked</button></div></div>
     <div class="row"><button id="odel">Delete</button><button id="odone">Done</button></div>
   </div>
@@ -521,9 +523,19 @@ const grassMap=T('grass',100);
 const wlen=w=>Math.hypot(w.b[0]-w.a[0],w.b[1]-w.a[1]);
 /* openings: w and h are the rough opening (the framed hole); uw and uh the unit, the outside of the manufacturer's frame.
    New openings are generic: rough opening in inches, unit 1/2 in smaller each way */
+const DSTYLE=['swing','double','sliding','pocket','bifold','opening'];
 const newOp=(type,ro_w,ro_h,sill)=>({type,w:ro_w/12,h:ro_h/12,uw:(ro_w-.5)/12,uh:(ro_h-.5)/12,sill});
 const unitFill=o=>{if(!(o.uw>0)||o.uw>o.w)o.uw=Math.max(o.w-1/24,o.w/2);if(!(o.uh>0)||o.uh>o.h)o.uh=Math.max(o.h-1/24,o.h/2)};
 const trimOpMat=()=>new THREE.MeshStandardMaterial({color:S.real?0xf3f1ec:0xeef2f3,roughness:.6});
+/* a door's plan symbol in the wall's own frame (x along the wall from its start, z toward the wall's left side) */
+function doorSym(o,t,y){const v=[],x0=o.x-o.w/2,x1=o.x+o.w/2,s=o.swing===-1?-1:1,st=o.style||'swing',L=(a,b,c,e)=>v.push(a,y,b,c,y,e);
+  const leaf=(hx,dir,r)=>{const z=s*t/2;L(hx,z,hx,z+s*r);let px=hx,pz=z+s*r;for(let k=1;k<=12;k++){const a=k/12*Math.PI/2,nx=hx+dir*r*Math.sin(a),nz=z+s*r*Math.cos(a);L(px,pz,nx,nz);px=nx;pz=nz}};
+  if(st==='swing'){if(o.hinge===1)leaf(x1,-1,o.w);else leaf(x0,1,o.w)}
+  else if(st==='double'){leaf(x0,1,o.w/2);leaf(x1,-1,o.w/2)}
+  else if(st==='sliding'){const k=o.w*.55;L(x0,t/6,x0+k,t/6);L(x1-k,-t/6,x1,-t/6)}
+  else if(st==='pocket'){const into=o.hinge===1?1:-1,e=into<0?x0:x1;L(x0,0,x1,0);for(let k=0;k<6;k++){const a=e+into*o.w*k/6,b=e+into*o.w*(k+.5)/6;L(a,0,b,0)}}
+  else if(st==='bifold'){const n=4,z=s*t/2;for(let k=0;k<n;k++){const a=x0+o.w*k/n,b=x0+o.w*(k+1)/n;L(a,z+(k%2?s*o.w/8:0),b,z+(k%2?0:s*o.w/8))}}
+  return v}
 function buildWall(w,i){
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H);sh.closePath();
@@ -544,7 +556,9 @@ function buildWall(w,i){
     add(fm,fw,o.uh,dep,o.x-o.uw/2+fw/2,cy);add(fm,fw,o.uh,dep,o.x+o.uw/2-fw/2,cy);add(fm,o.uw-2*fw,fw,dep,o.x,y0+o.uh-fw/2);
     if(!d)add(fm,o.uw-2*fw,fw,dep,o.x,y0+fw/2);
     const leaf=add(d?doorMat():glassMat(),o.uw-2*fw,o.uh-(d?1:2)*fw,d?1.75/12:.05,o.x,d?y0+(o.uh-fw)/2:cy);
-    if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}});
+    if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}
+    if(d){const v=doorSym(o,t,H+.05);if(v.length){const gs=new THREE.BufferGeometry();gs.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+      const ls=new THREE.LineSegments(gs,new THREE.LineBasicMaterial({color:sel?0xd97706:0x1f2a30}));ls.userData.planOnly=true;ls.visible=cam===ocam;ls.raycast=()=>{};grp.add(ls)}}});
   grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
 }
 function bbox(){let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}));return[x0,x1,z0,z1]}
@@ -867,7 +881,7 @@ function buildFloor(){
 /* selected opening panel (move tool) */
 const ownerOf=o=>S.walls.find(w=>w.o.includes(o));
 function showSel(){const o=S.sel&&ownerOf(S.sel)?S.sel:null;S.sel=o;$('selp').hidden=!o;if(!o)return;
-  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door';$('osc').value=scopeOf(o);$('ochk').hidden=!o.chk;showProd(o)}
+  $('selh').textContent='Selected '+oname(o);$('oo').value=fmt(o.x-o.w/2);$('uw').value=fmt(o.uw);$('uh').value=fmt(o.uh);$('ow').value=fmt(o.w);$('oh').value=fmt(o.h);$('os').value=fmt(o.sill);$('os').disabled=o.type==='door';$('osc').value=scopeOf(o);$('ochk').hidden=!o.chk;$('odoor').hidden=o.type!=='door';if(o.type==='door')$('ost').value=o.style||'swing';showProd(o)}
 function setSel(o){S.sel=o;showSel();rebuild()}
 function resizeSel(){const o=S.sel,w=o&&ownerOf(o);if(!w)return;
   const n={type:o.type,uw:parseLen($('uw').value),uh:parseLen($('uh').value),w:parseLen($('ow').value),h:parseLen($('oh').value),sill:o.type==='door'?0:parseLen($('os').value)},edge=parseLen($('oo').value);
@@ -1384,6 +1398,9 @@ $('swl').onchange=e=>{const w=S.wsel;if(!w)return;const L=parseLen(e.target.valu
   w.b=nb;rebuild();showWall();msg('Wall is now '+fmt(L)+(moved.length?'. '+moved.length+' connected wall'+(moved.length===1?'':'s')+' moved with it.':'.'))};
 $('swflip').onclick=()=>{if(S.wsel){wset('flip',!S.wsel.flip);msg('Exterior side flipped.')}};
 $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.indexOf(w),1);S.wsel=null;$('wallp').hidden=true;rebuild();msg('Wall deleted.')};
+$('ost').onchange=e=>{const o=S.sel;if(!o||o.type!=='door')return;o.style=e.target.value==='swing'?undefined:e.target.value;rebuild();msg('Door style: '+e.target.selectedOptions[0].textContent.toLowerCase()+'.')};
+$('ohf').onclick=()=>{const o=S.sel;if(!o||o.type!=='door')return;o.hinge=o.hinge===1?0:1;rebuild();msg('Hinge moved to the other side.')};
+$('oswf').onclick=()=>{const o=S.sel;if(!o||o.type!=='door')return;o.swing=o.swing===-1?1:-1;rebuild();msg('The door now swings to the other side of the wall.')};
 $('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
 $('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;delete S.wsel.cn;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
@@ -1939,7 +1956,7 @@ $('aoc').checked=S.ao;$('aoc').onchange=e=>{S.ao=e.target.checked;if(!S.ao)aoDro
 let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const now=performance.now();walkStep(Math.min(.1,(now-lastT)/1000));lastT=now;ctl.update();renderer.render(scene,cam);aoRender();placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
-const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,checkNote:w.chk&&w.cn||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
+const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,checkNote:w.chk&&w.cn||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined,style:o.type==='door'&&o.style||undefined,hinge:o.type==='door'&&o.hinge===1?1:undefined,swing:o.type==='door'&&o.swing===-1?-1:undefined}))}));
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
@@ -1970,7 +1987,7 @@ function fromJSON(d){
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const parseWalls=A=>{if(!Array.isArray(A))throw new Error('a level has no wall list');return A.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
     scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,...(w.needsCheck&&typeof w.checkNote==='string'?{cn:w.checkNote.slice(0,300)}:{}),o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
-    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined}})}))};
+    return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined,...(o.type==='door'?{style:DSTYLE.includes(o.style)&&o.style!=='swing'?o.style:undefined,hinge:o.hinge===1?1:0,swing:o.swing===-1?-1:1}:{})}})}))};
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null,items:[],scope:scp(d.roof.scope)};
   if(roof)(Array.isArray(d.roof.items)?d.roof.items:[]).slice(0,200).forEach(o=>{const x=num(o.x,-1e4,1e4),z=num(o.z,-1e4,1e4);
@@ -2223,6 +2240,36 @@ async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await
     else if(f===O.showText||f===O.showSpacedText)text++}
   const n=segs.filter(q=>Math.hypot(q[2]-q[0],q[3]-q[1])>=2).length,imgF=Math.min(1,img/(v1.width*v1.height));
   return{segs,curves,img:imgF,text,n,kind:n>=150?(imgF>.5?'mixed':'vector'):imgF>.3?'scanned':n>=20?'vector':'empty'}}
+/* a gap 18 in to 12 ft long between two pieces of the same wall line is an opening. Inside it: one arc about a jamb is a swing
+   door (the arc's centre is the hinge, the side it bulges to is the swing), two arcs from both jambs a double door, lines along
+   the wall across the whole gap a window, two shorter overlapping lines a sliding door, a line running on into the wall a pocket
+   door. A gap with nothing drawn is proposed as an opening with no door, unselected */
+function vecOpenings(walls,V,pti,toW){const deg=Math.PI/180,ops=[],W=walls.filter(w=>w.vec&&!w.thin),un=v=>{const l=Math.hypot(v[0],v[1])||1;return[v[0]/l,v[1]/l]};
+  const crv=V.curves.map(([p0,p1,p2,p3])=>{const t0=un([p1[0]-p0[0],p1[1]-p0[1]]),t3=un([p3[0]-p2[0],p3[1]-p2[1]]),n0=[-t0[1],t0[0]],n3=[-t3[1],t3[0]],den=n0[0]*n3[1]-n0[1]*n3[0];
+    if(Math.abs(den)<1e-6)return null;const k=((p3[0]-p0[0])*n3[1]-(p3[1]-p0[1])*n3[0])/den,C=[p0[0]+n0[0]*k,p0[1]+n0[1]*k],r=Math.hypot(p0[0]-C[0],p0[1]-C[1]),r3=Math.hypot(p3[0]-C[0],p3[1]-C[1]);
+    if(!(r>0)||Math.abs(r-r3)>.08*r)return null;const m=[.125*p0[0]+.375*p1[0]+.375*p2[0]+.125*p3[0],.125*p0[1]+.375*p1[1]+.375*p2[1]+.125*p3[1]];return{C,r,m}}).filter(Boolean);
+  W.forEach(p=>W.forEach(q=>{if(p===q)return;const a=p.vec,b=q.vec;if(Math.abs(a.th-b.th)>.3*deg||Math.abs(a.o-b.o)>pti*1.5||Math.abs(a.d-b.d)>pti)return;
+    const g0=a.t1,g1=b.t0,g=g1-g0;if(g<pti*18||g>pti*144)return;
+    // the nearest piece after p on this line must be q
+    if(W.some(r=>r!==p&&r!==q&&Math.abs(r.vec.th-a.th)<=.3*deg&&Math.abs(r.vec.o-a.o)<=pti*1.5&&r.vec.t0>=g0-pti&&r.vec.t0<g1-pti))return;
+    const d=[Math.cos(a.th),Math.sin(a.th)],n=[-d[1],d[0]],T=v=>d[0]*v[0]+d[1]*v[1],N=v=>n[0]*v[0]+n[1]*v[1],o=(a.o+b.o)/2,hw=a.d/2;
+    // a wall running across the gap means a junction, not an opening
+    if(W.some(r=>{if(r===p||r===q||Math.abs(r.vec.th-a.th)<5*deg)return false;const e=[d[0]*0,0];const A=r.a,B=r.b,u=[(A[0]-UL.x)/UL.ftPerPt,(A[1]-UL.z)/UL.ftPerPt],v=[(B[0]-UL.x)/UL.ftPerPt,(B[1]-UL.z)/UL.ftPerPt];
+      const ta=T(u),tb=T(v),na=N(u)-o,nb=N(v)-o;if(Math.max(ta,tb)<g0+pti*2||Math.min(ta,tb)>g1-pti*2)return false;return Math.min(na,nb)<hw&&Math.max(na,nb)>-hw}))return;
+    const lines=[];V.segs.forEach(([x0,y0,x1,y1])=>{const u=[x0,y0],v=[x1,y1],L=Math.hypot(x1-x0,y1-y0);if(L<pti*4)return;const dd=un([x1-x0,y1-y0]);if(Math.abs(dd[0]*n[0]+dd[1]*n[1])>Math.sin(1.5*deg))return;
+      const nn=(N(u)+N(v))/2-o;if(Math.abs(nn)>hw+pti*.5)return;const s0=Math.min(T(u),T(v)),s1=Math.max(T(u),T(v)),cov=Math.min(s1,g1)-Math.max(s0,g0);if(cov<pti*3)return;lines.push({s0,s1,nn,cov})});
+    const arcs=crv.filter(c=>c.r>=.3*g&&c.r<=1.2*g&&Math.abs(N(c.C)-o)<=hw+pti*2).map(c=>{const ct=T(c.C),j=Math.abs(ct-g0)<=hw+pti*2?0:Math.abs(ct-g1)<=hw+pti*2?1:-1;return{...c,j,side:Math.sign(N(c.m)-o)||1}}).filter(c=>c.j>=0);
+    let kind='door',style,hinge=0,swing=1,likely=true,why;
+    const a0=arcs.find(c=>c.j===0),a1=arcs.find(c=>c.j===1),full=lines.filter(l=>l.cov>=.85*g),part=lines.filter(l=>l.cov>=.3*g&&l.cov<.85*g);
+    if(a0&&a1&&a0.r<.7*g&&a1.r<.7*g){style='double';swing=a0.side;why='two door swings'}
+    else if(a0||a1){const c=a0&&a1?(Math.abs(a0.r-g)<Math.abs(a1.r-g)?a0:a1):a0||a1;style='swing';hinge=c.j;swing=c.side;likely=Math.abs(c.r-g)<=.2*g;why='a door swing of '+ins(c.r*UL.ftPerPt)}
+    else if(full.some(l=>l.s0<g0-.3*g||l.s1>g1+.3*g)){style='pocket';const l=full.find(l=>l.s0<g0-.3*g||l.s1>g1+.3*g);hinge=l.s1>g1+.3*g?1:0;why='a door line running into the wall'}
+    else if(full.length){kind='window';why=full.length+' line'+(full.length===1?'':'s')+' across the opening'}
+    else if(part.length>=2&&new Set(part.map(l=>Math.round(l.nn/(pti*.5)))).size>=2){style='sliding';why='two overlapping door panels'}
+    else{style='opening';likely=false;why='nothing drawn in it'}
+    const c=toW(d[0]*(g0+g1)/2+n[0]*o,d[1]*(g0+g1)/2+n[1]*o);
+    ops.push({kind,style:kind==='door'?style:undefined,hinge,swing,c:c.map(q16),w:q16(g*UL.ftPerPt),t:a.d*UL.ftPerPt,horiz:a.th===0,ang:a.th,p,q,ext:p.ext,likely:likely&&p.likely&&q.likely,on:likely&&p.likely&&q.likely,why})}));
+  return ops}
 const pdfUseVec=()=>!!(UL.vec&&(UL.vec.kind==='vector'||UL.vec.kind==='mixed'));
 /* walls from vector lines: parallel line pairs 2 1/2 to 14 in apart (at any angle) that run side by side for at least a foot.
    Hatching (several evenly spaced parallels), thin furniture lines and single dimension lines are left out or marked uncertain;
@@ -2280,7 +2327,7 @@ function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftP
   const ftPerPx=UL.ftPerPt*UL.ptW/W,pxin=1/(ftPerPx*12),toP=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx],stairs=detectStairs(bin,W,H,pxin,ftPerPx,toP);
   walls.forEach(w=>{const m=[(w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2];if(stairs.some(t=>inPoly(m[0],m[1],t.foot))){w.on=false;w.likely=false}});
   const all=walls.filter(p=>!p.thin);
-  return{list:walls,med:mE!=null?mE*12:mI!=null?mI*12:null,ops:detectOpenings(walls.filter(w=>w.px),bin,W,pxin,ftPerPx,toP),stairs,src:'vector',nExt:all.filter(p=>p.ext).length,nInt:all.filter(p=>!p.ext).length}}
+  return{list:walls,med:mE!=null?mE*12:mI!=null?mI*12:null,ops:vecOpenings(walls,V,pti,toW),stairs,src:'vector',nExt:all.filter(p=>p.ext).length,nInt:all.filter(p=>!p.ext).length}}
 /* top view fitted to the drawing */
 const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
 /* calibration and placement are remembered per file and page, in the project, without the drawing itself */
@@ -2414,8 +2461,9 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0xea580c,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.5,gapSize:.35,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=11;m.frustumCulled=false;propObj.add(m)});
-  [true,false].forEach(on=>{const v=[];PROP.ops.filter(o=>o.on===on).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,
-      q=o.horiz?[[c[0]-hw,c[1]-ht],[c[0]+hw,c[1]-ht],[c[0]+hw,c[1]+ht],[c[0]-hw,c[1]+ht]]:[[c[0]-ht,c[1]-hw],[c[0]+ht,c[1]-hw],[c[0]+ht,c[1]+hw],[c[0]-ht,c[1]+hw]];
+  [true,false].forEach(on=>{const v=[];PROP.ops.filter(o=>o.on===on).forEach(o=>{const hw=o.w/2,ht=o.t/2+.15,c=o.c,an=o.ang!=null?o.ang:o.horiz?0:Math.PI/2,d=[Math.cos(an),Math.sin(an)],n=[-d[1],d[0]],R=(u,w)=>[c[0]+d[0]*u+n[0]*w,c[1]+d[1]*u+n[1]*w],
+      q=[R(-hw,-ht),R(hw,-ht),R(hw,ht),R(-hw,ht)];
+      if(o.style){const sy=doorSym({x:0,w:o.w,style:o.style,hinge:o.hinge,swing:o.swing},o.t,0);for(let k=0;k<sy.length;k+=6){const A=R(sy[k]+0,sy[k+2]),B=R(sy[k+3],sy[k+5]);v.push(A[0],.32,A[1],B[0],.32,B[1])}}
       for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];v.push(a[0],.32,a[1],b[0],.32,b[1])}if(o.kind==='door'){v.push(q[0][0],.32,q[0][1],q[2][0],.32,q[2][1],q[1][0],.32,q[1][1],q[3][0],.32,q[3][1])}});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:0x2563eb,depthTest:false}):new THREE.LineDashedMaterial({color:0x64748b,dashSize:.3,gapSize:.25,depthTest:false}));
@@ -2440,15 +2488,15 @@ $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the sca
 function propClick(e){const p=rawPt(e);if(!p||!PROP)return;const tol=Math.max(.5,(ocam.top-ocam.bottom)/ocam.zoom/Math.max(1,view.clientHeight)*10);let best=null,bd=Infinity;
   PROP.list.forEach(q=>{const dx=q.b[0]-q.a[0],dz=q.b[1]-q.a[1],L2=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((p[0]-q.a[0])*dx+(p[1]-q.a[1])*dz)/L2)),
     d=Math.hypot(p[0]-q.a[0]-t*dx,p[1]-q.a[1]-t*dz);if(d<=Math.max(tol,q.t/2)&&d<bd){bd=d;best=q}});
-  const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5;return o.horiz?Math.abs(p[0]-o.c[0])<=hw&&Math.abs(p[1]-o.c[1])<=ht:Math.abs(p[1]-o.c[1])<=hw&&Math.abs(p[0]-o.c[0])<=ht});
+  const op=PROP.ops.find(o=>{const hw=o.w/2,ht=o.t/2+.15+tol*.5,an=o.ang!=null?o.ang:o.horiz?0:Math.PI/2,u=(p[0]-o.c[0])*Math.cos(an)+(p[1]-o.c[1])*Math.sin(an),w=-(p[0]-o.c[0])*Math.sin(an)+(p[1]-o.c[1])*Math.cos(an);return Math.abs(u)<=hw&&Math.abs(w)<=ht});
   const sp=!op&&PROP.stairs.find(t=>inPoly(p[0],p[1],t.foot));if(sp){sp.on=!sp.on;propDraw();msg((sp.on?'Included':'Left out')+': stair, '+sp.lines+' tread lines '+ins(sp.tread/12)+' apart, '+fmt(sp.w)+' wide.');return}
-  if(op){op.on=!op.on;propDraw();msg((op.on?'Included':'Left out')+': '+op.kind+' '+ins(op.w)+' wide'+(op.likely?'.':' (uncertain).')+(op.on&&op.kind==='door'&&!(op.p.on&&(op.stub||op.q.on))?' Include the walls on both sides too, or it cannot be added.':''));return}
+  if(op){op.on=!op.on;propDraw();msg((op.on?'Included':'Left out')+': '+(op.style&&op.style!=='swing'?{double:'double door',sliding:'sliding door',pocket:'pocket door',bifold:'bifold door',opening:'opening (no door drawn)'}[op.style]:op.kind)+(op.ext?' (exterior)':'')+' '+ins(op.w)+' wide'+(op.why?', from '+op.why:'')+(op.likely?'.':' (uncertain).')+(op.on&&op.kind==='door'&&!(op.p.on&&(op.stub||op.q.on))?' Include the walls on both sides too, or it cannot be added.':''));return}
   if(!best){msg('Click on a proposed wall or opening to include or leave it out.');return}best.on=!best.on;propDraw();
   msg((best.on?'Included':'Left out')+': '+fmt(best.len)+' long, '+inch(best.t*12)+' thick'+(best.likely?'.':' (uncertain).'))}
 $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops=PROP.ops.filter(o=>o.on);
   // walls joined by an accepted door become one wall, so the door has wall on both sides
   const grp=new Map(add.map(p=>[p,[p]]));let skipped=0;ops.forEach(o=>{if(o.stub&&o.on&&grp.has(o.p))grp.set(o.q,[o.q])});
-  ops.filter(o=>o.kind==='door').forEach(o=>{if(!grp.has(o.p)||!grp.has(o.q)){skipped++;o.on=false;return}const A=grp.get(o.p),B=grp.get(o.q);if(A===B)return;A.push(...B);B.forEach(p=>grp.set(p,A))});
+  ops.filter(o=>o.kind==='door'||(o.p&&o.q)).forEach(o=>{if(!grp.has(o.p)||!grp.has(o.q)){skipped++;o.on=false;return}const A=grp.get(o.p),B=grp.get(o.q);if(A===B)return;A.push(...B);B.forEach(p=>grp.set(p,A))});
   const made=[];new Set(grp.values()).forEach(G=>{const main=G.reduce((m,p)=>p.len>m.len?p:m),L=Math.hypot(main.b[0]-main.a[0],main.b[1]-main.a[1])||1,d=[(main.b[0]-main.a[0])/L,(main.b[1]-main.a[1])/L];
     let lo=Infinity,hi=-Infinity;G.forEach(p=>[p.a,p.b].forEach(q=>{const t=(q[0]-main.a[0])*d[0]+(q[1]-main.a[1])*d[1];lo=Math.min(lo,t);hi=Math.max(hi,t)}));
     const at=t=>[q16(main.a[0]+d[0]*t),q16(main.a[1]+d[1]*t)],a=G.length===1?main.a.slice():at(lo),b=G.length===1?main.b.slice():at(hi);
@@ -2456,7 +2504,7 @@ $('propok').onclick=()=>{if(!PROP)return;const add=PROP.list.filter(p=>p.on),ops
   let placed=0;ops.filter(o=>o.on).forEach(o=>{let best=null,bd=Infinity;
     S.walls.forEach(w=>{const len=wlen(w),dx=(w.b[0]-w.a[0])/len,dz=(w.b[1]-w.a[1])/len,x=(o.c[0]-w.a[0])*dx+(o.c[1]-w.a[1])*dz,d=Math.abs((o.c[0]-w.a[0])*dz-(o.c[1]-w.a[1])*dx);
       if(x>0&&x<len&&d<=wallT(w)/2+.25&&d<bd){bd=d;best={w,x}}});
-    if(!best){skipped++;return}const wi=Math.round(o.w*48)/4,op=o.kind==='door'?newOp('door',wi,82,0):newOp('window',wi,48,3);op.chk=true;
+    if(!best){skipped++;return}const wi=Math.round(o.w*48)/4,op=o.kind==='door'?newOp('door',wi,82,0):newOp('window',wi,48,3);op.chk=true;if(o.kind==='door'){if(o.style&&o.style!=='swing')op.style=o.style;op.hinge=o.hinge===1?1:0;op.swing=o.swing===-1?-1:1;const wd=wlen(best.w),wdx=(best.w.b[0]-best.w.a[0])/wd;if(o.ang!=null&&Math.cos(o.ang)*wdx+Math.sin(o.ang)*(best.w.b[1]-best.w.a[1])/wd<0){op.hinge=1-op.hinge;op.swing=-op.swing}}
     if(op.sill+op.h>best.w.h-.5){skipped++;return}
     const f=fitX(best.w,op,best.x,null,1/PER_FT);if(f.err||Math.abs(f.x-best.x)>1/12){skipped++;return}op.x=f.x;best.w.o.push(op);placed++});
   const sts=PROP.stairs.filter(t=>t.on);sts.forEach(t=>LV().stairs.push({x:t.x,z:t.z,dir:t.dir,w:t.w,tread:t.tread,maxr:7.75,chk:true,drawn:t.lines}));
@@ -2713,9 +2761,7 @@ function toDXF(){const E=[],IN=12,X=x=>(x*IN).toFixed(3),Y=z=>(-z*IN).toFixed(3)
     const ops=w.o.slice().sort((p,q)=>p.x-q.x);let x=-t;
     ops.forEach(o=>{const x0=o.x-o.w/2,x1=o.x+o.w/2;[-t,t].forEach(off=>line('A-WALL',P(x,off),P(x0,off)));line('A-WALL',P(x0,-t),P(x0,t));line('A-WALL',P(x1,-t),P(x1,t));
       if(o.type==='window'){[-t/3,t/3].forEach(off=>line('A-GLAZ',P(x0,off),P(x1,off)))}
-      else{const h=P(x0,t),tip=P(x0,t+o.w);line('A-DOOR',h,tip);const a0=ang(n),a1=ang(d);
-        // swing from the closed position (along the wall) to open (perpendicular), counter-clockwise in plan
-        let s0=a1,s1=a0;if(((s1-s0)%360+360)%360>180){const k=s0;s0=s1;s1=k}arc('A-DOOR',h,o.w,s0,s1)}
+      else{const v=doorSym(o,2*t,0);for(let k=0;k<v.length;k+=6)line('A-DOOR',P(v[k],v[k+2]),P(v[k+3],v[k+5]))}
       x=x1});
     [-t,t].forEach(off=>line('A-WALL',P(x,off),P(len+t,off)));
     text('A-ANNO-DIMS',P(len/2,t+1),.5,fmt(len))});
