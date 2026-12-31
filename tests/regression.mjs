@@ -1393,6 +1393,48 @@ r = await page.evaluate(() => {
 });
 check(r.n30 === 24 && r.got === r.want && r.hdr && r.backers === 8, 'the takeoff counts studs from the framing layout (a plain 30 ft wall: 24; one backing stud at each of 4 corners, two at each of 2 T\'s) and lists the door and window headers', JSON.stringify(r));
 
+// ---- flattening a photographed sheet ----
+{
+  // a 36 x 28 ft rectangle (with a partition at 12 ft) drawn through a perspective, as a phone photo of a sheet would show it.
+  // PDF can't draw perspective, so the corners are mapped point by point and joined with straight lines (straight lines stay straight)
+  const C = [[150, 640], [470, 680], [500, 170], [110, 220]];   // PDF points (y up) of the rectangle's corners 0,0 / 36,0 / 36,28 / 0,28
+  const H = (() => { const src = [[0, 0], [36, 0], [36, 28], [0, 28]], A = [], b = []; for (let i = 0; i < 4; i++) { const [x, y] = src[i], [u, v] = C[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u); A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v); }
+    for (let c = 0; c < 8; c++) { let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r; [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]]; for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; } }
+    return b.map((v, i) => v / A[i][i]).concat(1); })();
+  const M = (x, y) => { const w = H[6] * x + H[7] * y + 1; return [((H[0] * x + H[1] * y + H[2]) / w).toFixed(2), ((H[3] * x + H[4] * y + H[5]) / w).toFixed(2)]; };
+  const seg = (a, b) => `${M(...a).join(' ')} m ${M(...b).join(' ')} l S`;
+  const body = `3 w 0 0 0 RG ${seg([0, 0], [36, 0])} ${seg([36, 0], [36, 28])} ${seg([36, 28], [0, 28])} ${seg([0, 28], [0, 0])} ${seg([12, 0], [12, 10])} ${seg([0, 10], [12, 10])}`;
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`];
+  let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((o, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.evaluate(() => document.getElementById('sample').click());
+  await page.setInputFiles('#fpdf', { name: 'photo.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'latin1') });
+  let ok = true; try { await page.waitForFunction(() => window.__cad.UL.name === 'photo.pdf' && window.__cad.UL.page === 1 && window.__cad.UL.canvas && window.__cad.UL.vec, null, { timeout: 30000 }); } catch { ok = false; }
+  if (!ok) check(false, 'a photographed sheet can be flattened', 'the PDF did not open (PDF.js not reachable?)');
+  else {
+    // corners in page fractions (page y runs down), picked clockwise on screen; then the other way round
+    const F = C.map(([x, y]) => [x / 612, 1 - y / 792]);
+    const run = async (order, w, h) => {
+      await page.evaluate(() => document.getElementById('pdfflat').click()); await page.waitForFunction(() => !window.__cad.UL.flat && !window.__cad.UL.fbusy && window.__cad.S.tool === 'ulflat', null, { timeout: 30000 });
+      const A = await page.evaluate(([F, w, h]) => { const U = window.__cad.UL; U.fq = F.map(([fx, fy]) => [U.x + fx * U.ptW * U.ftPerPt, U.z + fy * U.ptH * U.ftPerPt]); const a = U.fq[0].slice();
+        document.getElementById('pdfpwx').value = w; document.getElementById('pdfpwy').value = h; document.getElementById('pdfpgo').click(); return a; }, [order.map(i => F[i]), w, h]);
+      await page.waitForFunction(() => window.__cad.UL.flat, null, { timeout: 30000 }); await page.waitForTimeout(200);
+      // the flattened page read at paper points (feet from the first corner picked, x along the rectangle's clockwise side: the app puts either picking order in that frame)
+      return page.evaluate(([A, sw]) => { const U = window.__cad.UL, c = U.canvas, g = c.getContext('2d'), k = c.width / (U.ptW * U.ftPerPt);
+        const dk = ([x, y]) => { if (sw) [x, y] = [y, x]; const d = g.getImageData(Math.round((A[0] + x - U.x) * k), Math.round((A[1] + y - U.z) * k), 1, 1).data; return d[0] < 128; };
+        return { on: [[18, 0], [36, 14], [18, 28], [0, 20], [12, 5], [6, 10]].map(dk), off: [[18, 14], [14, 5], [6, 12], [30, 6], [2, 2]].map(dk), cal: U.cal, P: U.saved.pages[1].persp }; }, [A, false]);
+    };
+    // PDF corners C go counterclockwise on screen (y flips), so 0,3,2,1 is clockwise there
+    const a = await run([0, 1, 2, 3], "36'", "28'"), b = await run([0, 3, 2, 1], "28'", "36'");
+    const j = await page.evaluate(() => { const c = window.__cad, d = c.toJSON(); return JSON.stringify(d.drawing.pages[1].persp); });
+    check(a.cal && a.on.every(Boolean) && !a.off.some(Boolean) && b.on.every(Boolean) && !b.off.some(Boolean) && j && JSON.parse(j).w > 0,
+      'a sheet photographed at an angle is flattened from four picked corners and the rectangle\'s written size: lines land at their paper positions within an inch, in either picking order, calibrated and saved with the project', JSON.stringify({ a, b }));
+    await page.evaluate(() => document.getElementById('pdfflatx').click()); await page.waitForFunction(() => !window.__cad.UL.flat, null, { timeout: 30000 });
+    r = await page.evaluate(() => !window.__cad.UL.cal && !window.__cad.UL.saved.pages[1].persp);
+    check(r, 'Undo flatten shows the page as photographed again, uncalibrated');
+  }
+}
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)

@@ -21,9 +21,16 @@ The edison branch (navigation toolbar and camera memory, vector PDF reading, rev
   - Adding walls proposed from a vector page stopped with an error: wizardly's angled-wall step expected the picture reader's data, which vector proposals do not have.
 - Cross-branch files: a project saved by each branch opens in the merged file with its door styles, crown, blind corner side, page turns and tags; an edison project saves back unchanged except for rate defaults it did not have (test xc.js in the development container).
 
+## Benchmark: a real client's foundation plan (2026-12-31)
+The owner supplied a client's foundation/basement plan as a phone photo of the blueprint, plus a dimensioned vector trace of it made from the original. Both stay out of the repository (they are customer documents); the scoring scripts live in the development container only.
+- Written dimensions (vector trace): all 43 read correctly, and all 8 dimension chains add up to their overalls. Setting the scale from them gives exactly 1/4 in = 1 ft.
+- Walls (vector trace), measured as how much of the 8 exterior foundation walls, fixed by the written overalls, the preselected proposals cover: 0 % before (every wall face paired with its dashed footing line 4 in away, giving 4 in "walls"), 70 % now, all at the right 8 in thickness and on the written overalls (36'-0", 28'-0", 16'-0", 43'-9", 48'-0"). Still missing: short wall pieces between closely spaced windows (top of the main block, the upper block's top wall); windows found: 5 of 11; dimension and leader lines still give uncertain proposals (left unselected).
+- Photo: Flatten corrects perspective exactly on a flat sheet (tests), but this print is curled: fitted to eight dimensioned corners, the best flat mapping still misses by 5 to 18 in. Tracing a curled photo to construction accuracy needs the written dimensions, not the picture.
+
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
+| 2026-12-31 | Flatten a photographed sheet (perspective correction from a dimensioned rectangle); vector wall recognition benchmarked on a real foundation plan (dashed lines, extension lines along wall faces, walls broken by windows) | Done, tested (see Benchmark below) | this commit |
 | 2026-12-31 | Branches consolidated: main, claude/wizardly-pasteur-2ab4kx and claude/amazing-edison-qfn3it merged into one file (see Consolidation below) | Done, tested (tests/regression.mjs 153/153; 72 browser scripts in the development container) | merge commit |
 | 2026-12-19 | Covered and screened porches (porch roof over a deck) | Done, tested | 3a7e3a7 |
 | 2026-12-19 | Deck stairs to grade (equal risers, cut stringers, handrails, guard opening, takeoff) | Done, tested | 9fb65ff |

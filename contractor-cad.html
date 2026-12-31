@@ -196,6 +196,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div class="row"><label for="pdftag" style="margin:0">Sheet</label><select id="pdftag" aria-label="What this page shows"><option value="">Not tagged</option><option value="plan">Floor plan</option><option value="elev">Elevation</option><option value="sect">Section</option><option value="site">Site plan</option><option value="detail">Details</option><option value="photo">Photos</option><option value="other">Other</option></select>
       <select id="pdflv" aria-label="Level this floor plan shows" hidden></select></div>
     <div class="row"><button id="pdfrot" title="Turn the page a quarter turn clockwise">Rotate 90°</button><button id="pdfstr" title="Click two points along a line that should be level or plumb">Straighten</button><input id="pdfsk" type="number" step="0.05" min="-45" max="45" style="width:64px" aria-label="Straightening angle in degrees" title="Straightening angle, degrees clockwise"></div>
+    <div class="row"><button id="pdfflat" title="For a photographed sheet: click the four corners of a rectangle whose real size is written on the drawing, then type that size. The page is flattened and its scale set">Flatten photo</button><button id="pdfflatx" hidden>Undo flatten</button></div>
+    <div id="pdfpw" hidden><label for="pdfpwx">Real size of that rectangle, as written on the drawing</label><div class="row"><input id="pdfpwx" type="text" autocomplete="off" spellcheck="false" placeholder="1st side, e.g. 36'0&quot;" style="width:48%"><input id="pdfpwy" type="text" autocomplete="off" spellcheck="false" placeholder="2nd side, e.g. 28'0&quot;" style="width:48%"></div><button id="pdfpgo">Flatten</button></div>
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
@@ -1793,6 +1795,7 @@ let PROP=null;const propObj=new THREE.Group();scene.add(propObj);let DIMS=null;c
 const UL={doc:null,name:'',page:0,rot:0,tag:'',pages:0,ptW:0,ptH:0,ftPerPt:4/72,cal:false,x:0,z:0,opacity:.6,visible:true,mesh:null,saved:null,a:null};
 const calLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));
 calLine.renderOrder=10;calLine.visible=false;calLine.frustumCulled=false;scene.add(calLine);
+const flatLine=new THREE.LineLoop(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xd9480f,depthTest:false}));flatLine.renderOrder=10;flatLine.visible=false;flatLine.frustumCulled=false;scene.add(flatLine);
 const prevG=new THREE.Group();scene.add(prevG);[ring,rect,line,calLine,propObj,dimObj].forEach(o=>prevG.add(o));
 
 /* mode, sun, sky */
@@ -2022,8 +2025,8 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={msel:'Drag a box around walls, rooms, fixtures and stairs to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulstr:'Click two points along a line on the drawing that should be level or plumb, such as a long wall or the sheet border. The page turns to square it up.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',dorm:'Click a roof slope where the front of the dormer goes. Click a dormer to edit it.',deck:'Click two opposite corners of a deck on the first level; an edge along the house becomes its ledger. Click a deck to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Orbit: drag to turn the view around the selection, or around the point under the pointer. Scroll zooms toward the pointer. Right-drag or Shift-drag pans.',pan:'Pan: drag to slide the view. Scroll zooms toward the pointer. Middle-drag orbits.'};
-function setTool(t){if(typeof NAV!=='undefined')NAV.sp=null;endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='deck'&&S.ksel){S.ksel=null;$('dkp').hidden=true;rebuild()}if(t!=='dorm'&&S.drsel){S.drsel=null;$('drp').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={msel:'Drag a box around walls, rooms, fixtures and stairs to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulflat:'Click the four corners of a rectangle on the drawing whose real size is written on it (for example where the extension lines of two overall dimensions meet), going round it in order.',ulstr:'Click two points along a line on the drawing that should be level or plumb, such as a long wall or the sheet border. The page turns to square it up.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',dorm:'Click a roof slope where the front of the dormer goes. Click a dormer to edit it.',deck:'Click two opposite corners of a deck on the first level; an edge along the house becomes its ledger. Click a deck to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Orbit: drag to turn the view around the selection, or around the point under the pointer. Scroll zooms toward the pointer. Right-drag or Shift-drag pans.',pan:'Pan: drag to slide the view. Scroll zooms toward the pointer. Middle-drag orbits.'};
+function setTool(t){if(t!=='ulflat'&&typeof UL!=='undefined'&&UL.fq){UL.fq=null;flatLine.visible=false;$('pdfpw').hidden=true}if(typeof NAV!=='undefined')NAV.sp=null;endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='deck'&&S.ksel){S.ksel=null;$('dkp').hidden=true;rebuild()}if(t!=='dorm'&&S.drsel){S.drsel=null;$('drp').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
   setButtons();navSync();
   ring.visible=false;msg(hints[t])}
@@ -2125,6 +2128,7 @@ cv.addEventListener('pointerup',e=>{
   if(drag){endDrag(false);return}
   if(S.tool==='move'){if(down&&down[2]===0&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<=4&&S.sel){const h=wallHit(e);if(!h||h.object.userData.oi===undefined){setSel(null);msg(hints.move)}}return}
   if(!down||down[2]!==0||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return;
+  if(S.tool==='ulflat'){flatClick(e);return}
   if(S.tool==='cal'||S.tool==='ulmove'||S.tool==='ulstr'){ulClick(e);return}
   if(S.tool==='prop'){propClick(e);return}
   if(S.tool==='stair'){stairClick(e);return}
@@ -3154,7 +3158,7 @@ function fromJSON(d){
     joist:JOIST[k.joists]?k.joists:'2x10',sp:[12,16,24].includes(k.spacing)?k.spacing:16,boards:DECKB[k.decking]?k.decking:'pt',dir:k.joistsRun==='x'||k.joistsRun==='z'?k.joistsRun:'',guard:k.guard==='on'||k.guard==='off'?k.guard:'',...(k.stairs&&['x0','x1','z0','z1'].includes(k.stairs.edge)?{st:{edge:k.stairs.edge,w:num(k.stairs.width??3,3,20),...(k.stairs.middle!=null?{c:num(k.stairs.middle,0,1e4)}:{})}}:{}),...(k.roof==='shed'?{roof:'shed',rp:num(k.roofPitch??4,1,12),ph:num(k.postHeight??8,6,16),...(k.screened===true?{screen:true}:{})}:{})}));
   const rates={...DEFAULT_RATES};Object.keys(d.rates||{}).forEach(k=>{if(k in DEFAULT_RATES)rates[k]=num(d.rates[k],0,RATE_MAX[k])});
   UL.saved=null;if(d.drawing&&typeof d.drawing.file==='string'&&d.drawing.pages&&typeof d.drawing.pages==='object'){const pg={},TAGS=['plan','elev','sect','site','detail','photo','other'],pgTurn=q=>{if([90,180,270].includes(q.rot)||q.rot==null||!Number.isFinite(+q.rot))return{rot:[90,180,270].includes(q.rot)?q.rot:undefined,skew:Math.abs(+q.skew)>0&&Math.abs(+q.skew)<=45?+q.skew:undefined};const r=Math.max(-180,Math.min(180,+q.rot)),k=Math.round(r/90),sk=+(r-k*90).toFixed(3),qt=((k*90)%360+360)%360;return{rot:qt||undefined,skew:Math.abs(sk)>1e-4?sk:undefined}};
-    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...pgTurn(q),tag:TAGS.includes(q.tag)?q.tag:q.tag==='sec'?'sect':undefined,level:Number.isInteger(q.level)&&q.level>=0&&q.level<50?q.level:undefined}});
+    Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...pgTurn(q),...(q.persp&&Array.isArray(q.persp.q)&&q.persp.q.length===4&&q.persp.q.every(a=>Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(+v)&&Math.abs(+v)<10))&&+q.persp.w>0&&+q.persp.h>0&&+q.persp.w<1e4&&+q.persp.h<1e4?{persp:{q:q.persp.q.map(a=>a.map(Number)),w:+q.persp.w,h:+q.persp.h}}:{}),tag:TAGS.includes(q.tag)?q.tag:q.tag==='sec'?'sect':undefined,level:Number.isInteger(q.level)&&q.level>=0&&q.level<50?q.level:undefined}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg,keep:d.drawing.keep===true||undefined}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
   S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.dsro=st.openingDimensions==='edges';$('dsro').checked=S.dsro;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
@@ -3335,7 +3339,7 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;notesPanel();$('pd
   const inPerFt=1/(UL.ftPerPt*72);
   $('pdfs').textContent=UL.cal?'Scale calibrated: 1 ft is '+inPerFt.toFixed(3)+' in on the sheet. Check it against a second known dimension.'
     :'Scale not calibrated. The drawing is shown at an assumed 1/4 in = 1 ft. Click Calibrate scale and pick two ends of a labeled dimension.';
-  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfkeep').checked=!!(UL.saved&&UL.saved.keep&&UL.saved.file===UL.name);$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
+  $('pdfs').style.color=UL.cal?'':'#b45309';$('pdfflatx').hidden=!UL.flat;$('pdfkeep').checked=!!(UL.saved&&UL.saved.keep&&UL.saved.file===UL.name);$('pdfvis').textContent=UL.visible?'Hide drawing':'Show drawing';$('pdfo').value=UL.opacity;
   document.querySelectorAll('#pdfpages button').forEach(b=>{b.setAttribute('aria-pressed',+b.dataset.p===UL.page);const q=ulPg(+b.dataset.p),t=b.querySelector('.ptag');if(t)t.textContent=q&&q.tag?TAGN[q.tag]+(q.tag==='plan'&&q.level!=null&&S.levels[q.level]?' · '+S.levels[q.level].name:''):''});
   const q=ulPg(UL.page)||{};$('pdftag').value=q.tag||'';const lv=$('pdflv');lv.hidden=q.tag!=='plan';if(q.tag==='plan'){lv.innerHTML=S.levels.map((L,i)=>`<option value="${i}">${esc(L.name)}</option>`).join('');lv.value=String(q.level!=null&&S.levels[q.level]?q.level:S.lv)}
   if(document.activeElement!==$('pdfsk'))$('pdfsk').value=+(UL.skew||0).toFixed(2);
@@ -3343,7 +3347,7 @@ const ulPanel=()=>{$('pdfp').hidden=!UL.doc;if(!UL.doc)return;notesPanel();$('pd
 const TAGN={plan:'Floor plan',elev:'Elevation',sect:'Section',site:'Site plan',detail:'Details',photo:'Photos',other:'Other'};
 const ulPg=n=>UL.saved&&UL.saved.file===UL.name&&UL.saved.pages?UL.saved.pages[n]:null;
 /* turn the page (quarter turns or a straightening angle) and keep its centre where it was on the plan */
-async function ulTurn(rot,sk){if(!UL.doc)return;ulRemember();const q=UL.saved.pages[UL.page],f=UL.ftPerPt,cx=UL.x+UL.ptW*f/2,cz=UL.z+UL.ptH*f/2;q.rot=rot%360||undefined;q.skew=Math.abs(sk)>1e-4?+sk.toFixed(3):undefined;
+async function ulTurn(rot,sk){if(!UL.doc)return;ulRemember();const q=UL.saved.pages[UL.page],f=UL.ftPerPt,cx=UL.x+UL.ptW*f/2,cz=UL.z+UL.ptH*f/2;q.rot=rot%360||undefined;q.skew=Math.abs(sk)>1e-4?+sk.toFixed(3):undefined;if(q.persp){delete q.persp;q.cal=false}
   const page=await UL.doc.getPage(UL.page),v=ulVP(page,1,rot%360,q.skew||0);q.x=cx-v.width*f/2;q.z=cz-v.height*f/2;if(PROP)propEnd();await ulShow(UL.page)}
 function ulPlace(){const m=UL.mesh;if(!m)return;const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;m.scale.set(w,1,h);m.position.set(UL.x+w/2,LV().elev+.06,UL.z+h/2);
   m.material.opacity=UL.opacity;m.visible=UL.visible;if(DIMS)dimDraw()}
@@ -3358,14 +3362,16 @@ async function ulShow(n){const page=await UL.doc.getPage(n),sv0=UL.saved&&UL.sav
   const v1=ulVP(page,1,rot,sk),k=Math.min(4,3000/Math.max(v1.width,v1.height)),v=ulVP(page,k,rot,sk);UL.rot=rot;UL.skew=sk;UL.vp1=v1;
   const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
   await page.render({canvasContext:g,viewport:v.vp,transform:v.T||undefined}).promise;
-  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;UL.ptW=v1.width;UL.ptH=v1.height;UL.canvas=c;
+  const keep=UL.mesh&&UL.page?{x:UL.x,z:UL.z}:null;ulDrop();if(DIMS)dimEnd();UL.labels=null;UL.page=n;const ppx=c.width/v1.width,pf=sv0.persp?ulFlat(c,sv0.persp):null,cw=pf?pf.c:c;UL.flat=!!pf;UL.ptW=pf?cw.width/ppx:v1.width;UL.ptH=pf?cw.height/ppx:v1.height;UL.canvas=cw;
   const sv=UL.saved&&UL.saved.file===UL.name&&UL.saved.pages&&UL.saved.pages[n];
   // every page is calibrated on its own: sheets in one set are often at different scales, or not to scale
   if(sv){UL.ftPerPt=sv.ftPerPt;UL.x=sv.x;UL.z=sv.z;UL.cal=sv.cal}else{UL.ftPerPt=4/72;UL.cal=false;if(!keep){UL.x=-UL.ptW*UL.ftPerPt/2;UL.z=-UL.ptH*UL.ftPerPt/2}}
-  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
+  // a flattened page is drawn at 1 ft per foot of the rectangle; just after flattening, its first corner stays where it was clicked
+  if(pf){UL.ftPerPt=ppx/pf.k;UL.cal=true;if(UL.flatAt){UL.x=UL.flatAt[0]+pf.x0;UL.z=UL.flatAt[1]+pf.y0;UL.flatAt=null}}
+  const t=new THREE.CanvasTexture(cw);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;
   const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,toneMapped:false}));
   m.renderOrder=5;m.userData.underlay=true;UL.mesh=m;scene.add(m);UL.vec=null;UL.pageObj=page;
-  pdfVec(page,v1).then(V=>{if(UL.pageObj===page){UL.vec=V;
+  (pf?Promise.reject(new Error('flattened')):pdfVec(page,v1)).then(V=>{if(UL.pageObj===page){UL.vec=V;
     // room names straight from a vector page's text, without reading the dimensions first
     if(V.words&&!UL.labels){const k=UL.canvas.width/UL.ptW,SC=schedRead(V.words).cells,L=V.words.filter(r=>Math.abs(r.dx)>.9&&roomWord(r.s.trim())&&!SC.has(r)).map(r=>({t:r.s.trim(),cx:r.cx*k,cy:r.cy*k}));if(L.length)UL.labels={page:UL.page,list:L}}
     ulPanel()}}).catch(()=>{if(UL.pageObj===page){UL.vec={kind:'scanned',n:0,segs:[],curves:[],img:1};ulPanel()}});
@@ -3375,13 +3381,14 @@ async function ulShow(n){const page=await UL.doc.getPage(n),sv0=UL.saved&&UL.sav
    (page rotation included, through the viewport). Stroked and filled paths give segments with their line weight; curves are
    kept for door swings. Images are measured by the area they cover, which tells a scanned sheet from a CAD export */
 async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await page.getOperatorList();
-  let ctm=v1.transform.slice(),lw=1,path=[],img=0,text=0;const st=[],segs=[],curves=[];
+  let ctm=v1.transform.slice(),lw=1,dash=0,path=[],img=0,text=0;const st=[],segs=[],curves=[];
   const ap=(x,y)=>[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]],sc=()=>Math.sqrt(Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]));
-  const paint=fill=>{const w=fill?0:Math.max(.01,lw*sc());path.forEach(sp=>{for(let i=1;i<sp.length;i++)segs.push([sp[i-1][0],sp[i-1][1],sp[i][0],sp[i][1],w,fill?1:0])});path=[]};
+  const paint=fill=>{const w=fill?0:Math.max(.01,lw*sc());path.forEach(sp=>{for(let i=1;i<sp.length;i++)segs.push([sp[i-1][0],sp[i-1][1],sp[i][0],sp[i][1],w,fill?1:0,fill?0:dash])});path=[]};
   for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
-    if(f===O.save)st.push([ctm.slice(),lw]);else if(f===O.restore||f===O.paintFormXObjectEnd){const q=st.pop();if(q){ctm=q[0];lw=q[1]}}
-    else if(f===O.transform)ctm=U.transform(ctm,a);else if(f===O.paintFormXObjectBegin){st.push([ctm.slice(),lw]);if(a&&a[0])ctm=U.transform(ctm,a[0])}
+    if(f===O.save)st.push([ctm.slice(),lw,dash]);else if(f===O.restore||f===O.paintFormXObjectEnd){const q=st.pop();if(q){ctm=q[0];lw=q[1];dash=q[2]}}
+    else if(f===O.transform)ctm=U.transform(ctm,a);else if(f===O.paintFormXObjectBegin){st.push([ctm.slice(),lw,dash]);if(a&&a[0])ctm=U.transform(ctm,a[0])}
     else if(f===O.setLineWidth)lw=a[0];
+    else if(f===O.setDash){const D=Array.isArray(a[0])?a[0]:[];dash=D.some(v=>v>0)&&(D.length===1||D.some((v,j)=>j%2===1&&v>0))?1:0}
     else if(f===O.constructPath){const ops=a[0],c=a[1];let k=0,sp=null,cur=null,start=null;
       for(const op of ops){if(op===O.moveTo){cur=ap(c[k],c[k+1]);k+=2;sp=[cur];start=cur;path.push(sp)}
         else if(op===O.lineTo){cur=ap(c[k],c[k+1]);k+=2;if(!sp){sp=[cur];start=cur;path.push(sp)}else sp.push(cur)}
@@ -3431,23 +3438,27 @@ function vecOpenings(walls,V,pti,toW){const deg=Math.PI/180,ops=[],W=walls.filte
   return ops}
 const pdfUseVec=()=>!!(UL.vec&&(UL.vec.kind==='vector'||UL.vec.kind==='mixed'));
 /* walls from vector lines: parallel line pairs 2 1/2 to 14 in apart (at any angle) that run side by side for at least a foot.
+   Dashed lines (footings, beams and work above) are never wall faces.
    Hatching (several evenly spaced parallels), thin furniture lines and single dimension lines are left out or marked uncertain;
    ends are run on to the walls they meet, duplicates dropped, and each wall is classed exterior or interior by whether open
    space lies on one side of it */
 function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftPerPt,UL.z+y*UL.ftPerPt],deg=Math.PI/180,bk=th=>Math.round(th/deg*2)%360;
-  const S0=[];V.segs.forEach(q=>{const[x0,y0,x1,y1,w,fl]=q;if(Math.hypot(x1-x0,y1-y0)<pti*3)return;let th=Math.atan2(y1-y0,x1-x0);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-12)th-=Math.PI;
+  const S0=[];V.segs.forEach(q=>{const[x0,y0,x1,y1,w,fl,dsh]=q;if(dsh||Math.hypot(x1-x0,y1-y0)<pti*3)return;let th=Math.atan2(y1-y0,x1-x0);if(th<0)th+=Math.PI;if(th>=Math.PI-1e-12)th-=Math.PI;
     if(th<.75*deg||th>Math.PI-.75*deg)th=0;else if(Math.abs(th-Math.PI/2)<.75*deg)th=Math.PI/2;
     const d=[Math.cos(th),Math.sin(th)],n=[-d[1],d[0]],o=n[0]*(x0+x1)/2+n[1]*(y0+y1)/2,ta=d[0]*x0+d[1]*y0,tb=d[0]*x1+d[1]*y1;S0.push({th,o,t0:Math.min(ta,tb),t1:Math.max(ta,tb),w,fl})});
   // collinear pieces join (a face broken by a partition meeting it, or drawn in parts)
   const grp=a=>{const B=new Map();a.forEach(q=>{const k=bk(q.th);if(!B.has(k))B.set(k,[]);B.get(k).push(q)});return B};const M=[];
   grp(S0).forEach(arr=>{arr.sort((a,b)=>a.o-b.o||a.t0-b.t0);const used=arr.map(()=>false);
-    for(let i=0;i<arr.length;i++){if(used[i])continue;const g={...arr[i]};used[i]=true;let grew=true;
+    for(let i=0;i<arr.length;i++){if(used[i])continue;const g={...arr[i],w0:arr[i].w};used[i]=true;let grew=true;
       while(grew){grew=false;for(let j=i+1;j<arr.length&&arr[j].o-g.o<=pti*.3;j++){const q=arr[j];if(used[j]||Math.abs(q.th-g.th)>.3*deg||q.t0>g.t1+pti*10||q.t1<g.t0-pti*10)continue;
+        // a thin dimension or extension line that happens to run along a heavy wall face is not part of it (it would bridge the openings)
+        if(g.w>0&&q.w>0&&Math.max(g.w,q.w)>1.6*Math.min(g.w0||g.w,q.w))continue;
         g.t0=Math.min(g.t0,q.t0);g.t1=Math.max(g.t1,q.t1);g.w=Math.max(g.w,q.w);g.fl=g.fl||q.fl;used[j]=true;grew=true}}
       if(g.t1-g.t0>=pti*6)M.push(g)}});
-  const BM=grp(M),cand=[];
+  // a thin line lying on a heavier one (an extension line along a wall face) does not pair: the heavy face it lies on does
+  const BM=grp(M),cand=[];BM.forEach(arr=>arr.forEach(q=>{if(q.w>0)q.sh=arr.some(r=>r!==q&&r.w>1.6*q.w&&Math.abs(r.o-q.o)<=pti*.3&&Math.min(r.t1,q.t1)-Math.max(r.t0,q.t0)>pti*6)}));
   BM.forEach((arr,k)=>{const pool=arr.concat(BM.get((k+1)%360)||[]).sort((a,b)=>a.o-b.o);
-    pool.forEach((si,i)=>{if(bk(si.th)!==k)return;for(let j=i+1;j<pool.length;j++){const sj=pool[j],dd=sj.o-si.o;if(dd>pti*14)break;if(dd<pti*2.5||Math.abs(sj.th-si.th)>.6*deg)continue;
+    pool.forEach((si,i)=>{if(bk(si.th)!==k||si.sh)return;for(let j=i+1;j<pool.length;j++){const sj=pool[j],dd=sj.o-si.o;if(dd>pti*14)break;if(sj.sh||dd<pti*2.5||Math.abs(sj.th-si.th)>.6*deg)continue;
       const t0=Math.max(si.t0,sj.t0),t1=Math.min(si.t1,sj.t1),len=t1-t0;if(len<pti*12)continue;
       // hatching: three or more other parallels close by, running along most of the pair
       let par=0;for(const q of pool){if(q===si||q===sj||q.o<si.o-3*dd-pti*.1||q.o>sj.o+3*dd+pti*.1)continue;if(Math.min(q.t1,t1)-Math.max(q.t0,t0)>.5*len&&++par>=3)break}if(par>=3)continue;
@@ -3479,8 +3490,13 @@ function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftP
   walls.forEach(p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]),n=[-d[1],d[0]],m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2];
     p.ext=[1,-1].some(sg=>{const dir=[n[0]*sg,n[1]*sg],P=[m[0]+dir[0]*(p.t/2+.3),m[1]+dir[1]*(p.t/2+.3)];
       return[0,-.35,.35].every(a=>{const c=Math.cos(a),sn=Math.sin(a),r=[dir[0]*c-dir[1]*sn,dir[0]*sn+dir[1]*c];return!walls.some(q=>q!==p&&q.len>=2&&!q.thin&&hit(P,r,q))})})});
+  // pieces of one wall line broken by openings (gaps up to 12 ft, the same thickness) are one wall: exterior if any piece is
+  const lineOf=p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]);return{d,o:-d[1]*p.a[0]+d[0]*p.a[1],t0:Math.min(d[0]*p.a[0]+d[1]*p.a[1],d[0]*p.b[0]+d[1]*p.b[1]),t1:Math.max(d[0]*p.a[0]+d[1]*p.a[1],d[0]*p.b[0]+d[1]*p.b[1])}};
+  for(let pass=0;pass<3;pass++)walls.forEach(p=>{if(p.ext||p.thin)return;const A=lineOf(p);if(walls.some(q=>{if(q===p||!q.ext||q.thin||Math.abs(q.t-p.t)>1/12)return false;const B=lineOf(q);
+    return Math.abs(A.d[0]*B.d[1]-A.d[1]*B.d[0])<.005&&Math.abs(Math.sign(A.d[0]*B.d[0]+A.d[1]*B.d[1])*B.o-A.o)<1/12&&Math.max(A.t0,B.t0)-Math.min(A.t1,B.t1)<=12}))p.ext=true});
   const med=a=>{const v=a.map(p=>p.t).sort((x,y)=>x-y);return v.length?v[v.length>>1]:null},mE=med(walls.filter(p=>p.ext&&!p.thin&&p.len>=3)),mI=med(walls.filter(p=>!p.ext&&!p.thin&&p.len>=3));
-  walls.forEach(p=>{const m=p.ext?mE:mI;p.kind=p.t>=7.75/12?'masonry':'framed';p.likely=!p.thin&&m!=null&&Math.abs(p.t-m)<=1.5/12&&p.len>=3;p.on=p.likely});
+  // likely: as thick as the sheet's usual exterior or interior walls (a foundation wall can run inside, a partition outside)
+  walls.forEach(p=>{p.kind=p.t>=7.75/12?'masonry':'framed';p.likely=!p.thin&&p.len>=3&&[p.ext?mE:mI,p.ext?mI:mE].some(m=>m!=null&&Math.abs(p.t-m)<=1.5/12);p.on=p.likely});
   // raster pass for openings and stairs on the page image, as on scanned sheets
   const c=UL.canvas,W=c.width,H=c.height,pxd=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);for(let i=0;i<W*H;i++)bin[i]=(pxd[4*i]*.3+pxd[4*i+1]*.59+pxd[4*i+2]*.11)<140?1:0;
   const ftPerPx=UL.ftPerPt*UL.ptW/W,pxin=1/(ftPerPx*12),toP=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx],stairs=detectStairs(bin,W,H,pxin,ftPerPx,toP);
@@ -3491,7 +3507,7 @@ function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftP
 const ulFrame=()=>{const w=UL.ptW*UL.ftPerPt,h=UL.ptH*UL.ftPerPt;frame(true,[UL.x,UL.x+w,UL.z,UL.z+h])};
 /* calibration and placement are remembered per file and page, in the project, without the drawing itself */
 function ulRemember(){if(!UL.doc)return;const s=UL.saved&&UL.saved.file===UL.name?UL.saved:(UL.saved={file:UL.name,page:UL.page,opacity:UL.opacity,pages:{}});
-  s.page=UL.page;s.opacity=UL.opacity;const o=s.pages[UL.page]||{};s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal,rot:UL.rot||undefined,skew:UL.skew||undefined,tag:o.tag,level:o.level};autosave()}
+  s.page=UL.page;s.opacity=UL.opacity;const o=s.pages[UL.page]||{};s.pages[UL.page]={ftPerPt:UL.ftPerPt,x:UL.x,z:UL.z,cal:UL.cal,rot:UL.rot||undefined,skew:UL.skew||undefined,tag:o.tag,level:o.level,persp:o.persp};autosave()}
 /* recognition reads floor plans: a page tagged as something else (an elevation, a section, photos) is not searched for walls */
 const ulNotPlan=()=>{const q=UL.doc&&ulPg(UL.page);return q&&q.tag&&q.tag!=='plan'?'This page is tagged '+TAGN[q.tag]+'. Recognition reads floor plans; tag the page Floor plan to use it here.':''};
 /* how far a page's linework is tilted from square, in degrees (positive: lines run down to the right): the angle at which the dark
@@ -3522,7 +3538,7 @@ $('pdfkeep').onchange=e=>{if(!UL.doc)return;ulRemember();UL.saved.keep=e.target.
   msg(e.target.checked?'The drawing ('+(UL.bytes?Math.round(UL.bytes.length/1024)+' KB':'its file')+') is kept in this browser and in saved project files.':'The drawing is no longer kept; only its calibration and placement are saved.')};
 $('pdfo').oninput=e=>{UL.opacity=+e.target.value;ulPlace()};$('pdfo').onchange=()=>ulRemember();
 $('pdfvis').onclick=()=>{UL.visible=!UL.visible;ulPlace();ulPanel()};
-$('pdfdel').onclick=()=>{ulDrop();if(DIMS)dimEnd();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.bytes=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove'||S.tool==='ulstr')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
+$('pdfdel').onclick=()=>{ulDrop();if(DIMS)dimEnd();if(UL.doc)UL.doc.destroy();UL.doc=null;UL.bytes=null;UL.page=0;$('pdfpages').innerHTML='';ulPanel();if(S.tool==='cal'||S.tool==='ulmove'||S.tool==='ulstr'||S.tool==='ulflat')setTool('wall');msg('Drawing removed. Its calibration stays in the project.')};
 $('pdfcal').onclick=()=>{if(!UL.mesh)return;setTool('cal');UL.visible=true;ulPlace();ulPanel()};
 $('pdfrot').onclick=()=>{if(!UL.mesh)return;ulTurn((UL.rot||0)+90,UL.skew||0).then(()=>msg('Page turned a quarter turn. Its scale is kept.'))};
 $('pdfsk').onchange=e=>{if(!UL.mesh)return;const a=Math.max(-45,Math.min(45,+e.target.value||0));if(Math.abs(a-(UL.skew||0))<1e-4)return;ulTurn(UL.rot||0,a).then(()=>msg(a?'Page straightened by '+a.toFixed(2)+'° clockwise.':'Straightening removed.'))};
@@ -3537,6 +3553,42 @@ $('pdflv').onchange=e=>{if(!UL.doc)return;const q=UL.saved.pages[UL.page],i=+e.t
 $('pdfmove').onclick=()=>{if(!UL.mesh)return;setTool('ulmove');UL.visible=true;ulPlace();ulPanel()};
 function rawPt(e){setRay(e);return ray.ray.intersectPlane(pl,pt)?[pt.x,pt.z]:null}
 function calLineTo(a,b){const p=calLine.geometry.attributes.position;p.setXYZ(0,a[0],.2,a[1]);p.setXYZ(1,b[0],.2,b[1]);p.needsUpdate=true;calLine.visible=true}
+/* flattening a photographed sheet. Four points picked going round a rectangle whose real width and height are written on the
+   drawing fix a perspective mapping (homography) from the photo to the paper; the whole sheet (up to the rectangle's own size again
+   beyond each side) is resampled flat at about the photo's own resolution, and the page is calibrated from the same rectangle.
+   It corrects the camera's angle, not paper that is curled or folded: check the result against other written dimensions */
+function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
+  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];if(Math.abs(A[c][c])<1e-12)return null;
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];if(f){for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}}
+  return b.map((v,i)=>v/A[i][i]).concat(1)}
+const hApply=(H,x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w,w]};
+function ulFlat(c,P){const q=P.q.map(([u,v])=>[u*c.width,v*c.height]),R=[[0,0],[P.w,0],[P.w,P.h],[0,P.h]],fw=homog(q,R),inv=homog(R,q);if(!fw||!inv)return null;
+  const L=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let k=(L(q[0],q[1])/P.w+L(q[3],q[2])/P.w+L(q[0],q[3])/P.h+L(q[1],q[2])/P.h)/4;
+  const sg=Math.sign(hApply(inv,P.w/2,P.h/2)[2]),cs=[[0,0],[c.width,0],[c.width,c.height],[0,c.height]].map(p=>hApply(fw,p[0],p[1])).filter(p=>Number.isFinite(p[0])&&Number.isFinite(p[1]));
+  const x0=Math.max(-P.w,Math.min(0,...cs.map(p=>p[0]))),x1=Math.min(2*P.w,Math.max(P.w,...cs.map(p=>p[0]))),y0=Math.max(-P.h,Math.min(0,...cs.map(p=>p[1]))),y1=Math.min(2*P.h,Math.max(P.h,...cs.map(p=>p[1])));
+  k=Math.min(k,4000/Math.max(x1-x0,y1-y0));const W=Math.max(1,Math.round((x1-x0)*k)),H=Math.max(1,Math.round((y1-y0)*k)),sw=c.width,sh=c.height;
+  const sd=c.getContext('2d').getImageData(0,0,sw,sh).data,o=document.createElement('canvas');o.width=W;o.height=H;const g=o.getContext('2d'),img=g.createImageData(W,H),d=img.data;
+  for(let y=0;y<H;y++){const fy=y0+(y+.5)/k;for(let x=0;x<W;x++){const fx=x0+(x+.5)/k,w=inv[6]*fx+inv[7]*fy+inv[8],i=(y*W+x)*4;d[i+3]=255;
+      const sx=(inv[0]*fx+inv[1]*fy+inv[2])/w-.5,sy=(inv[3]*fx+inv[4]*fy+inv[5])/w-.5;
+      if(Math.sign(w)!==sg||!(sx>=0&&sy>=0&&sx<sw-1&&sy<sh-1)){d[i]=d[i+1]=d[i+2]=255;continue}
+      const ix=sx|0,iy=sy|0,ax=sx-ix,ay=sy-iy,j=(iy*sw+ix)*4,j2=j+sw*4;
+      for(let ch=0;ch<3;ch++)d[i+ch]=(sd[j+ch]*(1-ax)+sd[j+4+ch]*ax)*(1-ay)+(sd[j2+ch]*(1-ax)+sd[j2+4+ch]*ax)*ay}}
+  g.putImageData(img,0,0);return{c:o,k,x0,y0}}
+function flatDraw(){const P=UL.fq||[];if(!P.length){flatLine.visible=false;return}const y=LV().elev+.2;flatLine.geometry.dispose();flatLine.geometry=new THREE.BufferGeometry().setFromPoints(P.map(p=>new THREE.Vector3(p[0],y,p[1])));flatLine.visible=true}
+function flatClick(e){const p=rawPt(e);if(!p||!UL.mesh)return;const P=UL.fq||(UL.fq=[]);if(P.length>=4)return;P.push(p);flatDraw();
+  if(P.length<4){msg(['','Now the next corner of the same rectangle.','Now the third corner.','Now the last corner.'][P.length]);return}
+  $('pdfpw').hidden=false;$('pdfpwx').value='';$('pdfpwy').value='';$('pdfpwx').focus();msg('Type the real length of the first side (first corner to second) and of the second side (second to third), as written on the drawing, then Flatten.')}
+$('pdfflat').onclick=async()=>{if(!UL.mesh||UL.fbusy)return;const q=UL.saved&&UL.saved.pages&&UL.saved.pages[UL.page];if(q&&q.persp){delete q.persp;q.cal=false;UL.fbusy=true;try{await ulShow(UL.page)}finally{UL.fbusy=false}}
+  setTool('ulflat');UL.fq=[];UL.visible=true;ulPlace();ulPanel();msg(hints.ulflat)};
+$('pdfflatx').onclick=async()=>{const q=UL.saved&&UL.saved.pages&&UL.saved.pages[UL.page];if(!q||!q.persp)return;delete q.persp;q.cal=false;await ulShow(UL.page);msg('Page shown as photographed again. Calibrate it before tracing.')};
+$('pdfpgo').onclick=async()=>{const Q=UL.fq;if(!Q||Q.length<4||UL.fbusy)return;const w=parseLen($('pdfpwx').value),h=parseLen($('pdfpwy').value);if(!(w>0)||!(h>0)){msg('Type both lengths, like 36\'0" and 28\'0".');return}
+  let q=Q.map(p=>[(p[0]-UL.x)/UL.ftPerPt/UL.ptW,(p[1]-UL.z)/UL.ftPerPt/UL.ptH]),W=w,H=h;const X=p=>[p[0]*UL.ptW,p[1]*UL.ptH],cr=i=>{const a=X(q[i]),b=X(q[(i+1)%4]),c=X(q[(i+2)%4]);return(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])};
+  const sg=[0,1,2,3].map(cr);if(!(sg.every(v=>v>0)||sg.every(v=>v<0))){msg('Those four points do not go round a rectangle in order. Click Flatten photo and pick the corners again, going round it.');return}
+  // the page's y runs down: picked counterclockwise, the order is turned round so the sheet is not mirrored
+  if(sg[0]<0){q=[q[0],q[3],q[2],q[1]];[W,H]=[h,w]}
+  ulRemember();const pg=UL.saved.pages[UL.page];pg.persp={q:q.map(p=>p.map(v=>+v.toFixed(6))),w:W,h:H};UL.flatAt=Q[0];
+  setTool('wall');msg('Flattening the page…');UL.fbusy=true;try{await ulShow(UL.page)}finally{UL.fbusy=false}if(!UL.flat){delete pg.persp;msg('Could not flatten with those corners. Try again with corners further apart.');return}
+  if(DIMS)dimList();msg('Page flattened and calibrated from the '+fmt(w)+' × '+fmt(h)+' rectangle. Check another written dimension against it before tracing: a curled or folded sheet is not corrected.')};
 function ulClick(e){const p=S.tool==='ulmove'&&UL.a?groundPt(e):rawPt(e);if(!p)return;
   if(!UL.a){UL.a=p;calLineTo(p,p);msg(S.tool==='cal'?'Now click the other end of the same dimension.':S.tool==='ulstr'?'Now click a second point along the same line, as far from the first as you can.':'Now click where that point should go. Wall corners snap.');return}
   const a=UL.a;UL.a=null;
