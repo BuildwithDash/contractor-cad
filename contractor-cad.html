@@ -30,10 +30,13 @@ label{display:block;margin:8px 0 3px;color:var(--mute)}
 select,input[type=number],input[type=text]{width:100%}
 input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-#stage{position:relative;min-width:0;min-height:0}
-#view{position:absolute;inset:0}
+#stage{position:relative;min-width:0;min-height:0;--nb:34px}
+#view{position:absolute;inset:0;top:var(--nb)}
+#navbar{position:absolute;left:0;right:0;top:0;height:var(--nb);box-sizing:border-box;display:flex;gap:4px;align-items:center;padding:3px 6px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;z-index:1}
+#navbar button{padding:3px 8px;font-size:13px;flex:none}#navbar kbd{font:11px ui-monospace,monospace;opacity:.6;margin-left:4px}#navbar .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 3px;flex:none}
+body.pres #stage{--nb:0px}body.pres #navbar{display:none}
 #view canvas{display:block;width:100%;height:100%}
-#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels{position:absolute;inset:0;top:var(--nb);pointer-events:none;overflow:hidden}
 .lbl{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:1px 5px;font:500 12px/1.3 'Barlow Semi Condensed',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 .lbl.room{background:none;border:0;text-align:center;text-shadow:0 0 3px var(--panel),0 0 3px var(--panel),0 0 2px var(--panel)}
 .lbl.room b{display:block;font-size:13px}
@@ -54,15 +57,15 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rates .rt input{width:100%;padding:4px 6px;text-align:right}
 .rates .rt input.chg{border-color:var(--accent)}
 .chk{display:flex;align-items:center;gap:6px;margin-top:10px;color:var(--ink)}
-#pt{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block}
-#walkbar{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px;max-width:calc(100% - 20px);flex-wrap:wrap}
+#pt{position:absolute;inset:0;top:var(--nb);width:100%;height:100%;background:#000;display:block}
+#walkbar{position:absolute;left:50%;top:calc(var(--nb) + 10px);transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px;max-width:calc(100% - 20px);flex-wrap:wrap}
 #walkbar button{padding:4px 10px;touch-action:none}
 #presbar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px;max-width:calc(100% - 20px);flex-wrap:wrap;box-shadow:0 2px 10px rgba(0,0,0,.15)}
 #presbar .seg3{display:flex;gap:0}#presbar .seg3 button{border-radius:0}#presbar .seg3 button:first-child{border-radius:4px 0 0 4px}#presbar .seg3 button:last-child{border-radius:0 4px 4px 0}
 body.pres #app{grid-template-columns:1fr;grid-template-rows:100%;height:100%}body.pres aside{display:none}body.pres #labels,body.pres #status{display:none}
-#cmpc{position:absolute;inset:0;width:100%;height:100%;background:#000;display:block;cursor:ew-resize;touch-action:none}
+#cmpc{position:absolute;inset:0;top:var(--nb);width:100%;height:100%;background:#000;display:block;cursor:ew-resize;touch-action:none}
 #cmpbar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);white-space:nowrap;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
-#phv{position:absolute;inset:0;background:#15191b;z-index:5}#phc{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#phv{position:absolute;inset:0;top:var(--nb);background:#15191b;z-index:5}#phc{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
 #phbar{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #phbar span{display:flex;gap:6px;align-items:center}#phbar label{margin:0}#phn{font-weight:600;margin-right:auto;max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #phmsg{position:absolute;left:10px;right:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:14px}
@@ -72,7 +75,7 @@ ul.plain{list-style:none;padding:0;margin:6px 0}ul.plain li{display:flex;gap:6px
   #sheet h1{font-size:18pt;margin:0 0 2pt}#sheet .sub{color:#444;margin:0 0 8pt}#sheet figure{margin:0 0 8pt;break-inside:avoid}#sheet img{display:block;width:100%;height:100mm;object-fit:contain}
   #sheet figcaption{font-size:9pt;color:#444}#sheet table{width:100%;border-collapse:collapse;break-before:page}#sheet td,#sheet th{border-bottom:1px solid #ccc;padding:2pt 4pt;text-align:left;vertical-align:top}#sheet td:last-child{text-align:right;white-space:nowrap}#sheet tr.h td{text-align:left;font-weight:600;padding-top:8pt;color:#000}#sheet tr.t td{font-weight:700;border-top:1.5pt solid #000}
   #sheet .fine{font-size:8.5pt;color:#444;margin-top:8pt}@page{margin:12mm}}
-#ptbar{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
+#ptbar{position:absolute;right:10px;top:calc(var(--nb) + 10px);display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:5px 6px 5px 10px}
 #ptbar button{padding:4px 8px}
 #vcb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:6px 8px}
 #vcb label{margin:0;color:var(--ink)}#vcb input{width:130px}
@@ -302,7 +305,9 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <ul id="refs" class="note" style="padding-left:16px"></ul>
   <p class="note">glTF exports the 3D model in meters. DXF exports the plan in inches. Importing a DXF replaces the walls with its lines and polylines; imported glTF models are for reference and are not saved in the project.</p>
 </aside>
-<div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
+<div id="stage"><div id="navbar" role="toolbar" aria-label="View and navigation">
+    <button id="nvP" title="2D plan view (P)">2D Plan<kbd>P</kbd></button><button id="nv3" title="3D model view (3)">3D Model<kbd>3</kbd></button><button id="nvR" title="Realistic rendering on or off (R)">Realistic<kbd>R</kbd></button><span class="sep"></span>
+    <button id="nvO" title="Orbit: drag to turn the view around the selection or the point under the pointer (O)">Orbit<kbd>O</kbd></button><button id="nvH" title="Pan: drag to slide the view (H)">Pan<kbd>H</kbd></button><button id="nvW" title="Walkthrough at eye level (W)">Walkthrough<kbd>W</kbd></button><button id="nvF" title="Fit the model to the screen (F)">Fit to Screen<kbd>F</kbd></button></div><div id="view"></div><div id="labels" aria-hidden="true"></div>
   <div id="phv" hidden><canvas id="phc"></canvas><video id="phvid" hidden playsinline muted preload="auto"></video>
     <div id="phbar"><span id="phn"></span><span id="phvc" hidden><input id="phseek" type="range" min="0" max="1000" value="0" aria-label="Video position"><button id="phgrab">Keep this frame</button></span>
     <span id="phpc"><button id="phref">Reference rectangle</button><button id="phmeas">Measure</button><button id="phclr">Clear measurements</button><button id="phuse" hidden>Use for selected wall</button></span>
@@ -988,7 +993,7 @@ function applyLight(){
   renderer.toneMapping=S.real?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=1.05;
   $('hrv').textContent=(S.hour%12||12)+(S.hour%1?':30':'')+(S.hour>=12?' pm':' am');sky();
 }
-function setMode(r){S.real=r;$('mModel').setAttribute('aria-pressed',!r);$('mReal').setAttribute('aria-pressed',r);
+function setMode(r){S.real=r;if(typeof navSync==='function')setTimeout(navSync);$('mModel').setAttribute('aria-pressed',!r);$('mReal').setAttribute('aria-pressed',r);
   ground.material.map=r?grassMap:null;ground.material.color.set(r?0xffffff:0xe2e8ea);ground.material.needsUpdate=true;grid.visible=!r;applyLight();rebuild()}
 
 /* takeoff */
@@ -1136,10 +1141,10 @@ function takeoff(){
 }
 
 /* interaction */
-const hints={msel:'Drag a box around walls, rooms, fixtures and stairs to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Drag to look around. Scroll to zoom. Right-drag to pan.'};
-function setTool(t){endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
+const hints={msel:'Drag a box around walls, rooms, fixtures and stairs to select them; Shift adds or removes. Drag anything selected to move it all, or use the panel. Delete removes them.',dim:'Click two points to place a dimension. It snaps to wall corners and the grid. Click a dimension to change its offset or delete it.',stair:'Click the floor where the bottom step starts. Click a stair to edit it.',hole:'On an upper level, click two corners of a floor opening (open to below). Click inside one to remove it.',prop:'Click a proposed wall to include or leave it out, then Add selected walls.',cal:'Click one end of a dimension you know on the drawing, then the other end.',ulmove:'Click a point on the drawing, then click where it should go.',wall:'Click to start a wall, then click each corner, or type a length and press Enter. Esc or double-click finishes.',door:'Click a wall to place a door.',window:'Click a wall to place a window.',erase:'Click a wall, door or window to remove it.',wsel:'Click a wall to change its height, framing, finishes or thickness. Drag a selected wall to move it.',room:'Click inside walls that close a space to make a room of that shape, or click two corners for a rectangle. Click a room to edit it, and drag a selected room to move it.',move:'Drag a door or window along its wall, or onto another wall. Click one to change its size. Esc cancels a drag.',roof:'Click the building to add a gable roof. Click the roof again to turn the ridge.',hip:'Click the building to add a hip roof. Its ridge runs along the long side.',sky:'Click a roof slope to add a skylight. Click a skylight to edit it.',chim:'Click the roof, or beside it, to add a chimney. Click a chimney to edit it.',fx:'Pick an item on the left, then click the floor. Near a wall it backs onto the wall. Click an item to edit it.',orbit:'Orbit: drag to turn the view around the selection, or around the point under the pointer. Scroll zooms toward the pointer. Right-drag or Shift-drag pans.',pan:'Pan: drag to slide the view. Scroll zooms toward the pointer. Middle-drag orbits.'};
+function setTool(t){if(typeof NAV!=='undefined')NAV.sp=null;endDrag(true);if(t!=='msel'&&msCount()){msClear();rebuild()}$('msp').hidden=t!=='msel'||!msCount();$('fxp').hidden=t!=='fx';if(t!=='fx'&&S.fsel){S.fsel=null;$('fxs').hidden=true;rebuild()}if(t!=='sky'&&t!=='chim'&&S.psel){S.psel=null;$('pnp').hidden=true;rebuild()}if(t!=='stair'&&S.ssel){S.ssel=null;$('stp').hidden=true;rebuild()}if(t!=='cal'&&t!=='ulmove'){UL.a=null;calLine.visible=false;$('pdfclw').hidden=true}if(t!=='prop'&&PROP){PROP=null;propDraw();$('propw').hidden=true}if(t!=='roof'&&t!=='hip'&&S.roof&&S.roof.cur!=null){S.roof.cur=null;$('secp').hidden=true;rebuild()}if(!$('vcb').hidden)vcbClose();if(t!=='wsel'&&S.wsel)setWall(null);if(t!=='move'&&S.sel)setSel(null);if(t!=='room'&&S.rsel)setRoom(null);if(t!=='dim'&&S.dsel){S.dsel=null;$('dmp').hidden=true;rebuild()}S.rstart=null;rect&&(rect.visible=false);S.tool=t;S.start=null;line.visible=false;cv.style.cursor='';
   document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));
-  setButtons();
+  setButtons();navSync();
   ring.visible=false;msg(hints[t])}
 const msg=t=>status.textContent=t;
 const ray=new THREE.Raycaster(),pl=new THREE.Plane(new THREE.Vector3(0,1,0),0),pt=new THREE.Vector3(),m2=new THREE.Vector2();
@@ -1271,7 +1276,7 @@ cv.addEventListener('pointerup',e=>{
     else if(type==='gable'){ov.ridge=s.along==='x'?'z':'x';msg('Section '+(RS.indexOf(s)+1)+' ridge turned.')}
     else msg('Section '+(RS.indexOf(s)+1)+' is already a hip roof. Change its pitch on the left.');
     S.roof.cur=k;rebuild();showSec()}
-  else if(S.tool!=='orbit'){setRay(e);const hits=ray.intersectObjects(root.children,true);
+  else if(S.tool!=='orbit'&&S.tool!=='pan'){setRay(e);const hits=ray.intersectObjects(root.children,true);
     if(S.tool==='erase'){const hr=hits.find(x=>x.object.userData.wi!==undefined||x.object.userData.roof||x.object.userData.ri!==undefined||x.object.userData.pi!==undefined||x.object.userData.fi!==undefined);
       if(hr&&hr.object.userData.fi!==undefined){const f=LV().fx.splice(hr.object.userData.fi,1)[0];rebuild();msg(FX[f.t].n+' removed.');return}
       if(hr&&hr.object.userData.pi!==undefined){const it=roofItems().splice(hr.object.userData.pi,1)[0];rebuild();msg((it.kind==='sky'?'Skylight':'Chimney')+' removed.');return}
@@ -1640,13 +1645,67 @@ $('undo').onclick=()=>histGo(true);$('redo').onclick=()=>histGo(false);
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
   const k=e.key.toLowerCase();if(k==='z'){e.preventDefault();histGo(!e.shiftKey)}else if(k==='y'){e.preventDefault();histGo(false)}});
 $('clear').onclick=()=>{S.photos=[];phList();phClose();S.wsel=null;$('wallp').hidden=true;S.levels=[newLevel('First floor',0,0)];S.lv=0;S.ssel=null;$('stp').hidden=true;lvSync();S.rsel=null;$('roomp').hidden=true;S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild()};
-function frame(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
+function frame(top,box){if(typeof NAV!=='undefined'){if(top)NAV.p3=null;else NAV.plan=null}frame0(top,box)}
+function frame0(top,box){let x0=0,x1=30,z0=0,z1=20;if(box)[x0,x1,z0,z1]=box;else if(S.walls.length){x0=z0=1e9;x1=z1=-1e9;S.walls.forEach(w=>[w.a,w.b].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1])}))}
   const cx=(x0+x1)/2,cz=(z0+z1)/2,s=Math.max(x1-x0,z1-z0,20);ctl.target.set(cx,2,cz);sun.target.position.set(cx,0,cz);
   setCam(top);if(top){PH=s*.62;ocam.zoom=1;resize();cam.position.set(cx,400,cz+.001)}else cam.position.set(cx+s*.8,s*.7+10,cz+s*1.1);ctl.update();applyLight()}
-function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize()}
-function setButtons(){const B=THREE.MOUSE,t=S.tool,o=cam===ocam;ctl.mouseButtons=t==='orbit'?{LEFT:o?B.PAN:B.ROTATE,MIDDLE:B.DOLLY,RIGHT:B.PAN}:{LEFT:-1,MIDDLE:B.DOLLY,RIGHT:o?B.PAN:B.ROTATE};
+function setCam(plan){const want=plan?ocam:pcam;if(cam===want)return;cam=want;ctl.object=cam;ctl.enableRotate=!plan;sun.castShadow=!plan;root.traverse(o=>{if(o.userData.planOnly)o.visible=plan});setButtons();resize();if(typeof navSync==='function')navSync()}
+function setButtons(){const B=THREE.MOUSE,t=S.tool,o=cam===ocam;
+  if(S.walk)ctl.mouseButtons={LEFT:B.ROTATE,MIDDLE:-1,RIGHT:-1};
+  else if(o)ctl.mouseButtons={LEFT:t==='orbit'||t==='pan'?B.PAN:-1,MIDDLE:B.PAN,RIGHT:B.PAN};
+  else ctl.mouseButtons={LEFT:t==='pan'?B.PAN:-1,MIDDLE:-1,RIGHT:t==='orbit'||t==='pan'?B.PAN:-1};
   ctl.touches.ONE=o?THREE.TOUCH.PAN:THREE.TOUCH.ROTATE}
-$('top').onclick=()=>{walkEnd();frame(true)};$('p3d').onclick=()=>{walkEnd();frame(false)};
+$('top').onclick=()=>{walkEnd();if(cam===ocam)frame(true);else goView(true)};$('p3d').onclick=()=>{walkEnd();if(cam===pcam)frame(false);else goView(false)};
+/* ---------- navigation: remembered cameras per view, orbit about a pivot, zoom toward the pointer, shortcut keys ---------- */
+var NAV={plan:null,p3:null,orb:null};
+const navSave=()=>{const m={pos:cam.position.clone(),tgt:ctl.target.clone(),zoom:cam.zoom,PH};if(cam===ocam)NAV.plan=m;else NAV.p3=m};
+function goView(plan,fit){walkEnd();const want=plan?ocam:pcam;if(cam===want&&!fit)return;if(cam!==want)navSave();const m=plan?NAV.plan:NAV.p3;
+  if(fit||!m){frame0(plan);return}setCam(plan);if(plan){PH=m.PH;cam.zoom=m.zoom;resize()}cam.position.copy(m.pos);ctl.target.copy(m.tgt);cam.updateProjectionMatrix();ctl.update();applyLight()}
+/* the point the view turns about: the middle of what is selected, else what is under the pointer, else the orbit target */
+function navPivot(e){const L=LV(),y0=L.elev,V=(x,y,z)=>new THREE.Vector3(x,y,z),box=P=>{let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;P.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1])});return V((x0+x1)/2,y0+4,(z0+z1)/2)};
+  if(msCount()){const P=[];S.ms.w.forEach(w=>P.push(w.a,w.b));S.ms.r.forEach(m=>P.push(...m.pts));S.ms.f.forEach(f=>P.push([f.x,f.z]));S.ms.s.forEach(t=>P.push([t.x,t.z]));return box(P)}
+  if(S.wsel){const w=S.wsel;return V((w.a[0]+w.b[0])/2,y0+w.h/2,(w.a[1]+w.b[1])/2)}
+  if(S.sel){const o=S.sel,w=ownerOf(o);if(w){const l=wlen(w),k=o.x/l;return V(w.a[0]+(w.b[0]-w.a[0])*k,y0+(o.sill||0)+o.h/2,w.a[1]+(w.b[1]-w.a[1])*k)}}
+  if(S.rsel){const c=labelPt(S.rsel.pts);return V(c[0],y0,c[1])}
+  if(S.fsel)return V(S.fsel.x,y0+1.5,S.fsel.z);if(S.ssel)return V(S.ssel.x,y0+4,S.ssel.z);
+  if(e){setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.visible&&x.object.isMesh);if(h)return h.point.clone();
+    const g=new THREE.Vector3();if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-y0),g)&&g.distanceTo(cam.position)<2000)return g}
+  return ctl.target.clone()}
+const navOrbitBtn=e=>cam===pcam&&!S.walk&&!PT&&((e.button===0&&S.tool==='orbit'&&!e.shiftKey)||(e.button===1&&!e.shiftKey)||(e.button===2&&S.tool!=='orbit'&&S.tool!=='pan'));
+const navPanBtn=e=>cam===pcam&&!S.walk&&!PT&&((e.button===1&&e.shiftKey)||(e.button===0&&S.tool==='orbit'&&e.shiftKey));
+cv.addEventListener('pointerdown',e=>{const orb=navOrbitBtn(e),pan=!orb&&navPanBtn(e);if(!orb&&!pan)return;if(e.button===1)e.preventDefault();
+  NAV.orb={pan,x:e.clientX,y:e.clientY,P:orb?(S.tool==='orbit'&&NAV.sp?NAV.sp.clone():navPivot(e)):null,id:e.pointerId};ctl.enabled=false;cv.setPointerCapture(e.pointerId);cv.style.cursor=pan?'move':'grabbing'},true);
+cv.addEventListener('pointermove',e=>{const O=NAV.orb;if(!O||e.pointerId!==O.id)return;const dx=e.clientX-O.x,dy=e.clientY-O.y;O.x=e.clientX;O.y=e.clientY;const h=Math.max(1,cv.clientHeight);
+  if(O.pan){const d=cam.position.distanceTo(ctl.target),k=2*d*Math.tan(cam.fov*Math.PI/360)/h,r=new THREE.Vector3().setFromMatrixColumn(cam.matrix,0),u=new THREE.Vector3().setFromMatrixColumn(cam.matrix,1),m=r.multiplyScalar(-dx*k).add(u.multiplyScalar(dy*k));
+    cam.position.add(m);ctl.target.add(m);ctl.update();return}
+  const P=O.P,yaw=-2*Math.PI*dx/h,pitch=-2*Math.PI*dy/h,Y=new THREE.Vector3(0,1,0),rot=(v,ax,a)=>v.sub(P).applyAxisAngle(ax,a).add(P);
+  rot(cam.position,Y,yaw);rot(ctl.target,Y,yaw);
+  const right=new THREE.Vector3().subVectors(ctl.target,cam.position).cross(Y).normalize(),c=cam.position.clone(),t=ctl.target.clone();rot(c,right,pitch);rot(t,right,pitch);
+  const dir=new THREE.Vector3().subVectors(t,c).normalize();if(dir.y<-.999||dir.y>.05||c.y<LV().elev+.3){}else{cam.position.copy(c);ctl.target.copy(t)}
+  cam.lookAt(ctl.target);ctl.update()},true);
+const navUp=e=>{const O=NAV.orb;if(!O||e.pointerId!==O.id)return;NAV.orb=null;ctl.enabled=true;cv.style.cursor='';try{cv.releasePointerCapture(e.pointerId)}catch(_){}e.stopPropagation()};
+cv.addEventListener('pointerup',navUp,true);cv.addEventListener('pointercancel',navUp,true);cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
+/* zoom toward the pointer: the point under it stays put */
+view.addEventListener('wheel',e=>{if(S.walk||PT||CMP)return;e.preventDefault();e.stopPropagation();const dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1),f=Math.exp(Math.max(-1,Math.min(1,dy*.0015)));
+  if(cam===ocam){setRay(e);const a=ray.ray.origin.clone();cam.zoom=Math.min(60,Math.max(.03,cam.zoom/f));cam.updateProjectionMatrix();setRay(e);const b=ray.ray.origin.clone(),d=a.sub(b);d.y=0;cam.position.add(d);ctl.target.add(d);ctl.update();return}
+  let Q=null;setRay(e);const h=ray.intersectObjects(root.children,true).find(x=>x.object.visible&&x.object.isMesh);if(h)Q=h.point;else{const g=new THREE.Vector3();if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-LV().elev),g)&&g.distanceTo(cam.position)<1500)Q=g}
+  if(!Q)Q=ctl.target.clone();const dist=cam.position.distanceTo(Q);if((f<1&&dist*f<.6)||(f>1&&dist*f>3000))return;
+  cam.position.sub(Q).multiplyScalar(f).add(Q);ctl.target.sub(Q).multiplyScalar(f).add(Q);ctl.update()},{capture:true,passive:false});
+function navFit(){if(S.walk)return;frame0(cam===ocam)}
+const navHasSel=()=>!!(msCount()||S.wsel||S.sel||S.rsel||S.fsel||S.ssel);
+function navTool(t){if(S.walk&&t!=='orbit')walkEnd();const sp=t==='orbit'&&navHasSel()?navPivot(null):null;if(t==='orbit'&&cam===ocam){goView(false);setTool('orbit');NAV.sp=sp;msg('Orbit: switched to the 3D view. '+hints.orbit);return}setTool(t);NAV.sp=sp;if(sp)msg('Orbit: turning about what was selected. '+hints.orbit)}
+function navSync(){const pr=(id,v)=>{const b=$(id);if(b)b.setAttribute('aria-pressed',!!v)};pr('nvP',cam===ocam&&!S.walk);pr('nv3',cam===pcam&&!S.walk);pr('nvR',S.real);pr('nvO',S.tool==='orbit'&&!S.walk);pr('nvH',S.tool==='pan');pr('nvW',S.walk)}
+$('nvP').onclick=()=>{goView(true);navSync()};$('nv3').onclick=()=>{goView(false);navSync()};$('nvR').onclick=()=>{setMode(!S.real);navSync()};
+$('nvO').onclick=()=>navTool('orbit');$('nvH').onclick=()=>navTool('pan');$('nvW').onclick=()=>{S.walk?walkEnd():walkStart();navSync()};$('nvF').onclick=navFit;
+const typing=t=>t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.isContentEditable);
+const navBusy=()=>!!(PV||CMP||PT||PRES||drag||pdrag||mbox||NAV.orb||S.start||S.rstart||UL.a||(typeof PROP!=='undefined'&&PROP)||!$('vcb').hidden);
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||typing(e.target)||e.repeat)return;
+  if(e.key==='Escape'){if(navBusy()||S.walk)return;if(S.tool!=='orbit'){setTool('orbit');msg('Tool closed. '+hints.orbit)}return}
+  if(PV||CMP||PT||PRES||drag||pdrag||mbox||NAV.orb)return;const k=e.key.toLowerCase();if(k==='3'&&(S.start||!$('vcb').hidden))return;
+  if(S.walk&&k!=='escape'&&k!=='f'&&k!=='r'){if(k==='p'||k==='3'){walkEnd();goView(k==='p');navSync();e.preventDefault()}return}
+  const act={o:()=>navTool('orbit'),h:()=>navTool('pan'),p:()=>{goView(true);navSync()},'3':()=>{goView(false);navSync()},r:()=>{setMode(!S.real);navSync();msg(S.real?'Realistic rendering on.':'Realistic rendering off.')},f:navFit,w:()=>{walkStart();navSync()}}[k];
+  if(act){e.preventDefault();act()}},true);
 /* walkthrough: an eye-level camera 5 ft 4 in above the floor of the level being edited. Drag to look around (the orbit target sits
    just ahead of the eye), keys or the on-screen buttons to walk and turn, double-click the floor to go there */
 const EYE=5+4/12,WK=new Set();let walkTool=null;
@@ -1656,7 +1715,7 @@ function walkStart(){if(!S.walls.length){msg('Draw some walls first.');return}wa
   ctl.enableZoom=false;ctl.enablePan=false;ctl.rotateSpeed=-.35;ctl.maxPolarAngle=Math.PI*.9;ctl.minPolarAngle=Math.PI*.1;ctl.enableDamping=false;ctl.update();
   $('walkbar').hidden=false;$('labels').hidden=true;$('walk').setAttribute('aria-pressed','true');rebuild();msg('Walking through '+L.name+(m?', starting in '+m.name:'')+'. Exit to go back.')}
 function walkEnd(){if(!S.walk)return;S.walk=false;WK.clear();pcam.fov=45;pcam.near=.5;pcam.updateProjectionMatrix();ctl.enableZoom=true;ctl.enablePan=true;ctl.rotateSpeed=1;
-  ctl.maxPolarAngle=Math.PI/2.02;ctl.minPolarAngle=0;ctl.enableDamping=true;$('walkbar').hidden=true;$('labels').hidden=false;$('walk').setAttribute('aria-pressed','false');if(walkTool)setTool(walkTool);rebuild()}
+  ctl.maxPolarAngle=Math.PI/2.02;ctl.minPolarAngle=0;ctl.enableDamping=true;$('walkbar').hidden=true;$('labels').hidden=false;$('walk').setAttribute('aria-pressed','false');setButtons();navSync();if(walkTool)setTool(walkTool);rebuild()}
 // move the eye and its target together: forward/back along the view, turning about the eye
 function walkStep(dt){if(!S.walk||!WK.size)return;const d=new THREE.Vector3().subVectors(ctl.target,cam.position);d.y=0;if(d.lengthSq()<1e-9)return;d.normalize();
   const v=4.5*dt,turn=1.6*dt;let f=0,t=0;if(WK.has('f'))f+=v;if(WK.has('b'))f-=v;if(WK.has('l'))t+=turn;if(WK.has('r'))t-=turn;
