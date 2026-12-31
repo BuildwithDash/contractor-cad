@@ -100,7 +100,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Cabinets and appliances with a countertop that stand side by side (same facing, depth and top height, fronts in line, ends touching within 1/2 in) get one continuous countertop; a range or a gap breaks the run. The countertop area in the takeoff is unchanged (the sum of the units)
    - [x] Painted 3½ in baseboard around every room, along the inside faces of its walls and broken at each door (where its casing reaches the floor); shown in 3D and hidden in the plan view; listed in the takeoff by the foot with the casing waste factor
    - [x] Door and window casing (3½ in) around each rough opening on both faces of the wall, and a stool and apron under each window on the inside; shown in 3D, not in the plan view, and priced by the existing casing line of the takeoff. Baseboards stop at the door casing
-   - [ ] Fireplaces, interior door slabs and hardware, crown molding; countertops turning a corner (L-shaped runs) as one piece; end overhangs and backsplashes
+   - [x] Countertops turning a corner: where the end of one countertop runs into the front of a perpendicular one at the same height (an L or U kitchen), it is cut back by the other's 1 in front overhang so the two meet at a seam instead of overlapping; the takeoff counts the area as built. Seams are not placed by slab length
+   - [ ] Fireplaces, interior door slabs and hardware, crown molding; one-piece L-shaped slabs and seam placement by slab size (L-shaped runs) as one piece; end overhangs and backsplashes
    - [ ] Interior lighting and presentation rendering
 6. Scope of work and takeoffs
    - [x] Mark each wall, door, window, room and the roof as new work, existing to remain, demolish, or not in contract

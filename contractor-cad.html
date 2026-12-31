@@ -840,7 +840,16 @@ function ctRuns(list){const T=list.filter(f=>FX[f.t]&&FX[f.t].top),par=new Map(T
     if(Math.abs(v)<=e&&Math.abs(Math.abs(u)-(f.w+g.w)/2)<=e)par.set(root(g),root(f))}));
   const G=new Map();T.forEach(f=>{const r=root(f);if(!G.has(r))G.set(r,[]);G.get(r).push(f)});const out=new Map();
   G.forEach(M=>{if(M.length<2)return;const L=M.map(g=>({g,u:loc(M[0],g)[0]}));L.sort((a,b)=>a.u-b.u);const lead=L[0].g,x=L.map(o=>({g:o.g,u:loc(lead,o.g)[0]}));
-    const x0=Math.min(...x.map(o=>o.u-o.g.w/2)),x1=Math.max(...x.map(o=>o.u+o.g.w/2));M.forEach(g=>out.set(g,{lead:g===lead,x0,x1,n:M.length}))});return out}
+    const x0=Math.min(...x.map(o=>o.u-o.g.w/2)),x1=Math.max(...x.map(o=>o.u+o.g.w/2));M.forEach(g=>out.set(g,{lead:g===lead,x0,x1,n:M.length}))});
+  // every top as a run in its lead's frame, then cut ends that run into the front overhang of a perpendicular top
+  const tops=[];T.forEach(f=>{const r=out.get(f);if(r&&!r.lead)return;if(!r)out.set(f,{lead:true,x0:-f.w/2,x1:f.w/2,n:1,solo:true});tops.push(f)});
+  tops.forEach(f=>{const r=out.get(f),a=f.r*Math.PI/180,ux=[Math.cos(a),-Math.sin(a)];
+    tops.forEach(g=>{if(g===f||Math.abs(f.m+f.h-g.m-g.h)>e)return;const dr=((f.r-g.r)%180+180)%180;if(Math.abs(dr-90)>.1)return;
+      const rg=out.get(g),[gu,gv]=loc(g,f),fd=g.d/2;
+      // f's centre must lie in front of g, within g's run; the face that touches is f's end nearest g
+      [[r.x0,'x0',1],[r.x1,'x1',-1]].forEach(([xe,key,sg])=>{const p=[f.x+ux[0]*xe,f.z+ux[1]*xe],[pu,pv]=loc(g,{x:p[0],z:p[1]}),xm=(r.x0+r.x1)/2,[cu,cv]=loc(g,{x:f.x+ux[0]*xm,z:f.z+ux[1]*xm});
+        if(Math.abs(pv-fd)<=e&&cv>fd&&pu>=rg.x0-e&&pu<=rg.x1+e){r[key]=xe+sg*1/12;r.cut=(r.cut||0)+1}})})});
+  out.forEach((r,f)=>{if(r.solo&&!r.cut)out.delete(f)});return out}
 function buildFx(f,i){if(f.t==='model')return buildModel(f,i);const D=FX[f.t],hl=f===S.fsel||S.ms.f.has(f),g=new THREE.Group(),mats=[];
   const M=(o)=>{const m=new THREE.MeshStandardMaterial({roughness:.6,...o});if(hl)glow(m);mats.push(m);return m};
   const cab=CABF[f.fin]||CABF.white,cm=cab.tex&&S.real?pbr(cab.tex,.5):M({color:cab.tex?0xb98a5e:cab.c});if(hl&&cab.tex&&S.real)glow(cm);
@@ -1188,11 +1197,12 @@ function takeoff(){
   if(bb){c.base=bb*W('wCasing')*R('baseboard');G.int.push(['Baseboard ('+Math.round(bb*W('wCasing'))+' ft, broken at doors)',usd(c.base)])}
   /* cabinets by the foot along their width, countertops by area including the 1 in front overhang, fixtures and appliances each */
   const fq={lf:{base:0,wall:0},n:{},top:{},dem:0,pp:0,pn:0,ps:{}};
+  const ctl=new Map();eachLevel(Lv=>ctl.set(Lv,ctRuns((Lv.fx||[]).filter(f=>scopeOf(f)==='new'))));
   eachLevel(Lv=>(Lv.fx||[]).forEach(f=>{const sc=scopeOf(f),D=FX[f.t];if(sc==='demo'){fq.dem++;return}if(sc!=='new'){kept[sc][3]++;return}
     if(f.prod){const k=prodName(f.prod)+' ('+FX[f.t].n.toLowerCase()+')',e=fq.ps[k]||(fq.ps[k]={n:0,pr:f.prod.price});e.n++}
     if(f.prod&&f.prod.price!=null){fq.pp+=f.prod.price;fq.pn++}
     else if(['base','sinkbase','drawer','bcorner','filler'].includes(f.t))fq.lf.base+=f.w;else if(f.t==='wall'||f.t==='wfiller')fq.lf.wall+=f.w;else fq.n[f.t]=(fq.n[f.t]||0)+1;
-    if(D.sink)fq.n.sink=(fq.n.sink||0)+1;if(D.top)fq.top[f.top]=(fq.top[f.top]||0)+f.w*(f.d+1/12)}));
+    if(D.sink)fq.n.sink=(fq.n.sink||0)+1;if(D.top){const run=ctl.get(Lv).get(f),w=run?(run.lead?run.x1-run.x0:0):f.w;fq.top[f.top]=(fq.top[f.top]||0)+w*(f.d+1/12)}}));
   if(fq.lf.base){c.cabb=fq.lf.base*R('cabbase');G.int.push(['Base cabinets ('+fmt(fq.lf.base)+')',usd(c.cabb)])}
   if(fq.lf.wall){c.cabw=fq.lf.wall*R('cabwall');G.int.push(['Wall cabinets ('+fmt(fq.lf.wall)+')',usd(c.cabw)])}
   Object.keys(fq.top).forEach(k=>{const a=fq.top[k];c['ct'+k]=a*R(CTOP[k].rate);G.int.push([CTOP[k].n+' countertop ('+a.toFixed(1)+' sq ft)',usd(c['ct'+k])])});
@@ -2969,7 +2979,7 @@ function showFx(){const f=S.fsel;$('fxs').hidden=!f;if(!f)return;const D=FX[f.t]
   $('fxx').value=fmt(f.x);$('fxz').value=fmt(f.z);$('fxw').value=fmt(f.w);$('fxd').value=fmt(f.d);$('fxhh').value=fmt(f.h);$('fxm').value=fmt(f.m);$('fxr').value=String(f.r);
   $('fxmw').hidden=!D.imp;$('fxpw').hidden=!!D.imp;if(D.imp){$('fxsh').textContent=f.mn||D.n;$('fxmu').value=f.mu;$('fxi').textContent=modelInfo(f);$('fxi').style.color=(MODELS[f.mid]||{}).err?'#b45309':'';$('fxmi').textContent='';$('fxfw').hidden=$('fxcw').hidden=true;$('fxsc').value=scopeOf(f);return}
   $('fxbs').hidden=!D.blind;$('fxfw').hidden=!D.cab;if(D.cab)$('fxf').value=f.fin;$('fxcw').hidden=!D.top;if(D.top)$('fxc').value=f.top;$('fxsc').value=scopeOf(f);
-  showFxProd(f);const c=fxCheck(f),run=CTRUN.get(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+(run?', one piece '+fmt(run.x1-run.x0)+' long across '+run.n+' side-by-side units':'')+'.':'')+(D.fill?' Filler: no doors, fills a gap at a wall or between cabinets.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
+  showFxProd(f);const c=fxCheck(f),run=CTRUN.get(f);$('fxi').textContent=(c||'')+(D.top?' Countertop '+ins(CT)+' thick, top at '+fmt(f.m+f.h+CT)+(run&&run.n>1?', one piece '+fmt(run.x1-run.x0)+' long across '+run.n+' side-by-side units':'')+(run&&run.cut?', cut back 1 in where it meets the countertop around the corner':'')+'.':'')+(D.fill?' Filler: no doors, fills a gap at a wall or between cabinets.':'');$('fxi').style.color=/only/.test(c)?'#b45309':''}
 const fxSet=(id,k,lo,hi)=>()=>{const f=S.fsel;if(!f)return;const v=parseLen($(id).value),im=f.t==='model'&&k!=='x'&&k!=='z',a=im?(k==='m'?0:.05):lo,z=im?(k==='m'?40:60):hi;if(v===null||v<a||v>z){msg('Enter a length like 2\'-0" or 24".');showFx();return}f[k]=q16(v);
   let note='';if(f.prod&&!fxFits(f.prod,f)){note='Those sizes no longer match '+prodName(f.prod)+', so it is generic again.';delete f.prod}rebuild();showFx();if(note)msg(note)};
 $('fxx').onchange=fxSet('fxx','x',-1e4,1e4);$('fxz').onchange=fxSet('fxz','z',-1e4,1e4);$('fxw').onchange=fxSet('fxw','w',1/12,20);$('fxd').onchange=fxSet('fxd','d',.5,10);
