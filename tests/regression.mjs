@@ -1393,6 +1393,49 @@ r = await page.evaluate(() => {
 });
 check(r.n30 === 24 && r.got === r.want && r.hdr && r.backers === 8, 'the takeoff counts studs from the framing layout (a plain 30 ft wall: 24; one backing stud at each of 4 corners, two at each of 2 T\'s) and lists the door and window headers', JSON.stringify(r));
 
+// ---- reading a foundation plan's walls: footings, extension and dimension lines, closely spaced windows ----
+{
+  // 1/4" = 1'-0" (18 pt per ft), a 30 x 20 ft outline of 8 in walls drawn as filled pieces with heavy outlines. Around them, what a real
+  // foundation plan has: dashed footings 4 in outside and inside each face, a thin extension line along the top wall's face running past both
+  // corners, and two dimension lines 6 in apart broken by their labels (12'-0", 18'-0", 30'-0"). In the top wall, three 28 1/2 in windows with
+  // 6 in of wall between them (the pieces are shorter than a foot) and a 6 ft sliding door drawn as two offset panels
+  const X0 = 126, Y0 = 126, F = 18, W = 30 * F, H = 20 * F, T = 12, o = [];
+  const piece = (x, y, w, h) => o.push(`0.85 g 0 0 0 RG 1.1 w ${x} ${y} ${w} ${h} re B`), thin = (x0, y0, x1, y1, w = .5) => o.push(`${w} w 0 0 0 RG ${x0} ${y0} m ${x1} ${y1} l S`);
+  piece(X0, Y0, W, T); piece(X0, Y0, T, H); piece(X0 + W - T, Y0, T, H);
+  const yt = Y0 + H - T, win = 28.5 / 12 * F, mul = .5 * F, seg = []; let x = X0;
+  const put = w => { piece(x, yt, w, T); x += w; }, gap = (w, k) => { seg.push([x, x + w, k]); x += w; };
+  put(4 * F); gap(win, 'w'); put(mul); gap(win, 'w'); put(mul); gap(win, 'w'); put(4 * F); gap(6 * F, 's'); put(X0 + W - x);
+  seg.forEach(([a, b, k]) => { if (k === 'w') [yt, yt + T, yt + T / 2 - 1.5, yt + T / 2 + 1.5].forEach(y => thin(a, y, b, y, .65)); else { const l = (b - a) * .6; thin(a, yt + T / 2 + 2, a + l, yt + T / 2 + 2, .65); thin(b - l, yt + T / 2 - 2, b, yt + T / 2 - 2, .65); } });
+  thin(X0 - 30, Y0 + H, X0 + W + 30, Y0 + H, .45);
+  o.push('[6 3] 0 d'); thin(X0 - 6, Y0 - 6, X0 + W + 6, Y0 - 6, .45); thin(X0 - 6, Y0 + H + 6, X0 + W + 6, Y0 + H + 6, .45); thin(X0 - 6, Y0 - 6, X0 - 6, Y0 + H + 6, .45); thin(X0 + W + 6, Y0 - 6, X0 + W + 6, Y0 + H + 6, .45);
+  thin(X0 + T + 6, Y0 + T + 6, X0 + W - T - 6, Y0 + T + 6, .45); thin(X0 + T + 6, Y0 + T + 6, X0 + T + 6, Y0 + H - T - 6, .45); thin(X0 + W - T - 6, Y0 + T + 6, X0 + W - T - 6, Y0 + H - T - 6, .45); o.push('[] 0 d');
+  const dl = (y, parts) => { let x = X0; parts.forEach(([ft, lab]) => { const w = ft * F, m = x + w / 2; thin(x, y, m - 16, y, .45); thin(m + 16, y, x + w, y, .45); thin(x - 3, y - 3, x + 3, y + 3, .45); thin(x + w - 3, y - 3, x + w + 3, y + 3, .45);
+    o.push(`BT /F1 7 Tf ${m - 12} ${y - 2.5} Td (${lab}) Tj ET`); x += w; }); };
+  dl(Y0 - 40, [[12, "12'-0\""], [18, "18'-0\""]]); dl(Y0 - 49, [[30, "30'-0\""]]);
+  const body = o.join('\n'), objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${body.length} >>\nstream\n${body}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let pdf = '%PDF-1.4\n'; const offs = []; objs.forEach((q, i) => { offs.push(pdf.length); pdf += `${i + 1} 0 obj\n${q}\nendobj\n`; });
+  const xref = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(q => String(q).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  await page.evaluate(() => { const c = window.__cad; c.S.walls.splice(0); c.rebuild(); });
+  await page.setInputFiles('#fpdf', { name: 'fdn.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf, 'latin1') });
+  let ok = true; try { await page.waitForFunction(() => window.__cad.UL.name === 'fdn.pdf' && window.__cad.UL.page === 1 && window.__cad.UL.canvas && window.__cad.UL.vec, null, { timeout: 30000 }); } catch { ok = false; }
+  if (!ok) check(false, 'a foundation plan\'s walls are read past its footings, extension and dimension lines', 'the PDF did not open');
+  else {
+    await page.evaluate(() => { const U = window.__cad.UL; U.ftPerPt = 1 / 18; U.cal = true; document.getElementById('pdfdet').click(); });
+    await page.waitForFunction(() => window.__cad.prop() && window.__cad.prop().list.length, null, { timeout: 30000 });
+    r = await page.evaluate(() => { const P = window.__cad.prop(), L = P.list.filter(w => w.likely);
+      return { t: L.map(w => w.t * 12), tot: L.reduce((a, w) => a + w.len, 0), dimL: P.list.filter(w => w.dim && w.likely).length, dims: P.list.filter(w => w.dim).length,
+        win: P.ops.filter(q => q.kind === 'window').map(q => [q.w * 12, q.on]), sl: P.ops.filter(q => q.style === 'sliding').map(q => q.w * 12), pocket: P.ops.filter(q => q.style === 'pocket').length }; });
+    // centerline: 2 x 29'-4" + 2 x 19'-4" = 97'-4", less three 28 1/2" windows and the 6 ft door = 84'-2 3/8"
+    const want = 2 * (29 + 1 / 3) + 2 * (19 + 1 / 3) - 3 * 28.5 / 12 - 6;
+    check(r.t.length >= 6 && r.t.every(t => Math.abs(t - 8) < .6), 'on a foundation plan every preselected wall is the 8 in wall, not a 4 in pair of a wall face and its dashed footing', r.t.map(t => t.toFixed(1)).join(', '));
+    check(Math.abs(r.tot - want) < .1, 'the preselected walls are the whole outline less its openings, including the 6 in pieces between closely spaced windows', `${r.tot.toFixed(3)} ft, expected ${want.toFixed(3)}`);
+    check(r.dims >= 2 && r.dimL === 0, 'dimension lines broken by their labels are recognized and never preselected', `${r.dims} dimension-line pairs, ${r.dimL} preselected`);
+    check(r.win.length === 3 && r.win.every(([w, on]) => Math.abs(w - 28.5) < .6 && on), 'three 28 1/2 in windows are found between the short pieces of wall', JSON.stringify(r.win));
+    check(r.sl.length === 1 && Math.abs(r.sl[0] - 72) < .6 && !r.pocket, 'a sliding door is a 6 ft sliding door, and an extension line along the wall face does not make a pocket door', JSON.stringify(r));
+  }
+}
+
 // ---- flattening a photographed sheet ----
 {
   // a 36 x 28 ft rectangle (with a partition at 12 ft) drawn through a perspective, as a phone photo of a sheet would show it.

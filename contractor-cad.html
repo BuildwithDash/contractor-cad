@@ -3468,9 +3468,12 @@ function vecOpenings(walls,V,pti,toW){const deg=Math.PI/180,ops=[],W=walls.filte
     const arcs=crv.filter(c=>c.r>=.3*g&&c.r<=1.2*g&&Math.abs(N(c.C)-o)<=hw+pti*2).map(c=>{const ct=T(c.C),j=Math.abs(ct-g0)<=hw+pti*2?0:Math.abs(ct-g1)<=hw+pti*2?1:-1;return{...c,j,side:Math.sign(N(c.m)-o)||1}}).filter(c=>c.j>=0);
     let kind='door',style,hinge=0,swing=1,likely=true,why;
     const a0=arcs.find(c=>c.j===0),a1=arcs.find(c=>c.j===1),full=lines.filter(l=>l.cov>=.85*g),part=lines.filter(l=>l.cov>=.3*g&&l.cov<.85*g);
+    // inside the wall, not on a face: a line on a face that runs on is an extension or dimension line, not a pocket door
+    const inner=l=>Math.abs(l.nn)<.75*hw,pk=full.filter(l=>inner(l)&&(l.s0<g0-.3*g||l.s1>g1+.3*g)),pin=part.filter(inner);
     if(a0&&a1&&a0.r<.7*g&&a1.r<.7*g){style='double';swing=a0.side;why='two door swings'}
     else if(a0||a1){const c=a0&&a1?(Math.abs(a0.r-g)<Math.abs(a1.r-g)?a0:a1):a0||a1;style='swing';hinge=c.j;swing=c.side;likely=Math.abs(c.r-g)<=.2*g;why='a door swing of '+ins(c.r*UL.ftPerPt)}
-    else if(full.some(l=>l.s0<g0-.3*g||l.s1>g1+.3*g)){style='pocket';const l=full.find(l=>l.s0<g0-.3*g||l.s1>g1+.3*g);hinge=l.s1>g1+.3*g?1:0;why='a door line running into the wall'}
+    else if(pk.length){style='pocket';const l=pk[0];hinge=l.s1>g1+.3*g?1:0;why='a door line running into the wall'}
+    else if(pin.length>=2&&new Set(pin.map(l=>Math.round(l.nn/(pti*.5)))).size>=2&&Math.min(...pin.map(l=>l.s0))<=g0+.15*g&&Math.max(...pin.map(l=>l.s1))>=g1-.15*g&&!full.some(inner)){style='sliding';why='two overlapping door panels'}
     else if(full.length){kind='window';why=full.length+' line'+(full.length===1?'':'s')+' across the opening'}
     else if(part.length>=2&&new Set(part.map(l=>Math.round(l.nn/(pti*.5)))).size>=2){style='sliding';why='two overlapping door panels'}
     else{style='opening';likely=false;why='nothing drawn in it'}
@@ -3495,19 +3498,22 @@ function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftP
         // a thin dimension or extension line that happens to run along a heavy wall face is not part of it (it would bridge the openings)
         if(g.w>0&&q.w>0&&Math.max(g.w,q.w)>1.6*Math.min(g.w0||g.w,q.w))continue;
         g.t0=Math.min(g.t0,q.t0);g.t1=Math.max(g.t1,q.t1);g.w=Math.max(g.w,q.w);g.fl=g.fl||q.fl;used[j]=true;grew=true}}
-      if(g.t1-g.t0>=pti*6)M.push(g)}});
+      if(g.t1-g.t0>=pti*4)M.push(g)}});
   // a thin line lying on a heavier one (an extension line along a wall face) does not pair: the heavy face it lies on does
   const BM=grp(M),cand=[];BM.forEach(arr=>arr.forEach(q=>{if(q.w>0)q.sh=arr.some(r=>r!==q&&r.w>1.6*q.w&&Math.abs(r.o-q.o)<=pti*.3&&Math.min(r.t1,q.t1)-Math.max(r.t0,q.t0)>pti*6)}));
-  BM.forEach((arr,k)=>{const pool=arr.concat(BM.get((k+1)%360)||[]).sort((a,b)=>a.o-b.o);
-    pool.forEach((si,i)=>{if(bk(si.th)!==k||si.sh)return;for(let j=i+1;j<pool.length;j++){const sj=pool[j],dd=sj.o-si.o;if(dd>pti*14)break;if(sj.sh||dd<pti*2.5||Math.abs(sj.th-si.th)>.6*deg)continue;
-      const t0=Math.max(si.t0,sj.t0),t1=Math.min(si.t1,sj.t1),len=t1-t0;if(len<pti*12)continue;
+  const pairs=(minLen,maxLen,minW,cand)=>BM.forEach((arr,k)=>{const pool=arr.concat(BM.get((k+1)%360)||[]).sort((a,b)=>a.o-b.o);
+    pool.forEach((si,i)=>{if(bk(si.th)!==k||si.sh||si.w<minW)return;for(let j=i+1;j<pool.length;j++){const sj=pool[j],dd=sj.o-si.o;if(dd>pti*14)break;if(sj.sh||sj.w<minW||dd<pti*2.5||Math.abs(sj.th-si.th)>.6*deg)continue;
+      const t0=Math.max(si.t0,sj.t0),t1=Math.min(si.t1,sj.t1),len=t1-t0;if(len<minLen||len>=maxLen)continue;
       // hatching: three or more other parallels close by, running along most of the pair
-      let par=0;for(const q of pool){if(q===si||q===sj||q.o<si.o-3*dd-pti*.1||q.o>sj.o+3*dd+pti*.1)continue;if(Math.min(q.t1,t1)-Math.max(q.t0,t0)>.5*len&&++par>=3)break}if(par>=3)continue;
+      let par=0;for(const q of pool){if(q===si||q===sj||q.w<minW||q.o<si.o-3*dd-pti*.1||q.o>sj.o+3*dd+pti*.1)continue;if(Math.min(q.t1,t1)-Math.max(q.t0,t0)>.5*len&&++par>=3)break}if(par>=3)continue;
       cand.push({th:si.th,o:(si.o+sj.o)/2,d:dd,t0,t1,len,w:Math.min(si.w,sj.w),fl:si.fl&&sj.fl,f0:si.o,f1:sj.o})}})});
-  cand.sort((a,b)=>b.len-a.len||a.d-b.d);const keep=[];
-  cand.forEach(c=>{if(keep.some(q=>Math.abs(q.th-c.th)<1*deg&&Math.min(q.o+q.d/2,c.o+c.d/2)-Math.max(q.o-q.d/2,c.o-c.d/2)>pti*.25&&Math.min(q.t1,c.t1)-Math.max(q.t0,c.t0)>.5*Math.min(c.len,q.len)))return;keep.push(c)});
+  pairs(pti*12,Infinity,0,cand);
+  const keep=[],keepAdd=(C,minW=0)=>{C.sort((a,b)=>b.len-a.len||a.d-b.d);C.forEach(c=>{if(keep.some(q=>q.w>=minW&&Math.abs(q.th-c.th)<1*deg&&Math.min(q.o+q.d/2,c.o+c.d/2)-Math.max(q.o-q.d/2,c.o-c.d/2)>pti*.25&&Math.min(q.t1,c.t1)-Math.max(q.t0,c.t0)>.5*Math.min(c.len,q.len)))return;keep.push(c)})};keepAdd(cand);
   // line weight: walls are drawn heavier than furniture and annotation; thin pairs stay uncertain
   const ws=keep.filter(c=>c.w>0).map(c=>[c.w,c.len]).sort((a,b)=>a[0]-b[0]);let half=ws.reduce((a,q)=>a+q[1],0)/2,heavy=0;for(const[w,l]of ws){half-=l;if(half<=0){heavy=w;break}}
+  // short pieces of heavy wall outline, 4 in to a foot long: the wall between closely spaced windows (kept below only in line with a wall)
+  // (each rectangle gives a pair both ways: only the one in line with a wall pair of its thickness is kept, so the other does not cut it off)
+  if(heavy>0){const C2=[];pairs(pti*4,pti*12,.9*heavy,C2);keepAdd(C2.filter(c=>keep.some(q=>q.len>=pti*12&&q.w>=.6*heavy&&Math.abs(q.th-c.th)<1*deg&&Math.abs(q.o-c.o)<pti&&Math.abs(q.d-c.d)<pti&&Math.max(q.t0,c.t0)-Math.min(q.t1,c.t1)<pti*144)),.6*heavy)}
   const ks=UL.canvas?UL.canvas.width/UL.ptW:1,un=v=>{const l=Math.hypot(v[0],v[1])||1;return[v[0]/l,v[1]/l]};
   let walls=keep.map(c=>{const d=[Math.cos(c.th),Math.sin(c.th)],n=[-d[1],d[0]],P=t=>toW(d[0]*t+n[0]*c.o,d[1]*t+n[1]*c.o),w={a:P(c.t0),b:P(c.t1),t:c.d*UL.ftPerPt,len:c.len*UL.ftPerPt,ang:c.th,thin:c.w>0&&heavy>0&&c.w<.6*heavy,vec:c};
     if(c.th===0)w.px={horiz:true,r0:Math.floor(c.f0*ks)-1,r1:Math.ceil(c.f1*ks)+1,a:Math.round(c.t0*ks),b:Math.round(c.t1*ks)};
@@ -3520,24 +3526,40 @@ function detectWallsVec(V){const pti=1/(UL.ftPerPt*12),toW=(x,y)=>[UL.x+x*UL.ftP
     if(best){e[0]=best[0];e[1]=best[1]}}));
   walls.forEach(p=>{p.a=p.a.map(q16);p.b=p.b.map(q16);p.t=q16(p.t);p.len=Math.hypot(p.b[0]-p.a[0],p.b[1]-p.a[1])});
   // ends that nearly meet become one corner
-  const E=[];walls.forEach(p=>E.push(p.a,p.b));E.forEach((e,i)=>E.forEach((f,j)=>{if(j>i&&Math.hypot(e[0]-f[0],e[1]-f[1])<.15){f[0]=e[0];f[1]=e[1]}}));
-  walls=walls.filter(p=>p.len>=1);
-  // duplicates: the same wall found twice (collinear, mostly overlapping) keeps the longer
-  walls.sort((a,b)=>b.len-a.len);walls=walls.filter((p,i)=>!walls.slice(0,i).some(q=>{const d=un([q.b[0]-q.a[0],q.b[1]-q.a[1]]),pd=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]);if(Math.abs(d[0]*pd[1]-d[1]*pd[0])>.02)return false;
+  // (not the ends of two parallel lines that do not line up: that would tilt one of them)
+  const E=[];walls.forEach(p=>E.push([p.a,p],[p.b,p]));const par=(p,q)=>{const u=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]),v=un([q.b[0]-q.a[0],q.b[1]-q.a[1]]);return Math.abs(u[0]*v[1]-u[1]*v[0])<.05&&Math.abs(-u[1]*(q.a[0]-p.a[0])+u[0]*(q.a[1]-p.a[1]))>.02};
+  E.forEach(([e,p],i)=>E.forEach(([f,q],j)=>{if(j>i&&p!==q&&Math.hypot(e[0]-f[0],e[1]-f[1])<.15&&!par(p,q)){f[0]=e[0];f[1]=e[1]}}));
+  // pieces under a foot are kept only between windows: in line with a wall piece of the same thickness (a mullion between units)
+  {const ln=p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]),ta=d[0]*p.a[0]+d[1]*p.a[1],tb=d[0]*p.b[0]+d[1]*p.b[1];return{d,o:-d[1]*p.a[0]+d[0]*p.a[1],t0:Math.min(ta,tb),t1:Math.max(ta,tb)}};
+    walls=walls.filter(p=>{if(p.len>=1)return true;if(p.len<1/3||p.thin)return false;const A=ln(p);return walls.some(q=>{if(q===p||q.len<1||q.thin||Math.abs(q.t-p.t)>1/12)return false;const B=ln(q),sg=Math.sign(A.d[0]*B.d[0]+A.d[1]*B.d[1]);
+      if(Math.abs(A.d[0]*B.d[1]-A.d[1]*B.d[0])>=.005||Math.abs(sg*B.o-A.o)>=1/12)return false;const b0=sg>0?B.t0:-B.t1,b1=sg>0?B.t1:-B.t0;return b0-A.t1<=12&&A.t0-b1<=12})})}
+  // duplicates: the same wall found twice (collinear, mostly overlapping, about as thick) keeps the longer; a window's sash lines are not the wall beside them
+  walls.sort((a,b)=>b.len-a.len);walls=walls.filter((p,i)=>!walls.slice(0,i).some(q=>{if(Math.abs(p.t-q.t)>2/12)return false;const d=un([q.b[0]-q.a[0],q.b[1]-q.a[1]]),pd=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]);if(Math.abs(d[0]*pd[1]-d[1]*pd[0])>.02)return false;
     const off=Math.abs((p.a[0]-q.a[0])*d[1]-(p.a[1]-q.a[1])*d[0]);if(off>Math.max(p.t,q.t)/2)return false;const s0=(p.a[0]-q.a[0])*d[0]+(p.a[1]-q.a[1])*d[1],s1=(p.b[0]-q.a[0])*d[0]+(p.b[1]-q.a[1])*d[1];
     return Math.min(Math.max(s0,s1),q.len)-Math.max(Math.min(s0,s1),0)>.8*p.len}));
+  // dimension lines: a pair with a written dimension (7'-0", 12'-4 1/2", 13'-2" (TO FTG.); not a note like 5'-0" +/- FTG.) sitting on one of its lines, at or just past its ends (the
+  // label breaks the line). They are never preselected and do not hide a wall's open side from the exterior test
+  const DW=(V.words||[]).filter(r=>/^\d+['’′]\s*[-–]?\s*\d+(\s+\d+\/\d+)?["”″]\s*(\([^)]*\))?$/.test(r.s.trim()));
+  walls.forEach(p=>{const c=p.vec,d=[Math.cos(c.th),Math.sin(c.th)],n=[-d[1],d[0]];p.dim=DW.some(r=>{if(Math.abs(r.dx*d[1]-r.dy*d[0])>.05)return false;const o=n[0]*r.cx+n[1]*r.cy,t=d[0]*r.cx+d[1]*r.cy,tol=r.fs*.9;
+    return Math.min(Math.abs(o-c.f0),Math.abs(o-c.f1),Math.abs(o-c.o))<tol&&t>c.t0-pti*36-r.w/2&&t<c.t1+pti*36+r.w/2})});
   // exterior: from just outside one face, rays fanned outward cross no other wall
   const hit=(P,r,q)=>{const qd=[q.b[0]-q.a[0],q.b[1]-q.a[1]],den=r[0]*qd[1]-r[1]*qd[0];if(Math.abs(den)<1e-9)return false;const sN=((q.a[0]-P[0])*qd[1]-(q.a[1]-P[1])*qd[0])/den,t=((q.a[0]-P[0])*r[1]-(q.a[1]-P[1])*r[0])/den;return sN>0&&t>=-.02&&t<=1.02};
   walls.forEach(p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]),n=[-d[1],d[0]],m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2];
     p.ext=[1,-1].some(sg=>{const dir=[n[0]*sg,n[1]*sg],P=[m[0]+dir[0]*(p.t/2+.3),m[1]+dir[1]*(p.t/2+.3)];
-      return[0,-.35,.35].every(a=>{const c=Math.cos(a),sn=Math.sin(a),r=[dir[0]*c-dir[1]*sn,dir[0]*sn+dir[1]*c];return!walls.some(q=>q!==p&&q.len>=2&&!q.thin&&hit(P,r,q))})})});
+      return[0,-.35,.35].every(a=>{const c=Math.cos(a),sn=Math.sin(a),r=[dir[0]*c-dir[1]*sn,dir[0]*sn+dir[1]*c];return!walls.some(q=>q!==p&&q.len>=2&&!q.thin&&!q.dim&&hit(P,r,q))})})});
   // pieces of one wall line broken by openings (gaps up to 12 ft, the same thickness) are one wall: exterior if any piece is
   const lineOf=p=>{const d=un([p.b[0]-p.a[0],p.b[1]-p.a[1]]);return{d,o:-d[1]*p.a[0]+d[0]*p.a[1],t0:Math.min(d[0]*p.a[0]+d[1]*p.a[1],d[0]*p.b[0]+d[1]*p.b[1]),t1:Math.max(d[0]*p.a[0]+d[1]*p.a[1],d[0]*p.b[0]+d[1]*p.b[1])}};
-  for(let pass=0;pass<3;pass++)walls.forEach(p=>{if(p.ext||p.thin)return;const A=lineOf(p);if(walls.some(q=>{if(q===p||!q.ext||q.thin||Math.abs(q.t-p.t)>1/12)return false;const B=lineOf(q);
+  for(let pass=0;pass<3;pass++)walls.forEach(p=>{if(p.ext||p.thin||p.dim)return;const A=lineOf(p);if(walls.some(q=>{if(q===p||!q.ext||q.thin||Math.abs(q.t-p.t)>1/12)return false;const B=lineOf(q);
     return Math.abs(A.d[0]*B.d[1]-A.d[1]*B.d[0])<.005&&Math.abs(Math.sign(A.d[0]*B.d[0]+A.d[1]*B.d[1])*B.o-A.o)<1/12&&Math.max(A.t0,B.t0)-Math.min(A.t1,B.t1)<=12}))p.ext=true});
-  const med=a=>{const v=a.map(p=>p.t).sort((x,y)=>x-y);return v.length?v[v.length>>1]:null},mE=med(walls.filter(p=>p.ext&&!p.thin&&p.len>=3)),mI=med(walls.filter(p=>!p.ext&&!p.thin&&p.len>=3));
+  const med=a=>{const v=a.map(p=>p.t).sort((x,y)=>x-y);return v.length?v[v.length>>1]:null},mE=med(walls.filter(p=>p.ext&&!p.thin&&!p.dim&&p.len>=3)),mI=med(walls.filter(p=>!p.ext&&!p.thin&&!p.dim&&p.len>=3));
   // likely: as thick as the sheet's usual exterior or interior walls (a foundation wall can run inside, a partition outside)
-  walls.forEach(p=>{p.kind=p.t>=7.75/12?'masonry':'framed';p.likely=!p.thin&&p.len>=3&&[p.ext?mE:mI,p.ext?mI:mE].some(m=>m!=null&&Math.abs(p.t-m)<=1.5/12);p.on=p.likely});
+  // a short piece (1 ft or more) counts when it is part of a run of same-thickness pieces on one line, spanning 6 ft or more with gaps
+  // of 12 ft at most: the wall between closely spaced windows
+  const runOf=p=>{const A=lineOf(p);let t0=A.t0,t1=A.t1,n=1,grew=true;const used=new Set([p]);while(grew){grew=false;walls.forEach(q=>{if(used.has(q)||q.thin||q.dim||Math.abs(q.t-p.t)>1/12)return;const B=lineOf(q);
+      if(Math.abs(A.d[0]*B.d[1]-A.d[1]*B.d[0])>=.005)return;const sg=Math.sign(A.d[0]*B.d[0]+A.d[1]*B.d[1]);if(Math.abs(sg*B.o-A.o)>=1/12)return;const b0=sg>0?B.t0:-B.t1,b1=sg>0?B.t1:-B.t0;
+      if(b0-t1>12||t0-b1>12)return;t0=Math.min(t0,b0);t1=Math.max(t1,b1);n++;used.add(q);grew=true})}return{span:t1-t0,n}};
+  walls.forEach(p=>{p.kind=p.t>=7.75/12?'masonry':'framed';const R=p.len>=3||p.dim?null:runOf(p);
+    p.likely=!p.thin&&!p.dim&&(p.len>=3||R&&R.n>=(p.len<1?3:2)&&R.span>=6)&&[p.ext?mE:mI,p.ext?mI:mE].some(m=>m!=null&&Math.abs(p.t-m)<=1.5/12);p.on=p.likely});
   // raster pass for openings and stairs on the page image, as on scanned sheets
   const c=UL.canvas,W=c.width,H=c.height,pxd=c.getContext('2d').getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);for(let i=0;i<W*H;i++)bin[i]=(pxd[4*i]*.3+pxd[4*i+1]*.59+pxd[4*i+2]*.11)<140?1:0;
   const ftPerPx=UL.ftPerPt*UL.ptW/W,pxin=1/(ftPerPx*12),toP=(x,y)=>[UL.x+x*ftPerPx,UL.z+y*ftPerPx],stairs=detectStairs(bin,W,H,pxin,ftPerPx,toP);
