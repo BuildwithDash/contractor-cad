@@ -7,9 +7,24 @@ Kept current with every milestone so the owner and ChatGPT can review each updat
 - `node tools/review-bridge/smoke-test.mjs`: page loads, sample project, JSON round trip, 1/16" parsing. Last run: 6/6.
 - Only Chromium is automated. Safari/WebKit and real iPads are untested (WebKit is not installed in the development container).
 
+## Consolidation (2026-12-31)
+The edison branch (navigation toolbar and camera memory, vector PDF reading, review mode, schedules and notes from drawings, trim, crown, door leaves, cabinet types) and the wizardly branch (porches, deck stairs, drawing sets, sections and elevations, dimension snapping, rails, U stairs, roof scopes) were developed in parallel from the same base and merged by hand. Where both built the same thing, one version was kept and the other's extras moved into it:
+- Stairs: wizardly's L and U stairs (turn l/r/ul/ur, risers to the landing, flight gap, rails) are kept. Edison's project fields (shape L/U, turn left/right, landingRisers) are read on load and converted, so projects saved on either branch open.
+- Door styles: one list. Hinged, double, sliding glass (wizardly's framed glass unit), bypass sliding, pocket, bifold, opening. The 3D leaves and plan symbols are edison's; the sliding glass door keeps wizardly's 3D, plan and DXF drawing.
+- PDF pages: edison's quarter turn and straighten-by-two-points, plus wizardly's automatic deskew (Straighten tries it first). Free angles saved on the wizardly branch are converted to a quarter turn plus a straightening angle. Tags use edison's list (with site plan, details and a level per floor plan); wizardly's tag `sec` reads as `sect`.
+- Countertops: wizardly's run finder (used by the 3D tops and the takeoff) with edison's 1 in cut-back at inside corners.
+- Baseboard: edison's runs (stop at the door casing, shown in 3D) are priced once; wizardly's perimeter-less-doors line was removed so it is not counted twice.
+- Dimension chains: wizardly's checker marks each dimension in the list; edison's (any angle) fills the chain summary.
+- Fixed in the merge:
+  - The camera's matrices are refreshed when the view changes, so the first pointer move after switching views snaps to the right place (wizardly's snap tests failed until this was done).
+  - Opening a project refused any door style but sliding glass, and a later field dropped sliding glass doors back to hinged: one list of door styles is now checked once.
+  - Adding walls proposed from a vector page stopped with an error: wizardly's angled-wall step expected the picture reader's data, which vector proposals do not have.
+- Cross-branch files: a project saved by each branch opens in the merged file with its door styles, crown, blind corner side, page turns and tags; an edison project saves back unchanged except for rate defaults it did not have (test xc.js in the development container).
+
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
+| 2026-12-31 | Branches consolidated: main, claude/wizardly-pasteur-2ab4kx and claude/amazing-edison-qfn3it merged into one file (see Consolidation below) | Done, tested (tests/regression.mjs 153/153; 72 browser scripts in the development container) | merge commit |
 | 2026-12-19 | Covered and screened porches (porch roof over a deck) | Done, tested | 3a7e3a7 |
 | 2026-12-19 | Deck stairs to grade (equal risers, cut stringers, handrails, guard opening, takeoff) | Done, tested | 9fb65ff |
 | 2026-12-19 | Porch roofs that tie into the house roof (over-framed, side infill, valley takeoff) | Done, tested | 3221681 |
@@ -126,4 +141,4 @@ Phase 1 remaining (lower priority): Attic rooms report headroom areas (no attic-
 
 Deferred, needs an owner decision: winders. In an L stair with no well, winder treads that radiate from the inside corner are only about 6 1/4" deep at the 12" walkline (three 30-degree treads), short of IRC R311.7.5.2.1 (10" at the walkline, 6" at any point). A compliant layout needs the treads to radiate from a point outside the stair, a newel or a wider stair; which one to model is a design choice, so winders are not added until it is made.
 
-Phase 4: walls at any angle done; remaining ideas are curved walls and checking recognition against more real plan sets (the Vanderlin set stays out of the repository). Then Phase 5 (rendering), blocked in part on texture downloads (see Blocked).
+Phase 4: walls at any angle done; remaining ideas are curved walls and checking recognition against more real plan sets (the client's plan set stays out of the repository). Then Phase 5 (rendering), blocked in part on texture downloads (see Blocked).

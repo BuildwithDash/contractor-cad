@@ -911,15 +911,15 @@ check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs
   else {
     r = await page.evaluate(async () => {
       const U = window.__cad.UL, out = { w0: U.ptW, h0: U.ptH };
-      document.getElementById('pdfr90').click(); await new Promise(f => { const t = setInterval(() => { if (U.rot === 90 && Math.abs(U.ptW - out.h0) < 1) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 10000); });
-      out.r90 = U.rot; out.w90 = U.ptW; out.h90 = U.ptH;
-      const ed = document.getElementById('pdfrot'); ed.value = '0'; ed.dispatchEvent(new Event('change'));
-      await new Promise(f => { const t = setInterval(() => { if (U.rot === 0 && Math.abs(U.ptW - out.w0) < 1) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 10000); });
-      out.back = U.rot === 0 && Math.abs(U.ptW - out.w0) < 1e-6;
-      const c0 = U.canvas; document.getElementById('pdfstr').click(); await new Promise(f => { const t = setInterval(() => { if (U.rot && U.canvas !== c0) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 15000); });
-      out.str = U.rot; out.saved = window.__cad.toJSON().drawing.pages[1].rot;
-      // straightening again finds nothing left to turn
-      const before = U.rot; document.getElementById('pdfstr').click(); await new Promise(f => setTimeout(f, 1500)); out.again = U.rot === before;
+      const turn = async (want) => { document.getElementById('pdfrot').click(); await new Promise(f => { const t = setInterval(() => { if ((U.rot || 0) === want && U.canvas) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 10000); }); await new Promise(f => setTimeout(f, 200)); };
+      await turn(90); out.r90 = U.rot; out.w90 = U.ptW; out.h90 = U.ptH;
+      await turn(180); await turn(270); await turn(0);
+      out.back = (U.rot || 0) === 0 && Math.abs(U.ptW - out.w0) < 1e-6;
+      // Straighten: a tilted scan is squared automatically, from its linework
+      const c0 = U.canvas; document.getElementById('pdfstr').click(); await new Promise(f => { const t = setInterval(() => { if (U.skew && U.canvas !== c0) { clearInterval(t); f(); } }, 50); setTimeout(() => { clearInterval(t); f(); }, 15000); });
+      await new Promise(f => setTimeout(f, 200)); out.str = U.skew; out.saved = window.__cad.toJSON().drawing.pages[1].skew; out.left = window.__cad.ulSkew(U.canvas);
+      // clicking Straighten again does not turn the page again: it waits for two points along a line instead
+      const before = U.skew; document.getElementById('pdfstr').click(); await new Promise(f => setTimeout(f, 1500)); out.again = U.skew === before && window.__cad.S.tool === 'ulstr'; window.__cad.S.tool = 'wall';
       // tag the page: the tag shows on its thumbnail, saves, and keeps wall recognition off pages that are not plans
       const tg = document.getElementById('pdftag'); tg.value = 'elev'; tg.dispatchEvent(new Event('change'));
       out.thumb = document.querySelector('#pdfpages button .ptag').textContent; out.tagSaved = window.__cad.toJSON().drawing.pages[1].tag;
@@ -929,8 +929,8 @@ check(r.ledgerNone && r.same && r.back, 'no stair against the house; deck stairs
       return out;
     });
     check(r.r90 === 90 && Math.abs(r.w90 - r.h0) < 1e-6 && Math.abs(r.h90 - r.w0) < 1e-6 && r.back, 'a PDF page turns a quarter turn (width and height swap at the same scale) and back', `${r.w0.toFixed(0)} × ${r.h0.toFixed(0)} pt, turned ${r.w90.toFixed(0)} × ${r.h90.toFixed(0)} pt`);
-    check(r.thumb === 'Page 1 · Elevation' && r.tagSaved === 'elev' && r.refused && r.tagBack && r.plan === 'plan', 'a page can be tagged (shown on its thumbnail, saved with the project); wall recognition refuses pages tagged other than floor plan', r.thumb);
-    check(Math.abs(r.str - 2) <= 0.06 && r.saved === r.str && r.again, 'Straighten finds a 2° tilt and turns the page square; the turn saves with the page', `turned ${r.str}° clockwise`);
+    check(r.thumb === 'Elevation' && r.tagSaved === 'elev' && r.refused && r.tagBack && r.plan === 'plan', 'a page can be tagged (shown on its thumbnail, saved with the project); wall recognition refuses pages tagged other than floor plan', r.thumb);
+    check(Math.abs(Math.abs(r.str) - 2) <= 0.06 && Math.abs(r.left) <= 0.06 && r.saved === r.str && r.again, 'Straighten finds a 2° tilt and turns the page square; the turn saves with the page', `turned ${r.str}° clockwise, ${r.left}° left`);
   }
 }
 

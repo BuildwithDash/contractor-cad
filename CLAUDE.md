@@ -15,7 +15,7 @@ Work through these phases in order, one milestone at a time: inspect, implement 
 7. Site measurement and intelligent modeling.
 8. Performance, reliability and code quality.
 
-Ask the owner only before spending money, adding a paid service, changing the architecture or using unverified manufacturer information. When a task is blocked, record why in `project-memory/STATUS.md` and move on. The Vanderlin (Wellfleet) plan set remains a real-world benchmark; it and its project file are customer documents and stay out of the repository.
+Ask the owner only before spending money, adding a paid service, changing the architecture or using unverified manufacturer information. When a task is blocked, record why in `project-memory/STATUS.md` and move on. A real client's plan set remains a real-world benchmark; it and its project file are customer documents and stay out of the repository.
 
 ## Earlier brief
 
