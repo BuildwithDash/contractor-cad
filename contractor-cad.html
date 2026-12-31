@@ -2587,6 +2587,7 @@ function pageNotes(words0){const W=words0.map(r=>({...r,s:r.s.replace(/[\u2018\u
     const pm=t.match(/(?:^|[^\d\/])(\d{1,2}(?:\.\d+)?)\s*[\/:]\s*12(?![\d\/])/);if(pm&&/PITCH|ROOF|SLOPE/i.test(t)){const v=+pm[1];if(v>0&&v<=24)add('pitch',v,t)}
     const lm=t.match(LEN),len=lm?parseLen(lm[0].replace(/\s*-\s*/,' ')):null;if(!(len>0))return;
     if(/T\.?\s*O\.?\s*(?:TOP\s*)?PLATE|TOP OF PLATE|PLATE\s*(?:HT|HEIGHT)|PLT\.?\s*HT|WALL\s*(?:HT|HEIGHT)/i.test(t)&&len>=6&&len<=20)add('plate',len,t);
+    else if(/HEAD\s*(?:HT|HEIGHT)|HDR\.?\s*(?:HT|HEIGHT)|WINDOW\s*HEAD|\bH\.\s*H\./i.test(t)&&len>=5&&len<=12)add('head',len,t);
     else if(/FIN(?:ISH)?\.?\s*(?:FLR|FLOOR)|F\.\s*F\.|T\.?\s*O\.?\s*SUBFLOOR/i.test(t)&&len<=60)add('floor',len,t)});
   return out}
 function notesPanel(){const box=$('pdfnotes');box.innerHTML='';const V=UL.vec,N=V&&V.words?pageNotes(V.words):[];box.hidden=!N.length;if(!N.length)return;
@@ -2594,6 +2595,9 @@ function notesPanel(){const box=$('pdfnotes');box.innerHTML='';const V=UL.vec,N=
   N.forEach(n=>{const r=document.createElement('div'),b=document.createElement('button');r.textContent='“'+n.txt+'” ';
     if(n.k==='pitch'){const ok=Number.isInteger(n.v)&&n.v>=3&&n.v<=12;b.textContent=ok?'Use '+n.v+'/12 for the roof':'Pitch '+n.v+'/12 is not offered';b.disabled=!ok;b.onclick=()=>{S.pitch=n.v;$('rp').value=String(n.v);rebuild();msg('Roof pitch set to '+n.v+'/12 from the note on the drawing. Sections with their own pitch keep it.')}}
     else if(n.k==='plate'){b.textContent='Use '+fmt(n.v)+' for walls on '+LV().name;b.onclick=()=>{S.walls.forEach(w=>w.h=n.v);S.def.h=n.v;rebuild();msg('Walls on '+LV().name+' set to '+fmt(n.v)+' high (top of plate) from the note on the drawing.')}}
+    else if(n.k==='head'){const W=S.walls.flatMap(w=>w.o.filter(o=>o.type==='window'));b.textContent='Use '+fmt(n.v)+' as the window head height on '+LV().name;b.disabled=!W.length;
+      b.onclick=()=>{let k=0,no=0;S.walls.forEach(w=>w.o.forEach(o=>{if(o.type!=='window')return;const sl=n.v-o.h;if(sl<0||n.v>w.h){no++;return}o.sill=sl;k++}));rebuild();
+        msg(k+' window'+(k===1?'':'s')+' on '+LV().name+' set with the top of the rough opening at '+fmt(n.v)+' from the note on the drawing'+(no?'; '+no+' left as they were (taller than the head height, or the wall is too low)':'')+'.')}}
     else{b.textContent='Use '+fmt(n.v)+' as the floor of '+LV().name;b.disabled=S.lv===0;b.onclick=()=>{$('lvel').value=fmt(n.v);$('lvel').onchange({target:$('lvel')})}}
     r.appendChild(b);box.appendChild(r)})}
 function stairRead(t){const V=UL.vec;if(!V||!V.words)return;const f=UL.ftPerPt,Wp=(x,y)=>[UL.x+x*f,UL.z+y*f],d=STAIR_DIRS[t.dir],ac=[-d[1],d[0]],len=t.len,hw=t.w/2,
