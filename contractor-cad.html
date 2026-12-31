@@ -35,6 +35,7 @@ input[type=range]{width:100%;padding:0;accent-color:var(--accent)}
 #navbar{position:absolute;left:0;right:0;top:0;height:var(--nb);box-sizing:border-box;display:flex;gap:4px;align-items:center;padding:3px 6px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap;z-index:1}
 #navbar button{padding:3px 8px;font-size:13px;flex:none}#navbar kbd{font:11px ui-monospace,monospace;opacity:.6;margin-left:4px}#navbar .sep{width:1px;align-self:stretch;background:var(--line);margin:2px 3px;flex:none}
 body.pres #stage{--nb:0px}body.pres #navbar{display:none}
+#keys{position:absolute;right:8px;top:calc(var(--nb) + 8px);z-index:3;max-width:min(420px,calc(100% - 16px));max-height:calc(100% - var(--nb) - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}#keys h3{margin:2px 0 6px}#keys td{padding:2px 6px;vertical-align:top;text-align:left}#keys td:first-child{white-space:nowrap;width:1%}#keys kbd{font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-right:2px;background:#fff}
 #view canvas{display:block;width:100%;height:100%}
 #labels{position:absolute;inset:0;top:var(--nb);pointer-events:none;overflow:hidden}
 .lbl{position:absolute;transform:translate(-50%,-50%);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:1px 5px;font:500 12px/1.3 'Barlow Semi Condensed',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -326,7 +327,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 </aside>
 <div id="stage"><div id="navbar" role="toolbar" aria-label="View and navigation">
     <button id="nvP" title="2D plan view (P)">2D Plan<kbd>P</kbd></button><button id="nv3" title="3D model view (3)">3D Model<kbd>3</kbd></button><button id="nvR" title="Realistic rendering on or off (R)">Realistic<kbd>R</kbd></button><span class="sep"></span>
-    <button id="nvO" title="Orbit: drag to turn the view around the selection or the point under the pointer (O)">Orbit<kbd>O</kbd></button><button id="nvH" title="Pan: drag to slide the view (H)">Pan<kbd>H</kbd></button><button id="nvW" title="Walkthrough at eye level (W)">Walkthrough<kbd>W</kbd></button><button id="nvF" title="Fit the model to the screen (F)">Fit to Screen<kbd>F</kbd></button></div><div id="view"></div><div id="labels" aria-hidden="true"></div>
+    <button id="nvO" title="Orbit: drag to turn the view around the selection or the point under the pointer (O)">Orbit<kbd>O</kbd></button><button id="nvH" title="Pan: drag to slide the view (H)">Pan<kbd>H</kbd></button><button id="nvW" title="Walkthrough at eye level (W)">Walkthrough<kbd>W</kbd></button><button id="nvF" title="Fit the model to the screen (F)">Fit to Screen<kbd>F</kbd></button><span class="sep"></span><button id="nvK" title="Keyboard shortcuts (?)" aria-expanded="false" aria-controls="keys">Keys<kbd>?</kbd></button></div><div id="view"></div>
+<div id="keys" role="dialog" aria-label="Keyboard shortcuts" hidden><h3>Keyboard shortcuts</h3><table><tr><td><kbd>P</kbd></td><td>2D plan</td></tr><tr><td><kbd>3</kbd></td><td>3D model</td></tr><tr><td><kbd>R</kbd></td><td>Realistic rendering on or off</td></tr><tr><td><kbd>O</kbd></td><td>Orbit: drag turns the view around the selection or the point under the pointer</td></tr><tr><td><kbd>H</kbd></td><td>Pan: drag slides the view</td></tr><tr><td><kbd>F</kbd></td><td>Fit the model to the screen</td></tr><tr><td><kbd>W</kbd></td><td>Walkthrough at eye level; then <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows walk and turn</td></tr><tr><td><kbd>Esc</kbd></td><td>Close the tool or the walkthrough; cancel the wall being drawn</td></tr><tr><td>Wheel or pinch</td><td>Zoom toward the pointer</td></tr><tr><td><kbd>0</kbd>–<kbd>9</kbd></td><td>While drawing a wall: type its length, then Enter</td></tr><tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>Z</kbd></td><td>Undo</td></tr><tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></td><td>Redo (also <kbd>Ctrl</kbd> <kbd>Y</kbd>)</td></tr><tr><td><kbd>Delete</kbd></td><td>Delete what is selected with Select several</td></tr><tr><td><kbd>?</kbd></td><td>Show or hide this list</td></tr></table><div class="row"><button id="keysx">Close</button></div></div><div id="labels" aria-hidden="true"></div>
   <div id="phv" hidden><canvas id="phc"></canvas><video id="phvid" hidden playsinline muted preload="auto"></video>
     <div id="phbar"><span id="phn"></span><span id="phvc" hidden><input id="phseek" type="range" min="0" max="1000" value="0" aria-label="Video position"><button id="phgrab">Keep this frame</button></span>
     <span id="phpc"><button id="phref">Reference rectangle</button><button id="phmeas">Measure</button><button id="phclr">Clear measurements</button><button id="phuse" hidden>Use for selected wall</button></span>
@@ -1832,13 +1834,17 @@ $('nvO').onclick=()=>navTool('orbit');$('nvH').onclick=()=>navTool('pan');$('nvW
 const typing=t=>t&&(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA'||t.isContentEditable);
 const navBusy=()=>!!(PV||CMP||PT||PRES||drag||pdrag||mbox||NAV.orb||S.start||S.rstart||UL.a||(typeof PROP!=='undefined'&&PROP)||!$('vcb').hidden);
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||typing(e.target)||e.repeat)return;
+  if(e.key==='Escape'&&!$('keys').hidden){keysShow(false);return}
   if(e.key==='Escape'){if(navBusy()||S.walk)return;if(S.tool!=='orbit'){setTool('orbit');msg('Tool closed. '+hints.orbit)}return}
   if(PV||CMP||PT||PRES||drag||pdrag||mbox||NAV.orb)return;const k=e.key.toLowerCase();if(k==='3'&&(S.start||!$('vcb').hidden))return;
   if(S.walk&&k!=='escape'&&k!=='f'&&k!=='r'){if(k==='p'||k==='3'){walkEnd();goView(k==='p');navSync();e.preventDefault()}return}
+  if(e.key==='?'){e.preventDefault();keysShow($('keys').hidden);return}
   const act={o:()=>navTool('orbit'),h:()=>navTool('pan'),p:()=>{goView(true);navSync()},'3':()=>{goView(false);navSync()},r:()=>{setMode(!S.real);navSync();msg(S.real?'Realistic rendering on.':'Realistic rendering off.')},f:navFit,w:()=>{walkStart();navSync()}}[k];
   if(act){e.preventDefault();act()}},true);
 /* walkthrough: an eye-level camera 5 ft 4 in above the floor of the level being edited. Drag to look around (the orbit target sits
    just ahead of the eye), keys or the on-screen buttons to walk and turn, double-click the floor to go there */
+function keysShow(on){$('keys').hidden=!on;$('nvK').setAttribute('aria-expanded',String(on));$('nvK').setAttribute('aria-pressed',String(on))}
+$('nvK').onclick=()=>keysShow($('keys').hidden);$('keysx').onclick=()=>keysShow(false);
 const EYE=5+4/12,WK=new Set();let walkTool=null;
 function walkStart(){if(!S.walls.length){msg('Draw some walls first.');return}walkTool=S.tool;S.walk=true;setTool('orbit');setCam(false);
   const L=LV(),m=S.rooms.find(q=>shown(q)),c=m?labelPt(rnet(m)):(()=>{const[x0,x1,z0,z1]=bbox();return[(x0+x1)/2,(z0+z1)/2]})();
