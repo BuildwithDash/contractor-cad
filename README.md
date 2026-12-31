@@ -76,7 +76,8 @@ Tested against a real seven-page plan set (kept out of this repository) whose pa
    - [x] Upper floor framing under the outside walls and under rooms drawn outside them (lofts), with subfloor and framing in the takeoff
    - [x] Straight stairs: equal risers worked out from the rise to the next level under an editable maximum riser, editable tread depth and width (IRC defaults; local code may differ), stairwell cut out of the floor above, stair in the takeoff
    - [x] Open-to-below floor openings; copy outside walls up from the level below; the roof bears on the highest level with walls; JSON version 2 saves every level and still loads version 1 files
-   - [ ] L- and U-shaped stairs with landings, railings and guards
+   - [x] L-shaped and U-shaped stairs with one landing: turn left or right, and the number of risers before the landing (half by default); the landing is as deep as the stair is wide (U-shaped: twice as wide), risers and treads are worked out as for a straight stair, and the stairwell above follows the stair's outline. Saved in the project; older stairs stay straight
+   - [ ] Winders, several landings, railings and guards; reading L and U stairs from a drawing
    - [ ] Vaulted and sloped ceilings, knee walls and attic spaces
 4. Advanced roofs
    - [x] Gable sections with a pitch per side, or a ridge moved off center (the far side's pitch is worked out from it), for asymmetrical and saltbox roofs

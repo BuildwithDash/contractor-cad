@@ -140,6 +140,9 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="stw">Width</label><input id="stw" type="text" autocomplete="off" spellcheck="false">
     <label for="stt">Tread depth</label><input id="stt" type="text" autocomplete="off" spellcheck="false">
     <label for="str">Maximum riser height</label><input id="str" type="text" autocomplete="off" spellcheck="false">
+    <label for="stsh">Shape</label><select id="stsh"><option value="straight">Straight</option><option value="L">L-shaped, one landing</option><option value="U">U-shaped, one landing</option></select>
+    <div id="stlw" hidden><div class="row"><select id="sttn" aria-label="Turn at the landing"><option value="right">Turns right</option><option value="left">Turns left</option></select></div>
+      <label for="stld">Risers before the landing</label><input id="stld" type="number" min="2" max="30" step="1"></div>
     <p class="note" id="sti" style="margin:4px 0"></p>
     <div id="stchk" hidden><p class="note" id="stchkn" style="margin:4px 0;color:#b45309"></p><div class="row"><button id="stok">Mark as checked</button></div></div>
     <div class="row"><button id="strot">Turn</button><button id="stdel">Remove stair</button></div>
@@ -1000,15 +1003,31 @@ function buildDeck(i){const L=S.levels[i];L.deckA=0;const polys=PLAN.outlines.ma
 const STAIR_DIRS=[[0,1],[1,0],[0,-1],[-1,0]];
 const stairRise=i=>S.levels[i+1]?S.levels[i+1].elev-S.levels[i].elev:null;
 function stairGeo(i,s){const rise=stairRise(i),d=STAIR_DIRS[s.dir],n=rise>0?Math.ceil(rise/(s.maxr/12)-1e-9):0,rh=n?rise/n:0,t=s.tread/12,run=n?(n-1)*t:t,ac=[-d[1],d[0]],hw=s.w/2;
-  const P=(u,v)=>[s.x+d[0]*u+ac[0]*v,s.z+d[1]*u+ac[1]*v],foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];return{rise,n,rh,t,run,d,ac,P,foot:parea(foot)>0?foot:foot.reverse()}}
+  const P=(u,v)=>[s.x+d[0]*u+ac[0]*v,s.z+d[1]*u+ac[1]*v],sh=n>=4&&(s.shape==='L'||s.shape==='U')?s.shape:'straight';
+  // each step (and the landing) is a rectangle in the stair's own frame: u0..u1 along the first flight, v0..v1 across it, top at h
+  const steps=[];let foot,n1=0,n2=0,L1=0,L2=0,path;
+  if(sh==='straight'){for(let k=1;k<n;k++)steps.push({u0:(k-1)*t,u1:k*t,v0:-hw,v1:hw,h:k*rh});foot=[P(0,-hw),P(run,-hw),P(run,hw),P(0,hw)];path=[[0,0],[run,0]]}
+  else{const tv=s.turn==='left'?-1:1;n1=Math.max(2,Math.min(n-2,s.land||Math.ceil(n/2)));n2=n-n1;L1=(n1-1)*t;L2=(n2-1)*t;const V=v=>tv*v;
+    for(let k=1;k<n1;k++)steps.push({u0:(k-1)*t,u1:k*t,v0:-hw,v1:hw,h:k*rh});
+    if(sh==='L'){steps.push({u0:L1,u1:L1+s.w,v0:-hw,v1:hw,h:n1*rh,land:1});
+      for(let j=1;j<n2;j++)steps.push({u0:L1,u1:L1+s.w,v0:hw+(j-1)*t,v1:hw+j*t,h:(n1+j)*rh});
+      foot=[[0,-hw],[L1+s.w,-hw],[L1+s.w,hw+L2],[L1,hw+L2],[L1,hw],[0,hw]];path=[[0,0],[L1+hw,0],[L1+hw,hw+L2]]}
+    else{steps.push({u0:L1,u1:L1+s.w,v0:-hw,v1:hw+s.w,h:n1*rh,land:1});
+      for(let j=1;j<n2;j++)steps.push({u0:L1-j*t,u1:L1-(j-1)*t,v0:hw,v1:hw+s.w,h:(n1+j)*rh});
+      foot=[[0,-hw],[L1+s.w,-hw],[L1+s.w,hw+s.w],[L1-L2,hw+s.w],[L1-L2,hw],[0,hw]];path=[[0,0],[L1+hw,0],[L1+hw,s.w],[L1-L2,s.w]]}
+    steps.forEach(q=>{if(tv<0){const a=-q.v1,b=-q.v0;q.v0=a;q.v1=b}});foot=foot.map(([u,v])=>P(u,V(v)));path=path.map(([u,v])=>[u,V(v)])}
+  return{rise,n,rh,t,run,d,ac,P,sh,n1,n2,L1,L2,steps,path,foot:parea(foot)>0?foot:foot.reverse()}}
 function buildStair(i,s){const G=stairGeo(i,s),g=new THREE.Group(),hl=s===S.ssel||S.ms.s.has(s);
   const mat=S.real?pbr('planks',1/4):new THREE.MeshStandardMaterial({color:0xcdb896,roughness:.8});if(hl){mat.emissive=new THREE.Color(0xf0b400);mat.emissiveIntensity=.35}
-  const along=G.d[0]!==0,v=[];
+  const along=G.d[0]!==0,v=[],ang=-Math.atan2(G.d[1],G.d[0]);
   if(!G.n){const b=new THREE.Mesh(new THREE.BoxGeometry(along?G.t:s.w,.05,along?s.w:G.t),mat);const c=G.P(G.t/2,0);b.position.set(c[0],.025,c[1]);g.add(b)}
-  for(let k=1;k<G.n;k++){const h=k*G.rh,c=G.P((k-.5)*G.t,0),b=new THREE.Mesh(new THREE.BoxGeometry(along?G.t:s.w,h,along?s.w:G.t),mat);b.position.set(c[0],h/2,c[1]);b.castShadow=b.receiveShadow=true;g.add(b);
-    const a=G.P(k*G.t,-s.w/2),z=G.P(k*G.t,s.w/2);v.push(a[0],h+.01,a[1],z[0],h+.01,z[1])}
-  G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%4];v.push(p[0],.02,p[1],q[0],.02,q[1])});
-  const a=G.P(.3,0),z=G.P(Math.max(G.run-.3,.6),0);v.push(a[0],.03,a[1],z[0],.03,z[1]);const w1=G.P(Math.max(G.run-.9,.3),-.35),w2=G.P(Math.max(G.run-.9,.3),.35);v.push(w1[0],.03,w1[1],z[0],.03,z[1],w2[0],.03,w2[1],z[0],.03,z[1]);
+  // each step is solid down to the floor; its nosing line is drawn in plan
+  G.steps.forEach(q=>{const c=G.P((q.u0+q.u1)/2,(q.v0+q.v1)/2),b=new THREE.Mesh(new THREE.BoxGeometry(q.u1-q.u0,q.h,q.v1-q.v0),mat);b.position.set(c[0],q.h/2,c[1]);b.rotation.y=ang;b.castShadow=b.receiveShadow=true;g.add(b);
+    const R=[[q.u0,q.v0],[q.u1,q.v0],[q.u1,q.v1],[q.u0,q.v1]].map(([u,w])=>G.P(u,w));for(let k=0;k<4;k++){const a=R[k],z=R[(k+1)%4];v.push(a[0],q.h+.01,a[1],z[0],q.h+.01,z[1])}});
+  G.foot.forEach((p,k)=>{const q=G.foot[(k+1)%G.foot.length];v.push(p[0],.02,p[1],q[0],.02,q[1])});
+  // arrow up the stair along its walking line
+  const pt=G.path.map(([u,w])=>G.P(u,w));pt[0]=G.P(.3,G.path[0][1]);for(let k=1;k<pt.length;k++)v.push(pt[k-1][0],.03,pt[k-1][1],pt[k][0],.03,pt[k][1]);
+  {const z=pt[pt.length-1],y=pt[pt.length-2],dx=z[0]-y[0],dz=z[1]-y[1],l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l;[[-.35,1],[.35,1]].forEach(([o])=>v.push(z[0]-ux*.6-uz*o,.03,z[1]-uz*.6+ux*o,z[0],.03,z[1]))}
   const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(v,3));const e=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:hl?0xd97706:0x1f2a30}));
   e.userData.planOnly=true;e.visible=cam===ocam;e.raycast=()=>{};g.add(e);return g}
 
@@ -2018,7 +2037,7 @@ function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
   levels:S.levels.map(L=>({name:L.name,elevation:L.elev,followBelow:L.auto,floorDepth:L.fd,walls:wallsJ(L.walls),rooms:roomsJ(L.rooms),openToBelow:L.holes.map(h=>h.pts.map(p=>p.slice())),
     fixtures:(L.fx||[]).map(f=>({type:f.t,x:f.x,z:f.z,facing:f.r,width:f.w,depth:f.d,height:f.h,bottom:f.m,finish:f.fin,countertop:f.top,blindSide:f.blind,scope:f.scope,product:f.prod?prodJ(f.prod):undefined,model:f.t==='model'?{id:f.mid,name:f.mn,unit:f.mu}:undefined})),
     dimensions:L.dl.length?L.dl.map(d=>({a:d.a.slice(),b:d.b.slice(),offset:d.off})):undefined,
-    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
+    stairs:L.stairs.map(q=>({x:q.x,z:q.z,direction:q.dir,width:q.w,tread:q.tread,maxRiser:q.maxr,shape:q.shape||undefined,turn:q.shape?q.turn:undefined,landingRisers:q.shape&&q.land?q.land:undefined,needsCheck:q.chk||undefined,drawnTreads:q.drawn||undefined}))})),
   roof:S.roof&&{type:S.roof.type,scope:S.roof.scope,ridge:S.roof.ridge,roofing:S.roof.mat,trim:S.roof.trim,items:roofItems().map(it=>it.kind==='sky'?{kind:'skylight',x:it.x,z:it.z,width:it.w,length:it.l}:{kind:'chimney',x:it.x,z:it.z,width:it.w,depth:it.d,top:it.top??undefined,finish:it.mat}),sections:Object.keys(S.roof.sec).map(k=>({index:+k,...S.roof.sec[k]})).filter(o=>Object.keys(o).length>1)},
   rates:{...S.rates},
   photos:S.photos.length?S.photos.map(f=>({id:f.id,name:f.name,width:f.w,height:f.h,reference:f.ref?{corners:f.ref.q.map(q=>q.slice()),width:f.ref.W,height:f.ref.H}:undefined,measurements:f.m.length?f.m.map(m=>m.map(q=>q.slice())):undefined})):undefined,
@@ -2059,7 +2078,7 @@ function fromJSON(d){
           ...(im?{mid:f.model.id,mn:String(f.model.name||'model.glb').slice(0,80),mu:MUNITS[f.model.unit]?f.model.unit:'m'}:{}),
           ...(D.cab?{fin:CABF[f.finish]?f.finish:'white'}:{}),...(D.top?{top:CTOP[f.countertop]?f.countertop:'quartz'}:{}),...(D.blind?{blind:f.blindSide==='right'?'right':'left'}:{}),scope:scp(f.scope)},q2=f.product!=null?fxProdOn(f,{w:o.w,d:o.d,h:o.h}):null;if(q2)o.prod=q2;return o}),walls:parseWalls(q.walls||[]),rooms:parseRooms(q.rooms),holes:(i?q.openToBelow||[]:[]).map(h=>({pts:poly(h)})),
       dl:(Array.isArray(q.dimensions)?q.dimensions:[]).slice(0,1000).map(d=>({a:pt(d.a),b:pt(d.b),off:d.offset!=null?num(d.offset,-50,50):2})),
-      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
+      stairs:(q.stairs||[]).map(t=>({x:num(t.x,-1e4,1e4),z:num(t.z,-1e4,1e4),dir:[0,1,2,3].includes(t.direction)?t.direction:0,w:num(t.width,1,30),tread:num(t.tread,6,24),maxr:num(t.maxRiser,3,14),...(t.shape==='L'||t.shape==='U'?{shape:t.shape,turn:t.turn==='left'?'left':'right',...(Number.isInteger(t.landingRisers)&&t.landingRisers>=2&&t.landingRisers<=40?{land:t.landingRisers}:{})}:{}),chk:!!t.needsCheck,drawn:t.drawnTreads!=null?num(t.drawnTreads,1,100)|0:undefined}))}))
     :[{...newLevel('First floor',0,0),walls:parseWalls(d.walls),rooms:parseRooms(d.rooms)}];
   const ip=q=>{if(!Array.isArray(q)||q.length!==2)throw new Error('a photo point is not a pair of numbers');return[num(q[0],-1e5,1e5),num(q[1],-1e5,1e5)]};
   const photos=(Array.isArray(d.photos)?d.photos:[]).slice(0,60).map(f=>{if(!f||typeof f.id!=='string'||!/^p[a-z0-9]{3,40}$/.test(f.id))throw new Error('a photo has no id');
@@ -2837,7 +2856,8 @@ $('lvdel').onclick=()=>{const L=LV();if(S.lv===0)return;if(L.walls.length||L.roo
   S.levels.splice(S.lv,1);S.lv--;lvSync();rebuild();msg(L.name+' removed.')};
 /* ---------- stairs and floor openings ---------- */
 function showStair(){const s=S.ssel;$('stp').hidden=!s;if(!s)return;$('stx').value=fmt(s.x);$('stz').value=fmt(s.z);$('stw').value=fmt(s.w);$('stt').value=ins(s.tread/12);$('str').value=ins(s.maxr/12);
-  const G=stairGeo(S.lv,s);$('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+(G.n-1)+' treads at '+ins(G.t)+', total run '+fmt(G.run)+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'
+  const G=stairGeo(S.lv,s);$('stsh').value=s.shape||'straight';$('stlw').hidden=!s.shape||s.shape==='straight';$('sttn').value=s.turn||'right';$('stld').value=G.n1||'';
+  $('sti').textContent=G.n?'Rise '+fmt(G.rise)+' to '+S.levels[S.lv+1].name+': '+G.n+' risers at '+ins(G.rh)+', '+(G.n-1)+' treads at '+ins(G.t)+(G.sh==='straight'?', total run '+fmt(G.run):', in two flights: '+G.n1+' risers up to a '+fmt(s.w)+' × '+fmt(G.sh==='U'?2*s.w:s.w)+' landing (runs '+fmt(G.L1)+'), then '+G.n2+' risers (runs '+fmt(G.L2)+')')+(s.shape&&s.shape!=='straight'&&G.sh==='straight'?'. A landing needs at least 4 risers, so it is drawn straight':'')+'. The stairwell is cut in the floor above. Defaults follow the IRC (7 3/4" riser, 10" tread, 3\' wide); check your local code.'
     :'There is no level above, so the rise is unknown. Add a level above and the steps are worked out from it.';
   $('stchk').hidden=!s.chk;if(s.chk)$('stchkn').textContent='Detected from the drawing: '+(s.drawn||'its')+' tread lines, '+ins(s.tread/12)+' apart, '+fmt(s.w)+' wide. The plan does not show which end is the bottom: check the direction'+(G.n&&s.drawn&&Math.abs(G.n-1-s.drawn)>1?', and note the drawing shows '+s.drawn+' tread lines where this rise needs '+(G.n-1)+' treads':'')+'.'}
 $('stok').onclick=()=>{if(S.ssel){S.ssel.chk=false;showStair();msg('Stair marked as checked.')}};
@@ -2849,6 +2869,9 @@ const stSet=(k,id,f)=>()=>{const s=S.ssel;if(!s)return;const v=f(parseLen($(id).
 $('stx').onchange=stSet('x','stx',v=>v===null?null:v);$('stz').onchange=stSet('z','stz',v=>v===null?null:v);
 $('stw').onchange=stSet('w','stw',v=>v===null||v<1.5||v>20?null:v);$('stt').onchange=stSet('tread','stt',v=>v===null||v*12<6||v*12>24?null:q16(v)*12);
 $('str').onchange=stSet('maxr','str',v=>v===null||v*12<3||v*12>14?null:q16(v)*12);
+$('stsh').onchange=e=>{const s=S.ssel;if(!s)return;s.shape=e.target.value==='straight'?undefined:e.target.value;if(s.shape&&!s.turn)s.turn='right';rebuild();showStair();msg(s.shape?'The stair turns at a landing the width of the stair (IRC R311.7.6 asks for at least 36 in in the direction of travel). The stairwell follows its outline.':'Straight stair.')};
+$('sttn').onchange=e=>{const s=S.ssel;if(!s)return;s.turn=e.target.value;rebuild();showStair()};
+$('stld').onchange=e=>{const s=S.ssel;if(!s)return;const v=Math.round(+e.target.value);if(!(v>=2)){showStair();return}s.land=v;rebuild();showStair()};
 $('strot').onclick=()=>{if(!S.ssel)return;S.ssel.dir=(S.ssel.dir+1)%4;rebuild();showStair()};
 $('stdel').onclick=()=>{const L=LV(),i=L.stairs.indexOf(S.ssel);if(i<0)return;L.stairs.splice(i,1);S.ssel=null;$('stp').hidden=true;rebuild();msg('Stair removed.')};
 /* ---------- skylights and chimneys: tool and panel ---------- */
@@ -3004,7 +3027,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={baseRuns,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
