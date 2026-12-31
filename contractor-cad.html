@@ -184,7 +184,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
-    <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimchain" class="note" style="margin:0 0 6px"></div><div id="dimlist" class="dimlist"></div>
+    <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimchain" class="note" style="margin:0 0 6px"></div><div id="dimwalls" class="note" style="margin:0 0 6px"></div><div id="dimlist" class="dimlist"></div>
       <div class="row"><button id="dimscale">Set scale from agreeing dimensions</button><button id="dimclose">Close</button></div></div>
     <div id="propw" hidden><h2 style="margin:6px 0 2px">Import review</h2><p class="note" id="propn" style="margin:4px 0"></p>
       <div id="propkey" class="note" style="display:flex;flex-wrap:wrap;gap:2px 10px;margin:2px 0 4px"><span><b style="color:#c2410c">■</b> exterior wall</span><span><b style="color:#f59e0b">■</b> interior wall</span><span><b style="color:#2563eb">■</b> door</span><span><b style="color:#0891b2">■</b> window</span><span><b style="color:#9333ea">■</b> stair</span><span><b style="color:#dc2626">■</b> included, uncertain</span><span><b style="color:#94a3b8">┄</b> left out</span></div>
@@ -2736,6 +2736,17 @@ async function vecDims(page,W){if(!page||!UL.vec)return null;const L=await needP
       const A=[q[0]+ux*lo,q[1]+uy*lo],B=[q[0]+ux*hi,q[1]+uy*hi];m={a:[A[0]*k,A[1]*k],b:[B[0]*k,B[1]*k],len:(hi-lo)*k,ticks:lo>0||hi<l}}
     found.push({text:t,read:t,box,up:Math.abs(r.dx)<.5,conf:100,m,src:'text'})});
   found.sort((p,q)=>p.box.y0-q.box.y0||p.box.x0-q.box.x0);return{found,labels}}
+/* walls on this level against the read dimensions: a dimension measures a wall when its line runs parallel to it, spans
+   about the same stretch (within the wall's thickness plus 5% of its length at each end) and lies within 12 ft of it. Dimensions may be to centerlines
+   or to faces, so the wall's length, its length plus its thickness (outside to outside) and minus it (inside to inside) are
+   all tried; the nearest must agree within 1/4 in. Walls no dimension measures are listed too */
+function dimWalls(){if(!DIMS||!UL.canvas)return null;const W=UL.canvas.width,f=UL.ftPerPt*UL.ptW/W,P=q=>[UL.x+q[0]*f,UL.z+q[1]*f],tol=.25/12,res=[];
+  const D=DIMS.list.filter(d=>d.m&&d.v).map(d=>{const a=P(d.m.a),b=P(d.m.b),l=Math.hypot(b[0]-a[0],b[1]-a[1]);return{d,a,b,l,u:[(b[0]-a[0])/l,(b[1]-a[1])/l]}});
+  S.walls.forEach(w=>{const L=wlen(w);if(L<1)return;const u=[(w.b[0]-w.a[0])/L,(w.b[1]-w.a[1])/L],t=wallT(w);let best=null;
+    D.forEach(q=>{if(Math.abs(q.u[0]*u[1]-q.u[1]*u[0])>.01)return;const T=p=>(p[0]-w.a[0])*u[0]+(p[1]-w.a[1])*u[1],N=p=>Math.abs(-(p[0]-w.a[0])*u[1]+(p[1]-w.a[1])*u[0]);
+      const s0=Math.min(T(q.a),T(q.b)),s1=Math.max(T(q.a),T(q.b));const sl=t+.1+.05*L;if(Math.abs(s0)>sl||Math.abs(s1-L)>sl||N(q.a)>12)return;
+      const c=[[L,'centerline'],[L+t,'outside faces'],[L-t,'inside faces']].map(([x,k])=>({x,k,e:Math.abs(x-q.d.v)})).sort((a,b)=>a.e-b.e)[0];if(!best||c.e<best.e)best={...c,d:q.d}});
+    res.push({w,best,ok:best?best.e<=tol:null})});return res}
 /* dimension chains: dimensions whose lines run along one line, end to end, under a longer one spanning the same ends.
    Their written values must add up to its written value */
 function dimChains(){const L=DIMS.list.filter(d=>d.m&&d.v),out=[],tol=1/32/12;
@@ -2779,6 +2790,10 @@ function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHT
   const C=dimChains(),cb=$('dimchain');cb.innerHTML='';C.forEach(c=>{c.D.chain=c.ok?'ok':'bad';const p=document.createElement('div');p.className=c.ok?'ok':'bad';
     p.textContent=(c.ok?'Chain adds up: ':'Chain does not add up: ')+c.parts.map(d=>fmt(d.v)).join(' + ')+' = '+fmt(c.sum)+(c.ok?', the overall ':' but the overall reads ')+fmt(c.D.v)+(c.ok?'.':' (off by '+fmt(Math.abs(c.sum-c.D.v))+'). Check the drawing before relying on either.');cb.appendChild(p)});
   if(DIMS.list.length&&!C.length){const p=document.createElement('div');p.textContent='No dimension chains with an overall dimension were found to check.';cb.appendChild(p)}
+  const DW=dimWalls(),wb=$('dimwalls');wb.innerHTML='';if(DW&&DW.length&&UL.cal){const bad=DW.filter(r=>r.ok===false),none=DW.filter(r=>r.ok===null),good=DW.filter(r=>r.ok);
+    const h=document.createElement('div');h.textContent='Walls on this level: '+good.length+' agree with a dimension, '+bad.length+' disagree, '+none.length+' have no dimension on this page.';wb.appendChild(h);
+    bad.slice(0,8).forEach(r=>{const p=document.createElement('div');p.className='bad';const L=wlen(r.w),t=wallT(r.w);p.textContent='A wall measuring '+fmt(L)+' on its centerline ('+fmt(L+t)+' outside, '+fmt(L-t)+' inside) does not match its dimension, '+fmt(r.best.d.v)+': the nearest is off by '+fmt(r.best.e)+'.';wb.appendChild(p)});
+    if(none.length){const b=document.createElement('button');b.textContent='Select walls with no dimension';b.onclick=()=>{setTool('msel');msClear();none.forEach(r=>S.ms.w.add(r.w));rebuild();msShow();msg(none.length+' wall'+(none.length===1?'':'s')+' with no dimension on this page selected. Check their lengths on another sheet or on site.')};wb.appendChild(b)}}
   $('dimscale').hidden=!(R.from==='agree');$('dimw').hidden=false;dimDraw()}
 function dimDraw(){dimObj.children.slice().forEach(o=>{dimObj.remove(o);o.geometry.dispose();o.material.dispose()});if(!DIMS||!UL.canvas)return;
   const W=UL.canvas.width,f=UL.ftPerPt*UL.ptW/W,P=q=>[UL.x+q[0]*f,UL.z+q[1]*f],col={ok:0x16a34a,bad:0xea580c,unread:0xea580c,na:0x64748b},by={};
