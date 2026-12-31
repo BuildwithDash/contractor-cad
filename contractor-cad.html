@@ -223,7 +223,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <div id="wallp" hidden>
     <h2 id="wallh">Selected wall</h2>
     <p class="note" id="wlen" style="margin:0"></p>
-    <div id="wchk" hidden><p class="note" style="margin:4px 0;color:#b45309">Detected from the drawing with an uncertain thickness or position. Check it against the drawing's dimensions.</p><div class="row"><button id="swok">Mark as checked</button></div></div>
+    <div id="wchk" hidden><p class="note" id="wchkn" style="margin:4px 0;color:#b45309">Detected from the drawing with an uncertain thickness or position. Check it against the drawing's dimensions.</p><div class="row"><button id="swok">Mark as checked</button></div></div>
     <label for="swl">Length (moves the end corner)</label><input id="swl" type="text" autocomplete="off" spellcheck="false">
     <label for="swh">Height</label><input id="swh" type="text" autocomplete="off" spellcheck="false">
     <label for="swf">Framing</label><select id="swf"></select>
@@ -305,7 +305,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
 <div id="stage"><div id="view"></div><div id="labels" aria-hidden="true"></div>
   <div id="phv" hidden><canvas id="phc"></canvas><video id="phvid" hidden playsinline muted preload="auto"></video>
     <div id="phbar"><span id="phn"></span><span id="phvc" hidden><input id="phseek" type="range" min="0" max="1000" value="0" aria-label="Video position"><button id="phgrab">Keep this frame</button></span>
-    <span id="phpc"><button id="phref">Reference rectangle</button><button id="phmeas">Measure</button><button id="phclr">Clear measurements</button></span>
+    <span id="phpc"><button id="phref">Reference rectangle</button><button id="phmeas">Measure</button><button id="phclr">Clear measurements</button><button id="phuse" hidden>Use for selected wall</button></span>
     <span id="phrf" hidden><label for="phrw">Width</label><input id="phrw" type="text" autocomplete="off" spellcheck="false" style="width:6em"><label for="phrh">Height</label><input id="phrh" type="text" autocomplete="off" spellcheck="false" style="width:6em"><button id="phrok">Set</button></span>
     <button id="phx">Close</button></div><div id="phmsg" aria-live="polite"></div></div>
   <canvas id="pt" hidden></canvas><canvas id="cmpc" hidden></canvas><div id="cmpbar" hidden><input id="cmpr" type="range" min="0" max="100" value="50" aria-label="Before and after divider"><button id="cmpsave">Save side by side</button><button id="cmpx">Close</button></div><div id="ptbar" hidden><span id="ptn" aria-live="polite">Starting…</span><button id="ptstop">Stop</button><button id="ptsave">Save image</button><button id="ptclose">Close</button></div><div id="vcb" hidden><label for="vcbi">Wall length</label><input id="vcbi" type="text" autocomplete="off" spellcheck="false"><span class="note" style="margin:0">Enter to place · Esc to cancel</span></div><div id="walkbar" hidden><span class="note" style="margin:0">Drag to look · W A S D or arrows to walk · double-click the floor to go there</span><button data-wk="f" aria-label="Forward">▲</button><button data-wk="b" aria-label="Back">▼</button><button data-wk="l" aria-label="Turn left">◀</button><button data-wk="r" aria-label="Turn right">▶</button><button id="walkx">Exit</button></div><div id="presbar" hidden><span id="presba" class="seg3"><button id="prB" aria-pressed="false">Before</button><button id="prA" aria-pressed="false">After</button><button id="prE" aria-pressed="true">Both</button></span><button id="prC">Compare</button><button id="prW">Walk through</button><button id="prS">Save image</button><button id="prF" hidden>Full screen</button><button id="prX">Exit</button></div><div id="status"></div></div>
@@ -1123,6 +1123,8 @@ function takeoff(){
   if(dF){c.dfl=dF*R('demofloor');G.demo.push(['Remove flooring ('+Math.round(dF)+' sq ft)',usd(c.dfl)])}
   G.sum.push(['New wall length',fmt(L)],['New exterior wall area',Math.round(extA)+' sq ft'],['Doors',dr],['Windows',wn]);
   const kt=k=>{const q=kept[k],r=S.roof&&scopeOf(S.roof)===k,p=[q[0]&&q[0]+' wall'+(q[0]===1?'':'s'),q[1]&&q[1]+' opening'+(q[1]===1?'':'s'),q[2]&&q[2]+' room'+(q[2]===1?'':'s'),q[3]&&q[3]+' cabinet'+(q[3]===1?'':'s')+' or fixture'+(q[3]===1?'':'s'),r&&'the roof'].filter(Boolean);return p.join(', ')};
+  {let cw=0,co=0,cs=0;S.levels.forEach(L=>{L.walls.forEach(w=>{if(w.chk)cw++;w.o.forEach(o=>{if(o.chk)co++})});L.stairs.forEach(t=>{if(t.chk)cs++})});
+   const pl=(k,t)=>k+' '+t+(k===1?'':'s');if(cw+co+cs)G.sum.push(['Estimated, check before ordering',[cw&&pl(cw,'wall'),co&&pl(co,'opening'),cs&&pl(cs,'stair')].filter(Boolean).join(', ')])}
   if(kt('existing'))G.sum.push(['Existing to remain, not priced',kt('existing')]);if(kt('out'))G.sum.push(['Not in contract, not priced',kt('out')]);
   const H={open:'Doors and windows',frame:'Framing',ext:'Exterior',roof:'Roof',int:'Interior',demo:'Demolition'};
   const rows=G.sum.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`);
@@ -1358,7 +1360,7 @@ $('applyall').onclick=()=>{const ext=isExt(S.def),hit=S.walls.filter(w=>isExt(w)
 function setWall(w){S.wsel=w;showWall();rebuild()}
 function showWall(){const w=S.wsel&&S.walls.includes(S.wsel)?S.wsel:null;S.wsel=w;$('wallp').hidden=!w;if(!w)return;
   $('wlen').textContent='Length '+fmt(wlen(w))+' on centerline · thickness '+inch(wallT(w)*12)+(w.t!=null?' (override)':'');
-  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk}
+  $('swl').value=fmt(wlen(w));$('swh').value=fmt(w.h);$('swf').value=w.frame;$('swi').value=w.int;$('swe').value=w.ext;$('swsc').value=scopeOf(w);$('swt').value=w.t!=null?inch(w.t*12).replace(' in','"'):'';$('wasm').textContent=asmText(w);$('swflip').disabled=!isExt(w);$('wchk').hidden=!w.chk;$('wchkn').textContent=w.cn||'Detected from the drawing with an uncertain thickness or position. Check it against the drawing\'s dimensions.'}
 const wset=(k,v)=>{if(!S.wsel)return;S.wsel[k]=v;rebuild();showWall()};
 $('swh').onchange=e=>{const v=parseLen(e.target.value),w=S.wsel;if(!w)return;if(v===null){msg('Enter a height like 8\'-1 1/8" or 97 1/8".');showWall();return}
   const hi=w.o.reduce((a,o)=>Math.max(a,o.sill+o.h),0);if(!(v>=6&&v<=20)){msg('Wall height must be 6 to 20 ft.');showWall();return}
@@ -1377,7 +1379,7 @@ $('swl').onchange=e=>{const w=S.wsel;if(!w)return;const L=parseLen(e.target.valu
 $('swflip').onclick=()=>{if(S.wsel){wset('flip',!S.wsel.flip);msg('Exterior side flipped.')}};
 $('swdel').onclick=()=>{const w=S.wsel;if(!w)return;S.walls.splice(S.walls.indexOf(w),1);S.wsel=null;$('wallp').hidden=true;rebuild();msg('Wall deleted.')};
 $('sook').onclick=()=>{if(S.sel){S.sel.chk=false;showSel();msg('Opening marked as checked.')}};
-$('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;rebuild();showWall();msg('Wall marked as checked.')}};
+$('swok').onclick=()=>{if(S.wsel){S.wsel.chk=false;delete S.wsel.cn;rebuild();showWall();msg('Wall marked as checked.')}};
 $('swdone').onclick=()=>{setWall(null);msg(hints.wsel)};
 $('rqf').innerHTML=Object.entries(FLOORS).map(([k,F])=>`<option value="${k}">${F.name}</option>`).join('');
 // the new room goes 4 ft to the right of what is drawn, unless you say where
@@ -1711,7 +1713,8 @@ function phClose(){if(!PV)return;const v=$('phvid');if(PV.url){v.removeAttribute
 const phSay=t=>$('phmsg').textContent=t;
 // photo pixels <-> canvas pixels, with the photo fitted inside the canvas
 function phFit(){const c=$('phc'),w=PV.video?$('phvid').videoWidth:PV.f.w,h=PV.video?$('phvid').videoHeight:PV.f.h,k=Math.min(c.width/w,c.height/h);return{k,x:(c.width-w*k)/2,y:(c.height-h*k)/2}}
-function phDraw(){if(!PV)return;const c=$('phc'),g=c.getContext('2d');g.fillStyle='#15191b';g.fillRect(0,0,c.width,c.height);
+function phUseShow(){const f=PV&&!PV.video&&PV.f,ok=f&&f.ref&&f.m.length&&S.wsel&&phH(f.ref);$('phuse').hidden=!ok;if(ok)$('phuse').textContent='Set selected wall to ≈ '+fmt(phLenV(phH(f.ref),f.m[f.m.length-1]))}
+function phDraw(){phUseShow();if(!PV)return;const c=$('phc'),g=c.getContext('2d');g.fillStyle='#15191b';g.fillRect(0,0,c.width,c.height);
   if(PV.video){const v=$('phvid');if(!v.videoWidth)return;const F=phFit();g.drawImage(v,F.x,F.y,v.videoWidth*F.k,v.videoHeight*F.k);return}
   const P=PHOTOS[PV.id];if(!P||!P.img)return;const f=PV.f,F=phFit(),X=q=>[F.x+q[0]*F.k,F.y+q[1]*F.k],dp=c.width/Math.max(1,$('phv').getBoundingClientRect().width);g.drawImage(P.img,F.x,F.y,f.w*F.k,f.h*F.k);
   const tag=(t,x,y,col)=>{g.font='600 '+13*dp+'px sans-serif';const w=g.measureText(t).width+10*dp;g.fillStyle='rgba(255,255,255,.92)';g.fillRect(x-w/2,y-10*dp,w,20*dp);g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.fillText(t,x,y)};
@@ -1728,12 +1731,18 @@ function phH(r){const P=r.q,Q=[[0,0],[r.W,0],[r.W,r.H],[0,r.H]],A=[],B=[];
     for(let r2=0;r2<8;r2++){if(r2===c)continue;const k=A[r2][c]/A[c][c];if(!k)continue;for(let j=c;j<8;j++)A[r2][j]-=k*A[c][j];B[r2]-=k*B[c]}}
   return B.map((b,i)=>b/A[i][i]).concat(1)}
 const phMap=(h,[x,y])=>{const w=h[6]*x+h[7]*y+h[8];return[(h[0]*x+h[1]*y+h[2])/w,(h[3]*x+h[4]*y+h[5])/w]};
+const phLenV=(h,m)=>{const a=phMap(h,m[0]),b=phMap(h,m[1]);return Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*48)/48};
 const phLen=(h,m)=>{const a=phMap(h,m[0]),b=phMap(h,m[1]);return fmt(Math.round(Math.hypot(a[0]-b[0],a[1]-b[1])*48)/48)};
 function phConvex(P){let s=0;for(let i=0;i<4;i++){const a=P[i],b=P[(i+1)%4],c=P[(i+2)%4],z=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(z)<1)return false;if(s&&Math.sign(z)!==s)return false;s=Math.sign(z)}return true}
 $('phref').onclick=()=>{if(!PV||PV.video)return;PV.mode='ref';PV.pts=[];$('phrf').hidden=true;phDraw();phSay('Click the 4 corners of a rectangle you measured, in order around it, starting at its top-left corner.')};
 $('phmeas').onclick=()=>{if(!PV||PV.video)return;if(!PV.f.ref){phSay('Set a reference rectangle first. Without one a photo has no scale.');return}PV.mode='meas';PV.pts=[];phDraw();phSay('Click two points on the same flat surface as the reference.')};
 $('phclr').onclick=()=>{if(!PV||PV.video)return;PV.f.m=[];PV.pts=[];phDraw();autosave();phSay('Measurements cleared.')};
 $('phx').onclick=phClose;
+/* a length measured on a photo sets the selected wall's length, and the wall is marked as an estimate to check on site */
+$('phuse').onclick=()=>{const f=PV&&PV.f,w=S.wsel;if(!f||!f.ref||!f.m.length||!w)return;const L=phLenV(phH(f.ref),f.m[f.m.length-1]);if(!(L>=.5)){phSay('That length is too short for a wall.');return}
+  $('swl').value=fmt(L);$('swl').onchange({target:$('swl')});if(Math.abs(wlen(w)-L)>1e-6){phSay(status.textContent||'The wall could not take that length.');return}
+  w.chk=true;w.cn='Length '+fmt(L)+' estimated from the site photo "'+f.name+'". Measure it on site, then mark it as checked.';rebuild();showWall();autosave();
+  phSay('Selected wall set to about '+fmt(L)+' and marked as an estimate to check on site.')};
 $('phc').addEventListener('click',e=>{if(!PV||PV.video||!PV.mode)return;const c=$('phc'),r=c.getBoundingClientRect(),F=phFit(),k=c.width/r.width,q=[((e.clientX-r.left)*k-F.x)/F.k,((e.clientY-r.top)*k-F.y)/F.k];
   if(q[0]<0||q[1]<0||q[0]>PV.f.w||q[1]>PV.f.h){phSay('Click on the photo.');return}PV.pts.push(q.map(v=>Math.round(v*10)/10));
   if(PV.mode==='ref'){if(PV.pts.length<4){phDraw();phSay('Corner '+PV.pts.length+' of 4 set.');return}
@@ -1870,7 +1879,7 @@ $('aoc').checked=S.ao;$('aoc').onchange=e=>{S.ao=e.target.checked;if(!S.ao)aoDro
 let lastT=performance.now();(function loop(){requestAnimationFrame(loop);const now=performance.now();walkStep(Math.min(.1,(now-lastT)/1000));lastT=now;ctl.update();renderer.render(scene,cam);aoRender();placeLabels()})();
 /* projects: plain JSON, also autosaved in this browser */
 const AUTOSAVE='contractor-cad:autosave';
-const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
+const wallsJ=ws=>ws.map(w=>({a:w.a.slice(),b:w.b.slice(),height:w.h,framing:w.frame,interiorFinish:w.int,exteriorFinish:w.ext,thickness:w.t,flipExterior:w.flip,needsCheck:w.chk||undefined,checkNote:w.chk&&w.cn||undefined,scope:w.scope,openings:w.o.map(o=>({type:o.type,x:o.x,width:o.w,height:o.h,unitWidth:o.uw,unitHeight:o.uh,sill:o.sill,needsCheck:o.chk||undefined,scope:o.scope,product:o.prod?prodJ(o.prod):undefined}))}));
 const roomsJ=rs=>rs.map(m=>({name:m.name,floor:m.floor,scope:m.scope,points:m.pts.map(p=>p.slice())}));
 const r4=v=>Math.round(v*1e4)/1e4;
 function toJSON(){const L0=S.levels[0];return{app:'contractor-cad',version:2,
@@ -1900,7 +1909,7 @@ function fromJSON(d){
     legacyT=st.wallThickness!=null?num(st.wallThickness,.2,2):null,legacyFrame=legacyT==null?'2x6':legacyT*12<=6?'2x4':legacyT*12<=8?'2x6':'2x8';
   const nw=st.newWall||{},def={h:nw.height!=null?num(nw.height,6,20):legacyH,frame:key(nw.framing,FRAMING,legacyFrame),int:key(nw.interiorFinish,INTERIOR,'drywall'),ext:key(nw.exteriorFinish,EXTERIOR,legacyFin)};
   const parseWalls=A=>{if(!Array.isArray(A))throw new Error('a level has no wall list');return A.map(w=>({a:pt(w.a),b:pt(w.b),h:w.height!=null?num(w.height,1,40):legacyH,frame:key(w.framing,FRAMING,legacyFrame),int:key(w.interiorFinish,INTERIOR,'drywall'),
-    scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
+    scope:scp(w.scope),ext:key(w.exteriorFinish,EXTERIOR,legacyFin),t:w.thickness!=null?num(w.thickness,.1,3):legacyT,flip:!!w.flipExterior,chk:!!w.needsCheck,...(w.needsCheck&&typeof w.checkNote==='string'?{cn:w.checkNote.slice(0,300)}:{}),o:(w.openings||[]).map(o=>{if(o.type!=='door'&&o.type!=='window')throw new Error('an opening is not a door or window');
     return{type:o.type,x:num(o.x,0,1e4),w:num(o.width,.5,100),h:num(o.height,.5,100),scope:scp(o.scope),sill:num(o.sill,0,100),uw:o.unitWidth!=null?num(o.unitWidth,.25,100):0,uh:o.unitHeight!=null?num(o.unitHeight,.25,100):0,chk:!!o.needsCheck,prod:o.product!=null?prodOn(o):undefined}})}))};
   const roof=d.roof&&{type:d.roof.type==='hip'?'hip':'gable',ridge:['auto','x','z'].includes(d.roof.ridge)?d.roof.ridge:'auto',mat:ROOFING[d.roof.roofing]?d.roof.roofing:'asphalt',
     trim:TRIM[d.roof.trim]?d.roof.trim:'white',sec:{},cur:null,items:[],scope:scp(d.roof.scope)};
