@@ -2267,7 +2267,8 @@ async function pdfVec(page,v1){const L=await needPdf(),O=L.OPS,U=L.Util,ol=await
     else if(f===O.paintImageXObject||f===O.paintInlineImageXObject||f===O.paintImageMaskXObject)img+=Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2]);
     else if(f===O.showText||f===O.showSpacedText)text++}
   const n=segs.filter(q=>Math.hypot(q[2]-q[0],q[3]-q[1])>=2).length,imgF=Math.min(1,img/(v1.width*v1.height));
-  return{segs,curves,img:imgF,text,n,kind:n>=150?(imgF>.5?'mixed':'vector'):imgF>.3?'scanned':n>=20?'vector':'empty'}}
+  let words=null;try{words=textRuns((await page.getTextContent()).items,v1.transform,U)}catch(e){}
+  return{segs,curves,img:imgF,text,words,n,kind:n>=150?(imgF>.5?'mixed':'vector'):imgF>.3?'scanned':n>=20?'vector':'empty'}}
 /* a gap 18 in to 12 ft long between two pieces of the same wall line is an opening. Inside it: one arc about a jamb is a swing
    door (the arc's centre is the hinge, the side it bulges to is the swing), two arcs from both jambs a double door, lines along
    the wall across the whole gap a window, two shorter overlapping lines a sliding door, a line running on into the wall a pocket
@@ -2446,6 +2447,25 @@ function detectWalls(){const c=UL.canvas,W=c.width,H=c.height,px=c.getContext('2
   return{list:walls,med:med&&med/pxin,ops:detectOpenings(walls,bin,W,pxin,ftPerPx,toW),stairs}}
 /* stairs: five or more thin parallel lines of one length (2 to 5 ft, the stair width), evenly spaced 8 to 13 in apart (the treads).
    The drawing does not say which end is the bottom, so each stair is proposed rising away from its first line and marked to check */
+/* which end of a detected stair is the bottom, from the drawing's own text and lines: an UP or DN label on or beside the stair,
+   and the arrow along its run (UP arrows point up the stair, DN arrows down). With a label and no arrow, an UP label marks the
+   bottom end and a DN label the top end; a label near the middle with no arrow, or an arrow with no label, is not decided */
+function stairRead(t){const V=UL.vec;if(!V||!V.words)return;const f=UL.ftPerPt,Wp=(x,y)=>[UL.x+x*f,UL.z+y*f],d=STAIR_DIRS[t.dir],ac=[-d[1],d[0]],len=t.len,hw=t.w/2,
+    U=q=>(q[0]-t.x)*d[0]+(q[1]-t.z)*d[1],Vv=q=>(q[0]-t.x)*ac[0]+(q[1]-t.z)*ac[1];
+  const labs=V.words.filter(r=>/^(UP|DN|DOWN)\b/i.test(r.s.trim())).map(r=>{const c=Wp(r.cx,r.cy);return{up:/^UP/i.test(r.s.trim()),u:U(c),v:Vv(c)}}).filter(l=>l.u>-1.5&&l.u<len+1.5&&Math.abs(l.v)<hw+1)
+    .sort((a,b)=>Math.abs(a.v)-Math.abs(b.v));
+  const S2=V.segs.filter(q=>!q[5]).map(q=>{const a=Wp(q[0],q[1]),b=Wp(q[2],q[3]);return[[U(a),Vv(a)],[U(b),Vv(b)]]});
+  const shaft=S2.filter(([a,b])=>Math.abs(a[1]-b[1])<.05*Math.abs(a[0]-b[0])&&Math.abs((a[1]+b[1])/2)<hw/2&&Math.abs(a[0]-b[0])>=.4*len&&Math.min(a[0],b[0])>-.5&&Math.max(a[0],b[0])<len+.5)
+    .sort((p,q)=>Math.abs(q[0][0]-q[1][0])-Math.abs(p[0][0]-p[1][0]))[0];
+  let tip=null;if(shaft){const ends=[shaft[0],shaft[1]];ends.forEach(E=>{const n=S2.filter(([a,b])=>{const l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<2/12||l>2)return false;
+      const near=Math.hypot(a[0]-E[0],a[1]-E[1])<.25?b:Math.hypot(b[0]-E[0],b[1]-E[1])<.25?a:null;if(!near)return false;const ang=Math.atan2(Math.abs(near[1]-E[1]),Math.abs(near[0]-E[0]))*180/Math.PI;
+      const other=ends.find(x=>x!==E);return ang>15&&ang<75&&Math.sign(near[0]-E[0])===Math.sign(other[0]-E[0])}).length;if(n>=2)tip=E[0]})}
+  const lab=labs[0];let topFar=null,how='';
+  if(lab&&tip!==null){topFar=lab.up?tip>len/2:tip<len/2;how='the '+(lab.up?'UP':'DN')+' label and its arrow'}
+  else if(lab&&Math.abs(lab.u-len/2)>.15*len){topFar=lab.up?lab.u<len/2:lab.u>len/2;how='the '+(lab.up?'UP':'DN')+' label at one end'}
+  else{t.how=lab?'an '+(lab.up?'UP':'DN')+' label near the middle and no arrow, so not decided':tip!==null?'an arrow with no UP or DN label, so not decided':'';return}
+  if(!topFar){const st=[t.x+d[0]*len,t.z+d[1]*len];t.x=q16(st[0]);t.z=q16(st[1]);t.dir=(t.dir+2)%4}
+  t.known=true;t.down=!lab.up;t.how=how}
 function detectStairs(bin,W,H,pxin,ftPerPx,toW){const out=[];
   [true,false].forEach(horiz=>{const L=strokes(bin,W,H,horiz,Math.round(pxin*24)).filter(q=>q.r1-q.r0+1<=pxin*1.5&&q.b-q.a<=pxin*60).map(q=>({...q,m:(q.r0+q.r1+1)/2})).sort((p,q)=>p.m-q.m);
     const used=new Set();
@@ -2514,13 +2534,14 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:col,depthTest:false}):new THREE.LineDashedMaterial({color:0x94a3b8,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   [true,false].forEach(on=>{const v=[];if(V.s)PROP.stairs.filter(t=>t.on===on).forEach(t=>{const f=t.foot;for(let i=0;i<4;i++){const a=f[i],b=f[(i+1)%4];v.push(a[0],.34,a[1],b[0],.34,b[1])}
-      v.push(f[0][0],.34,f[0][1],f[2][0],.34,f[2][1])});
+      if(t.known){const d=STAIR_DIRS[t.dir],ac=[-d[1],d[0]],P=(u,w)=>[t.x+d[0]*u+ac[0]*w,t.z+d[1]*u+ac[1]*w],A=P(.15*t.len,0),B=P(.85*t.len,0),h1=P(.85*t.len-.6,-.4),h2=P(.85*t.len-.6,.4);
+        v.push(A[0],.34,A[1],B[0],.34,B[1],B[0],.34,B[1],h1[0],.34,h1[1],B[0],.34,B[1],h2[0],.34,h2[1])}else v.push(f[0][0],.34,f[0][1],f[2][0],.34,f[2][1])});
     if(!v.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
     const m=new THREE.LineSegments(g,on?new THREE.LineBasicMaterial({color:PCOL.stair,depthTest:false}):new THREE.LineDashedMaterial({color:0x94a3b8,dashSize:.3,gapSize:.25,depthTest:false}));
     if(!on)m.computeLineDistances();m.renderOrder=12;m.frustumCulled=false;propObj.add(m)});
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
-  $('propn').textContent=(PROP.src==='vector'?'Read from the drawing\'s vector lines: '+PROP.nExt+' exterior and '+PROP.nInt+' interior. ':'')+PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown solid orange. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
-    return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown solid blue (an X marks a door). Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple): which end is the bottom is not known from the plan, so check its direction. ':'')+'Click a proposal to include or leave it out.';
+  $('propn').textContent=(PROP.src==='vector'?'Read from the drawing\'s vector lines: '+PROP.nExt+' exterior and '+PROP.nInt+' interior. ':'')+PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown in colour. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
+    return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown in colour with their swings. Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple). '+PROP.stairs.map(t=>t.known?'Direction read from '+t.how+' (the arrow points up)'+(t.down?'; it goes down from this floor, so it belongs to the level below':'')+'. ':'Which end is the bottom is not known'+(t.how?' ('+t.how+')':'')+', so check its direction. ').join(''):'')+'Click a proposal to include or leave it out.';
   $('propw').hidden=false;$('pvo').value=UL.opacity;$('pvU').checked=UL.visible;$('pvarea').setAttribute('aria-pressed',!!PROP.area)}
 function propEnd(){PBOX=null;rect.visible=false;PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
@@ -2528,7 +2549,7 @@ $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the sca
     PROP=r;frame(true,[UL.x,UL.x+UL.ptW*UL.ftPerPt,UL.z,UL.z+UL.ptH*UL.ftPerPt]);setTool('prop');propDraw();
     msg(r.list.length?'Review the proposed walls, then Add selected walls. Nothing is added until you do.':'No walls found on this page. Trace them with Draw wall.')},30)};
 /* one recognition pass over the page: proposals that repeat walls already in the model are left out, so accepted work is kept */
-function propRun(){let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.length)r=detectWalls();
+function propRun(){let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.length)r=detectWalls();(r.stairs||[]).forEach(stairRead);
     r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
       t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
     return r}
@@ -2642,12 +2663,16 @@ $('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H
 /* dimension text on a vector page: the PDF's text items, joined along their baseline; each dimension's line is the vector line
    under or through the text, cut where an extension line or tick crosses it on either side. Everything is returned in the page
    canvas's pixels, like the text recognition */
-async function vecDims(page,W){if(!page||!UL.vec)return null;const L=await needPdf(),U=L.Util,v1=UL.vp1,k=W/UL.ptW,tc=await page.getTextContent();
+/* the page's text items joined along their baselines into runs, in sheet points; cx, cy is each run's middle */
+function textRuns(items,vt,U){const tc={items};const v1={transform:vt};
   const it=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>{const m=U.transform(v1.transform,t.transform),fs=Math.hypot(m[2],m[3])||Math.hypot(m[0],m[1]),dx=m[0]/Math.hypot(m[0],m[1]),dy=m[1]/Math.hypot(m[0],m[1]),w=t.width*(Math.hypot(m[0],m[1])/Math.hypot(t.transform[0],t.transform[1])||1);
     return{s:t.str,x:m[4],y:m[5],dx,dy,fs,w}});
   // join pieces that continue one another along the same baseline
   const used=new Set(),runs=[];it.forEach(a=>{if(used.has(a))return;used.add(a);const r={...a};let grew=true;while(grew){grew=false;for(const b of it){if(used.has(b)||Math.abs(b.dx-r.dx)>.02||Math.abs(b.dy-r.dy)>.02)continue;
     const ex=r.x+r.dx*r.w,ey=r.y+r.dy*r.w,al=(b.x-ex)*r.dx+(b.y-ey)*r.dy,off=Math.abs(-(b.x-ex)*r.dy+(b.y-ey)*r.dx);if(off<.3*r.fs&&al>-.3*r.fs&&al<.8*r.fs){used.add(b);r.s+=(al>.2*r.fs?' ':'')+b.s;r.w=(b.x+b.dx*b.w-r.x)*r.dx+(b.y+b.dy*b.w-r.y)*r.dy;grew=true}}}runs.push(r)});
+  runs.forEach(r=>{const nx=r.dy,ny=-r.dx;r.cx=r.x+r.dx*r.w/2+nx*r.fs*.35;r.cy=r.y+r.dy*r.w/2+ny*r.fs*.35});return runs}
+async function vecDims(page,W){if(!page||!UL.vec)return null;const L=await needPdf(),U=L.Util,v1=UL.vp1,k=W/UL.ptW,tc=await page.getTextContent();
+  const runs=UL.vec.words||textRuns(tc.items,v1.transform,U);
   const segs=UL.vec.segs.filter(q=>!q[5]),found=[],labels=[];
   runs.forEach(r=>{const t=r.s.trim();
     // the up direction of the text (sheet y grows downward)
@@ -2922,7 +2947,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,dims:()=>DIMS,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
