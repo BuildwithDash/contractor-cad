@@ -569,6 +569,11 @@ function buildWall(w,i){
     if(sel){fm.emissive=new THREE.Color(0xf0b400);fm.emissiveIntensity=.55}
     add(fm,fw,o.uh,dep,o.x-o.uw/2+fw/2,cy);add(fm,fw,o.uh,dep,o.x+o.uw/2-fw/2,cy);add(fm,o.uw-2*fw,fw,dep,o.x,y0+o.uh-fw/2);
     if(!d)add(fm,o.uw-2*fw,fw,dep,o.x,y0+fw/2);
+    // casing around the rough opening on both faces; inside, windows also get a stool and an apron. Not drawn in plan
+    {const ct=.75/12,cw=CASE_W,yT=o.sill+o.h,x0=o.x-o.w/2,x1=o.x+o.w/2,Z=(gw,gh,gd,x,y,z)=>{const b=add(fm,gw,gh,gd,x,y);b.position.z=z;b.userData.planHide=true;b.visible=cam!==ocam;return b};
+      [-1,1].forEach(s=>{const z=s*(t/2+ct/2),inside=side!==s,yb=d?0:o.sill,lh=yT+cw-yb;
+        Z(cw,lh,ct,x0-cw/2,yb+lh/2,z);Z(cw,lh,ct,x1+cw/2,yb+lh/2,z);Z(o.w,cw,ct,o.x,yT+cw/2,z);
+        if(!d&&inside&&o.sill>.4){const st=.75/12,sd=t/2-dep/2+1/12;Z(o.w+2*cw+2/12,st,sd,o.x,o.sill-st/2,s*(dep/2+sd/2));Z(o.w+2*cw,3/12,ct,o.x,o.sill-st-1.5/12,z)}})}
     const leaf=add(d?doorMat():glassMat(),o.uw-2*fw,o.uh-(d?1:2)*fw,d?1.75/12:.05,o.x,d?y0+(o.uh-fw)/2:cy);
     if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}
     if(d){const v=doorSym(o,t,H+.05);if(v.length){const gs=new THREE.BufferGeometry();gs.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
@@ -900,14 +905,14 @@ function rdims(m){const P=simplify(rnet(m));if(P.length!==4||!P.every((p,i)=>{co
 /* flat slab from a counter-clockwise plan polygon, top at y=top */
 function slabGeo(P,depth,top){const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],-p[1])));const g=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,top-depth,0);return g}
 /* baseboard runs of a room: along each edge of its net outline (the inside faces of its walls), broken at each door in a wall
-   along that edge, with 1 in beside each side of the door for its casing */
-const BASE_H=3.5/12,BASE_T=.625/12;
+   along that edge, where its casing runs down to the floor */
+const BASE_H=3.5/12,BASE_T=.625/12,CASE_W=3.5/12;
 function baseRuns(m){const P=rnet(m),out=[];if(P.length<3)return out;
   P.forEach((a,i)=>{const b=P[(i+1)%P.length],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<.25)return;const u=[dx/L,dz/L];let n=[-u[1],u[0]];
     const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(!inPoly(mid[0]+n[0]*.1,mid[1]+n[1]*.1,P))n=[-n[0],-n[1]];
     const cut=[];S.walls.forEach(w=>{const wl=wlen(w);if(wl<1e-6)return;const wd=[(w.b[0]-w.a[0])/wl,(w.b[1]-w.a[1])/wl];if(Math.abs(wd[0]*u[1]-wd[1]*u[0])>.02)return;
       w.o.forEach(o=>{if(o.type!=='door'||!shown(o))return;const c=[w.a[0]+wd[0]*o.x,w.a[1]+wd[1]*o.x],off=Math.abs((c[0]-a[0])*n[0]+(c[1]-a[1])*n[1]);if(off>wallT(w)/2+.25)return;
-        const t=(c[0]-a[0])*u[0]+(c[1]-a[1])*u[1],h=o.w/2+1/12;if(t+h>0&&t-h<L)cut.push([t-h,t+h])})});
+        const t=(c[0]-a[0])*u[0]+(c[1]-a[1])*u[1],h=o.w/2+CASE_W;if(t+h>0&&t-h<L)cut.push([t-h,t+h])})});
     cut.sort((p,q)=>p[0]-q[0]);let s0=0;cut.forEach(([c0,c1])=>{if(c0>s0+1/12)out.push({a:s0,b:Math.min(c0,L),p:a,u,n});s0=Math.max(s0,c1)});if(L>s0+1/12)out.push({a:s0,b:L,p:a,u,n})});
   return out}
 function buildRoom(m,i){const F=FLOORS[m.floor],P=rnet(m);if(Math.abs(parea(P))<.25)return null;
@@ -3041,7 +3046,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={CASE_W,baseRuns,stairGeo,planGraph,plan:()=>PLAN,dims:()=>DIMS,stairRead,ctRuns,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
