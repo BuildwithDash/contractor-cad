@@ -552,6 +552,25 @@ function doorSym(o,t,y){const v=[],x0=o.x-o.w/2,x1=o.x+o.w/2,s=o.swing===-1?-1:1
   else if(st==='pocket'){const into=o.hinge===1?1:-1,e=into<0?x0:x1;L(x0,0,x1,0);for(let k=0;k<6;k++){const a=e+into*o.w*k/6,b=e+into*o.w*(k+.5)/6;L(a,0,b,0)}}
   else if(st==='bifold'){const n=4,z=s*t/2;for(let k=0;k<n;k++){const a=x0+o.w*k/n,b=x0+o.w*(k+1)/n;L(a,z+(k%2?s*o.w/8:0),b,z+(k%2?0:s*o.w/8))}}
   return v}
+/* door leaves in 3D by style, shown closed: one or two swinging leaves with lever handles on both faces at 36 in (2 3/4 in
+   backset, on the side away from the hinges), sliding panels in two tracks, a pocket door with flush pulls, four bifold panels,
+   and nothing in a plain opening. Handles are generic shapes, not products */
+function doorLeaves(o,fw,y0,add,sel){const st=o.style||'swing';if(st==='opening')return;const iw=o.uw-2*fw,lh=o.uh-fw,yc=y0+lh/2,T=1.75/12,hy=y0+3,g=1/96;
+  const lm=doorMat(),hm=new THREE.MeshStandardMaterial({color:0x8d9093,metalness:.85,roughness:.28}),pm=new THREE.MeshStandardMaterial({color:0x2b2d2f,metalness:.5,roughness:.4});
+  if(sel){lm.emissive=new THREE.Color(0xf0b400);lm.emissiveIntensity=.55}
+  const leaf=(w,x,z,t)=>{const b=add(lm,w,lh,t||T,x,yc);b.position.z=z||0;b.userData.leaf=true;return b};
+  const lever=(x,dir,z0,t)=>[-1,1].forEach(sd=>{const z=(z0||0)+sd*((t||T)/2),r=add(hm,.2,.2,.04,x,hy);r.position.z=z+sd*.02;r.userData.handle=true;
+    const bar=add(hm,.36,.05,.05,x+dir*.15,hy);bar.position.z=z+sd*.1;bar.userData.handle=true;const neck=add(hm,.05,.05,.09,x,hy);neck.position.z=z+sd*.065;neck.userData.handle=true});
+  const pull=(x,z0,t)=>[-1,1].forEach(sd=>{const b=add(pm,.08,.33,.01,x,hy);b.position.z=(z0||0)+sd*((t||T)/2+.004);b.userData.handle=true});
+  // leaves meet without a gap (so no light shows through); a thin dark line on each face marks the joint
+  const seam=(x,t)=>[-1,1].forEach(sd=>{const b=add(pm,.012,lh,.004,x,yc);b.position.z=sd*(t/2+.002);b.raycast=()=>{}});
+  const bs=2.75/12;
+  if(st==='swing'){leaf(iw-g,o.x,0);const h1=o.hinge===1,lx=o.x+(h1?-1:1)*(iw/2-bs);lever(lx,h1?1:-1)}
+  else if(st==='double'){const w=(iw-g)/2;[-1,1].forEach(sd=>{leaf(w,o.x+sd*w/2,0);lever(o.x+sd*bs,sd)});seam(o.x,T)}
+  else if(st==='sliding'){const w=iw*.52,t=1.375/12;[-1,1].forEach(sd=>{const z=sd*(t/2+g),x=o.x+sd*(iw/2-w/2);leaf(w,x,z,t);pull(x-sd*(w/2-.25),z,t)})}
+  else if(st==='pocket'){leaf(iw-g,o.x,0);const h1=o.hinge===1;pull(o.x+(h1?1:-1)*(iw/2-.2),0)}
+  else if(st==='bifold'){const n=4,w=(iw-g)/n;for(let k=0;k<n;k++){const x=o.x-iw/2+g/2+w/2+k*w;leaf(w,x,0,1.125/12);if(k)seam(x-w/2,1.125/12)}[-1,1].forEach(sd=>{const x=o.x+sd*(w-.15);[-1,1].forEach(f=>{const b=add(hm,.07,.07,.08,x,hy);b.position.z=f*(1.125/24+.04);b.userData.handle=true})})}
+  else leaf(iw-g,o.x,0)}
 function buildWall(w,i){
   const dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],len=wlen(w),H=w.h,t=wallT(w);
   const sh=new THREE.Shape();sh.moveTo(-t/2,0);sh.lineTo(len+t/2,0);sh.lineTo(len+t/2,H);sh.lineTo(-t/2,H);sh.closePath();
@@ -576,8 +595,8 @@ function buildWall(w,i){
       [-1,1].forEach(s=>{const z=s*(t/2+ct/2),inside=side!==s,yb=d?0:o.sill,lh=yT+cw-yb;
         Z(cw,lh,ct,x0-cw/2,yb+lh/2,z);Z(cw,lh,ct,x1+cw/2,yb+lh/2,z);Z(o.w,cw,ct,o.x,yT+cw/2,z);
         if(!d&&inside&&o.sill>.4){const st=.75/12,sd=t/2-dep/2+1/12;Z(o.w+2*cw+2/12,st,sd,o.x,o.sill-st/2,s*(dep/2+sd/2));Z(o.w+2*cw,3/12,ct,o.x,o.sill-st-1.5/12,z)}})}
-    const leaf=add(d?doorMat():glassMat(),o.uw-2*fw,o.uh-(d?1:2)*fw,d?1.75/12:.05,o.x,d?y0+(o.uh-fw)/2:cy);
-    if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}
+    if(!d){const leaf=add(glassMat(),o.uw-2*fw,o.uh-2*fw,.05,o.x,cy);if(sel){leaf.material.emissive=new THREE.Color(0xf0b400);leaf.material.emissiveIntensity=.55}}
+    else doorLeaves(o,fw,y0,add,sel);
     if(d){const v=doorSym(o,t,H+.05);if(v.length){const gs=new THREE.BufferGeometry();gs.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
       const ls=new THREE.LineSegments(gs,new THREE.LineBasicMaterial({color:sel?0xd97706:0x1f2a30}));ls.userData.planOnly=true;ls.visible=cam===ocam;ls.raycast=()=>{};grp.add(ls)}}});
   grp.position.set(w.a[0],0,w.a[1]);grp.rotation.y=-Math.atan2(dz,dx);return grp;
