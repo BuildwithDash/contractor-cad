@@ -372,6 +372,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
   <label class="chk"><input id="ilights" type="checkbox"> Interior lights</label>
   <label class="chk"><input id="aoc" type="checkbox"> Ambient occlusion (soft shading in corners)</label>
   <div class="row"><button id="walk">Walk through</button><button id="ptgo">Path-traced render</button></div>
+  <div class="row"><label for="ptq" style="margin:0 6px 0 0">Render quality</label><select id="ptq" title="Draft is quick for checking a view; Final takes longest and gives the cleanest, largest image"><option value="draft">Draft: half size, quick</option><option value="std" selected>Standard</option><option value="final">Final: twice the size, cleanest</option></select></div>
   <label for="pngk">Saved image size</label><select id="pngk"><option value="1">Screen size</option><option value="2">2 × screen</option><option value="4">4 × screen</option></select>
   <h2>Project</h2>
   <div class="row"><button id="save">Save project</button><button id="open">Open project</button><input id="file" type="file" accept=".json,application/json" hidden></div>
@@ -403,7 +404,8 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <label for="pjn">Project</label><input id="pjn" type="text" autocomplete="off" maxlength="80">
     <label for="pja">Address</label><input id="pja" type="text" autocomplete="off" maxlength="120">
     <div class="pair"><div><label for="pjc">Client</label><input id="pjc" type="text" autocomplete="off" maxlength="80"></div><div><label for="pjb">Prepared by</label><input id="pjb" type="text" autocomplete="off" maxlength="80"></div></div>
-    <label for="pjp">Paper (landscape)</label><select id="pjp"></select>
+    <div class="pair"><div><label for="pjp">Paper (landscape)</label><select id="pjp"></select></div><div><label for="pjs">Scale</label><select id="pjs"></select></div></div>
+    <label>Sheets</label><div class="row" id="pjsh" style="flex-wrap:wrap;gap:2px 10px"></div>
   </details>
   <div class="row"><button id="tocsv">Export takeoff (CSV)</button><button id="prsheet">Print drawing set</button></div>
   <details id="ratesbox"><summary>Edit rates</summary><div class="rates" id="rates"></div>
@@ -2832,7 +2834,7 @@ function finishDrawing(src,ppf,box,title){const w=Math.max(1,Math.round(box[2]-b
   return{url:out.toDataURL('image/jpeg',.92),ppf,bar:L,wft:w/ppf,hft:h/ppf,cv:out}}
 /* the plan of the level being edited, straight down with north up, at a known scale: plan lines and wall layers as on screen, and
    the screen's labels (wall lengths, dimensions, rooms, door and window marks) drawn at their places */
-function planShot(){const W=1800,H=1400,B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return null;
+function planShot(){const B=new THREE.Box3();root.traverseVisible(o=>{if(o.isMesh&&!o.userData.planOnly)B.expandByObject(o)});if(B.isEmpty())return null;const[W,H]=shotPx(1800,1400,B.max.x-B.min.x+16);
   const c=B.getCenter(new THREE.Vector3());let hw=(B.max.x-B.min.x)/2+8,hh=(B.max.z-B.min.z)/2+8;if(hw/hh<W/H)hw=hh*W/H;else hh=hw*H/W;
   ECAM.left=-hw;ECAM.right=hw;ECAM.top=hh;ECAM.bottom=-hh;ECAM.position.set(c.x,B.max.y+100,c.z);ECAM.up.set(0,0,-1);ECAM.lookAt(c.x,0,c.z);ECAM.near=1;ECAM.far=B.max.y-B.min.y+300;ECAM.updateProjectionMatrix();ECAM.updateMatrixWorld();
   const bg=scene.background,fog=scene.fog,gv=grid.visible;try{scene.background=new THREE.Color(0xffffff);scene.fog=null;grid.visible=false;renderer.setPixelRatio(1);renderer.setSize(W,H,false);renderer.render(scene,ECAM)}
@@ -2889,36 +2891,49 @@ function schedHTML(){const R=openSchedule();if(!R.length)return'';const sc={new:
     R.map(q=>'<tr><td>'+q.mark+'</td><td>'+q.type+'</td><td>'+esc(q.level)+'</td><td>'+(q.uw==null?'—':ins(q.uw)+' × '+ins(q.uh))+'</td><td>'+ins(q.w)+' × '+ins(q.h)+'</td><td>'+(q.sill?ins(q.sill):'0"')+' / '+fmt(q.head)+'</td><td>'+esc(q.product)+'</td><td>'+(sc[q.scope]||esc(q.scope))+'</td></tr>').join('')+'</table>'}
 /* drawing sheets: landscape pages with 12 mm margins and a title block. Each drawing prints at the largest standard architectural
    scale that fits its sheet, so a scale rule can be laid on the print (printed at 100 %, not fitted to the page) */
-const PAPER={letter:['Letter (8 1/2 × 11)',279.4,215.9],tabloid:['Tabloid (11 × 17)',431.8,279.4],a4:['A4',297,210],a3:['A3',420,297]};
+const PAPER={letter:['Letter (8 1/2 × 11)',279.4,215.9],tabloid:['Tabloid (11 × 17)',431.8,279.4],archc:['ARCH C (18 × 24)',609.6,457.2],archd:['ARCH D (24 × 36)',914.4,609.6],a4:['A4',297,210],a3:['A3',420,297],a1:['A1',841,594]};
+const SHEETS=[['plan','Floor plans'],['elev','Elevations'],['sect','Section'],['3d','3D view'],['sched','Door and window schedule'],['takeoff','Takeoff']];
 const SCALES=[[.5,'1/2" = 1\'-0"'],[3/8,'3/8" = 1\'-0"'],[.25,'1/4" = 1\'-0"'],[3/16,'3/16" = 1\'-0"'],[1/8,'1/8" = 1\'-0"'],[3/32,'3/32" = 1\'-0"'],[1/16,'1/16" = 1\'-0"']];
 const TB=30;// title block height, mm
 function sheetArea(){const P=PAPER[(S.proj&&S.proj.paper)||'letter']||PAPER.letter;return{pw:P[1],ph:P[2],w:P[1]-24,h:P[2]-24-TB-6}}
 const fitScale=(wft,hft,A)=>SCALES.find(([i])=>wft*i*25.4<=A.w+1e-9&&hft*i*25.4<=A.h+1e-9)||SCALES[SCALES.length-1];
+/* the scale chosen for the set, when the drawing fits the sheet at it; otherwise the largest that fits (and the drawing is listed as changed) */
+function setScale(wft,hft,A,bump){const want=S.proj&&S.proj.scale!=null?SCALES[S.proj.scale]:null,f=fitScale(wft,hft,A);if(!want)return f;
+  if(wft*want[0]*25.4<=A.w+1e-9&&hft*want[0]*25.4<=A.h+1e-9)return want;if(bump)bump.push(f[1]);return f}
+const sheetOn=k=>!(S.proj&&S.proj.sheets)||S.proj.sheets.includes(k);
+/* drawings are rendered to print at about 200 dots per inch at the largest scale used, within the graphics card's limit */
+function shotPx(W,H,wft){const A=sheetArea(),sc=S.proj&&S.proj.scale!=null?SCALES[S.proj.scale][0]:.5,need=wft*sc*200,lim=Math.min(renderer.capabilities.maxTextureSize,8192),k=Math.max(1,Math.min(need/W,lim/Math.max(W,H),A.pw/279.4*1.6));return[Math.round(W*k),Math.round(H*k)]}
 function printSheet(){if(!S.walls.length&&S.levels.every(L=>!L.walls.length)){msg('Draw some walls first.');return}walkEnd();
   const v=JSON.parse(JSON.stringify(toJSON().settings.view)),was=v.camera.plan,lv0=S.lv,A=sheetArea(),D=[];let img3,elev=[],sect=null;
-  try{if(was)frame(false);rebuild();img3=sheetShot(false);elev=['south','north','east','west'].map(d=>[d,elevShot(d)]).filter(e=>e[1]);if(S.sec)sect=elevShot(S.sec.axis==='z'?'south':'east',S.sec);
+  try{if(was)frame(false);rebuild();if(sheetOn('3d'))img3=sheetShot(false);if(sheetOn('elev'))elev=['south','north','east','west'].map(d=>[d,elevShot(d)]).filter(e=>e[1]);if(S.sec&&sheetOn('sect'))sect=elevShot(S.sec.axis==='z'?'south':'east',S.sec);
     // a plan of every level that has walls
-    S.levels.forEach((L,i)=>{if(!L.walls.length)return;S.lv=i;frame(true);rebuild();root.traverse(o=>{if(o.userData.roof||o.userData.rs!==undefined||o.userData.pi!==undefined)o.visible=false});const q=planShot();if(q)D.push({t:'Plan, '+L.name,q})})}
+    if(sheetOn('plan'))S.levels.forEach((L,i)=>{if(!L.walls.length)return;S.lv=i;frame(true);rebuild();root.traverse(o=>{if(o.userData.roof||o.userData.rs!==undefined||o.userData.pi!==undefined)o.visible=false});const q=planShot();if(q)D.push({t:'Plan, '+L.name,q})})}
   finally{S.lv=lv0;applyView({settings:{view:v}});rebuild()}
   const P=S.proj||{},d=new Date(),date=d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}),ph={before:'Before: existing conditions',after:'After: finished project'}[S.phase]||'';
   // elevations share one scale, two to a sheet when two fit
-  const es=elev.length?SCALES[Math.max(...elev.map(([,e])=>SCALES.indexOf(fitScale(e.wft,e.hft,A))))]:null,two=es&&elev.every(([,e])=>e.hft*es[0]*25.4<=(A.h-8)/2);
-  const pages=[];D.forEach(x=>pages.push({title:x.t,items:[[x.q,fitScale(x.q.wft,x.q.hft,A)]]}));
+  const bump=[],es=elev.length?SCALES[Math.max(...elev.map(([,e])=>SCALES.indexOf(setScale(e.wft,e.hft,A,bump))))]:null,two=es&&elev.every(([,e])=>e.hft*es[0]*25.4<=(A.h-8)/2);
+  const pages=[];D.forEach(x=>pages.push({title:x.t,items:[[x.q,setScale(x.q.wft,x.q.hft,A,bump)]]}));
   if(es){if(two)for(let i=0;i<elev.length;i+=2)pages.push({title:'Exterior elevations',items:elev.slice(i,i+2).map(([,e])=>[e,es])});else elev.forEach(([dn,e])=>pages.push({title:dn[0].toUpperCase()+dn.slice(1)+' elevation',items:[[e,es]]}))}
-  if(sect)pages.push({title:'Section A–A',items:[[sect,fitScale(sect.wft,sect.hft,A)]],note:S.sec.axis==='z'?'Cut east–west at z = '+fmt(S.sec.at)+', looking north':'Cut north–south at x = '+fmt(S.sec.at)+', looking west'});
-  pages.push({title:'3D view',img3:true});
+  if(sect)pages.push({title:'Section A–A',items:[[sect,setScale(sect.wft,sect.hft,A,bump)]],note:S.sec.axis==='z'?'Cut east–west at z = '+fmt(S.sec.at)+', looking north':'Cut north–south at x = '+fmt(S.sec.at)+', looking west'});
+  if(img3)pages.push({title:'3D view',img3:true});
+  if(!pages.length&&!sheetOn('sched')&&!sheetOn('takeoff')){msg('No sheets chosen. Tick at least one under Title block and paper.');return}
   const N=pages.length,tb=(pg,i)=>'<table class="tb"><tr><td class="pj"><b>'+esc(P.name||'Untitled project')+'</b>'+(P.address?'<br>'+esc(P.address):'')+(P.client?'<br>Client: '+esc(P.client):'')+'</td>'+
     '<td><span>Sheet</span>'+esc(pg.title)+(pg.note?'<br><small>'+esc(pg.note)+'</small>':'')+'</td><td><span>Scale</span>'+(pg.items?[...new Set(pg.items.map(x=>x[1][1]))].join(', '):'Not to scale')+'</td>'+
     '<td><span>Date</span>'+esc(date)+(P.by?'<br>By '+esc(P.by):'')+'</td><td class="no"><span>No.</span>A'+(i+1)+' of '+N+'</td></tr>'+
     '<tr><td colspan="5" class="fine">Drawn from the model in Contractor CAD'+(ph?' · '+esc(ph):'')+'. Layout drawings, not an engineered design. Print at 100 % (not fit to page) for the scale to hold; check it against the scale bar.</td></tr></table>';
   const sh=$('sheet');sh.innerHTML='<style>@page{size:'+A.pw+'mm '+A.ph+'mm;margin:12mm}</style>'+pages.map((pg,i)=>'<section class="pg" style="height:'+(A.ph-24)+'mm"><div class="dw">'+
     (pg.img3?'<img alt="3D view" src="'+img3+'" style="width:100%;height:100%;object-fit:contain">':pg.items.map(([q,sc])=>'<img alt="'+esc(pg.title)+'" src="'+q.url+'" style="width:'+(q.wft*sc[0]*25.4).toFixed(2)+'mm;height:'+(q.hft*sc[0]*25.4).toFixed(2)+'mm">').join(''))+
-    '</div>'+tb(pg,i)+'</section>').join('')+schedHTML()+'<table class="tk">'+$('to').innerHTML+'</table><p class="fine">Quantities come from the model as drawn; prices are the rates entered in this app, not supplier quotes. Sizes from photos, imported files and generic items are not verified measurements.</p>';
-  msg('Opening Print with '+N+' sheet'+(N===1?'':'s')+'. Print at 100 % for the drawing scales to hold; choose Save as PDF to keep a copy.');setTimeout(()=>{window.print()},50)}
+    '</div>'+tb(pg,i)+'</section>').join('')+(sheetOn('sched')?schedHTML():'')+(sheetOn('takeoff')?'<table class="tk">'+$('to').innerHTML+'</table><p class="fine">Quantities come from the model as drawn; prices are the rates entered in this app, not supplier quotes. Sizes from photos, imported files and generic items are not verified measurements.</p>':'');
+  const bs=[...new Set(bump)];msg('Opening Print with '+N+' sheet'+(N===1?'':'s')+(bs.length?' ('+(bs.length===1?'one drawing does':'some drawings do')+' not fit at '+SCALES[S.proj.scale][1]+' and '+(bs.length===1?'is':'are')+' printed at '+bs.join(', ')+')':'')+'. Print at 100 % on '+PAPER[(S.proj&&S.proj.paper)||'letter'][0]+' paper for the drawing scales to hold; choose Save as PDF to keep a copy.');setTimeout(()=>{window.print()},50)}
 $('prsheet').onclick=printSheet;
 $('pjp').innerHTML=Object.keys(PAPER).map(k=>`<option value="${k}">${PAPER[k][0]}</option>`).join('');
+$('pjs').innerHTML='<option value="">Largest that fits</option>'+SCALES.map((q,i)=>`<option value="${i}">${q[1]}</option>`).join('');
+$('pjsh').innerHTML=SHEETS.map(([k,t])=>`<label class="chk" style="margin:0"><input type="checkbox" data-sh="${k}" checked> ${t}</label>`).join('');
+function projClean(){if(S.proj&&!Object.keys(S.proj).length)S.proj=null}
+$('pjs').onchange=e=>{S.proj=S.proj||{};if(e.target.value==='')delete S.proj.scale;else S.proj.scale=+e.target.value;projClean();autosave()};
+$('pjsh').onchange=()=>{const on=[...$('pjsh').querySelectorAll('input')].filter(i=>i.checked).map(i=>i.dataset.sh);S.proj=S.proj||{};if(on.length===SHEETS.length)delete S.proj.sheets;else S.proj.sheets=on;projClean();autosave()};
 const PJF=[['pjn','name'],['pja','address'],['pjc','client'],['pjb','by'],['pjp','paper']];
-function showProj(){const P=S.proj||{};PJF.forEach(([id,f])=>$(id).value=P[f]||(f==='paper'?'letter':''))}
+function showProj(){const P=S.proj||{};PJF.forEach(([id,f])=>$(id).value=P[f]||(f==='paper'?'letter':''));$('pjs').value=P.scale!=null?String(P.scale):'';$('pjsh').querySelectorAll('input').forEach(i=>i.checked=sheetOn(i.dataset.sh))}
 PJF.forEach(([id,f])=>$(id).onchange=e=>{S.proj=S.proj||{};const v=String(e.target.value).trim().slice(0,120);if(v&&!(f==='paper'&&v==='letter'))S.proj[f]=v;else delete S.proj[f];if(!Object.keys(S.proj).length)S.proj=null;autosave()});addEventListener('afterprint',()=>{$('sheet').textContent=''});
 /* compare: the same view rendered before and after, as two stills with a divider to drag, or saved side by side */
 let CMP=null;
@@ -3161,7 +3176,7 @@ function fromJSON(d){
     Object.keys(d.drawing.pages).forEach(k=>{const q=d.drawing.pages[k];if(q&&+k>=1)pg[+k]={ftPerPt:num(q.ftPerPt,1e-6,100),x:num(q.x,-1e5,1e5),z:num(q.z,-1e5,1e5),cal:!!q.cal,...pgTurn(q),...(q.persp&&Array.isArray(q.persp.q)&&q.persp.q.length===4&&q.persp.q.every(a=>Array.isArray(a)&&a.length===2&&a.every(v=>Number.isFinite(+v)&&Math.abs(+v)<10))&&+q.persp.w>0&&+q.persp.h>0&&+q.persp.w<1e4&&+q.persp.h<1e4?{persp:{q:q.persp.q.map(a=>a.map(Number)),w:+q.persp.w,h:+q.persp.h}}:{}),tag:TAGS.includes(q.tag)?q.tag:q.tag==='sec'?'sect':undefined,level:Number.isInteger(q.level)&&q.level>=0&&q.level<50?q.level:undefined}});
     UL.saved={file:d.drawing.file.slice(0,200),page:Math.max(1,+d.drawing.page|0),opacity:Math.min(1,Math.max(.1,+d.drawing.opacity||.6)),pages:pg,keep:d.drawing.keep===true||undefined}}
   endDrag(true);S.sel=null;$('selp').hidden=true;S.levels=levels;S.fdn=fdn;S.decks=decks;S.ksel=null;S.photos=photos;phList();if(PV&&!PV.video){const f=photos.find(q=>q.id===PV.id);if(f){PV.f=f;PV.pts=[];phDraw()}else phClose()}S.lv=0;S.ssel=null;$('stp').hidden=true;S.rates=rates;showRates();S.rsel=null;$('roomp').hidden=true;S.start=null;line.visible=false;
-  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.dsro=st.openingDimensions==='edges';$('dsro').checked=S.dsro;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
+  S.dims=st.showDimensions!==false;$('dims').checked=S.dims;S.dref=DREF[st.wallDimensions]?st.wallDimensions:'center';$('dref').value=S.dref;S.lyr=st.wallLayers!==false;$('lyr').checked=S.lyr;S.dstr=st.dimensionStrings!==false;$('dstr').checked=S.dstr;S.dsro=st.openingDimensions==='edges';$('dsro').checked=S.dsro;S.sec=st.section&&(st.section.cut==='x'||st.section.cut==='z')&&Number.isFinite(+st.section.at)?{axis:st.section.cut,at:Math.max(-1e4,Math.min(1e4,+st.section.at))}:null;showCut();{const q=st.project&&typeof st.project==='object'?st.project:{},P={};['name','address','client','by'].forEach(f=>{if(typeof q[f]==='string'&&q[f].trim())P[f]=q[f].trim().slice(0,120)});if(PAPER[q.paper]&&q.paper!=='letter')P.paper=q.paper;if(Number.isInteger(q.scale)&&SCALES[q.scale])P.scale=q.scale;if(Array.isArray(q.sheets)){const k=SHEETS.map(x=>x[0]),v=[...new Set(q.sheets.filter(x=>k.includes(x)))];if(v.length<k.length)P.sheets=v}S.proj=Object.keys(P).length?P:null;if(typeof showProj==='function')showProj()}S.def=def;S.snap=[1,.5,1/12,1/24,1/48,1/192].find(v=>Math.abs(v-(+st.snap))<1e-9)||.5;S.wsel=null;$('wallp').hidden=true;showDefaults();S.pitch=num(st.roofPitch??6,1,24);S.over=num(st.roofOverhang??1,0,3);S.roof=roof||null;
   $('rp').value=String(S.pitch);$('ro').value=fmt(S.over);
   if(roof){$('rs').value=roof.type;$('rr').value=roof.ridge;$('rmat').value=roof.mat;$('rtrim').value=roof.trim}$('rr').disabled=!!roof&&roof.type==='hip';$('secp').hidden=true;lvSync();rebuild()}
 function autosave(){const d=toJSON(),j=JSON.stringify(d);delete d.settings.showDimensions;delete d.settings.view;histNote(JSON.stringify(d));try{localStorage.setItem(AUTOSAVE,j)}catch(e){}}
@@ -3203,10 +3218,13 @@ $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
   f.text().then(t=>{const d=JSON.parse(t);fromJSON(d);if(!applyView(d))frame(false);msg('Opened '+f.name+'.');pdfFromProject(d)}).catch(err=>msg('Could not open '+f.name+': '+(err instanceof SyntaxError?'it is not valid JSON.':err.message+'.')))};
 /* ---------- path tracer ----------
    The model's triangles, materials and textures go to Web Workers. Each worker builds a BVH and traces
-   every Nth row: sun light with soft shadows, sky light, diffuse bounces, and glass that tints what passes.
-   Samples accumulate until Stop, Close, or 1024 samples. */
+   every Nth row: sun light with soft shadows, sky light, the room lights (small sphere lights, sampled directly), diffuse
+   bounces between surfaces, glossy and metal reflections (Fresnel, blurred by the material's roughness), glowing light
+   fixtures, and glass that tints what passes. Samples accumulate until Stop, Close, or the quality's limit:
+   Draft half size, 3 bounces, 32 samples; Standard view size up to 1280 px, 5 bounces, 512; Final twice that up to 3200 px, 8 bounces, 4096 */
+const PTQ={draft:{k:.5,cap:640,depth:3,max:32},std:{k:1,cap:1280,depth:5,max:512},final:{k:2,cap:3200,depth:8,max:4096}};
 function ptWorker(){
-  let tri,uv,tm,mats,texs,nodes,nidx,ord,W,H,k,N,cam,sun,sky,acc=null,iy0=0;
+  let tri,uv,tm,mats,texs,nodes,nidx,ord,W,H,k,N,cam,sun,sky,lights,depthMax,acc=null,iy0=0;
   const EPS=2e-3;
   function build(){const n=tm.length,c=new Float32Array(n*3),bmin=new Float32Array(n*3),bmax=new Float32Array(n*3);ord=new Int32Array(n);
     for(let i=0;i<n;i++){ord[i]=i;for(let a=0;a<3;a++){const x=tri[i*9+a],y=tri[i*9+3+a],z=tri[i*9+6+a];bmin[i*3+a]=Math.min(x,y,z);bmax[i*3+a]=Math.max(x,y,z);c[i*3+a]=(x+y+z)/3}}
@@ -3250,13 +3268,28 @@ function ptWorker(){
   function shadow(ox,oy,oz,dx,dy,dz){tr[0]=tr[1]=tr[2]=1;for(let i=0;i<6;i++){if(!hit(ox,oy,oz,dx,dy,dz,1e4))return true;const m=mats[tm[hI]];if(!m.glass)return false;
       for(let a=0;a<3;a++)tr[a]*=m.c[a]*.92;ox+=dx*hT;oy+=dy*hT;oz+=dz*hT}return false}
   const sk=[0,0,0];
-  function trace(ox,oy,oz,dx,dy,dz,out){let r=1,g=1,b=1;out[0]=out[1]=out[2]=0;
-    for(let depth=0;depth<6;depth++){
+  function trace(ox,oy,oz,dx,dy,dz,out){let r=1,g=1,b=1,spec=false;out[0]=out[1]=out[2]=0;
+    for(let depth=0;depth<depthMax;depth++){
       if(!hit(ox,oy,oz,dx,dy,dz,1e4)){skyL(dy,sk);if(depth===0){out[0]=sk[0];out[1]=sk[1];out[2]=sk[2]}else{out[0]+=r*sk[0];out[1]+=g*sk[1];out[2]+=b*sk[2]}return}
       const t=hI,px=ox+dx*hT,py=oy+dy*hT,pz=oz+dz*hT,m=albedo(t,hU,hV,al);normal(t,dx,dy,dz);
+      // a glowing fixture counts when seen directly or in a reflection; after a diffuse bounce its light was already sampled
+      if(m.em&&(depth===0||spec)){out[0]+=r*m.em[0];out[1]+=g*m.em[1];out[2]+=b*m.em[2]}spec=false;
       if(m.glass){if(rnd()<.08){const d=2*(dx*n[0]+dy*n[1]+dz*n[2]);dx-=d*n[0];dy-=d*n[1];dz-=d*n[2]}else{r*=al[0]*.92;g*=al[1]*.92;b*=al[2]*.92}
         ox=px+dx*EPS;oy=py+dy*EPS;oz=pz+dz*EPS;depth-=.5;continue}
-      const nx=n[0],ny=n[1],nz=n[2];ox=px+nx*EPS;oy=py+ny*EPS;oz=pz+nz*EPS;r*=al[0];g*=al[1];b*=al[2];
+      const nx=n[0],ny=n[1],nz=n[2];ox=px+nx*EPS;oy=py+ny*EPS;oz=pz+nz*EPS;
+      // glossy and metal: the share reflected (Fresnel, less on rough surfaces) goes along the mirror direction, spread by roughness
+      const ci=Math.max(0,-(dx*nx+dy*ny+dz*nz)),mt=m.metal||0,ro=m.rough==null?1:m.rough,fr=.04+.96*Math.pow(1-ci,5),ks=mt>.5?1:fr*(1-ro)*(1-ro);
+      if(ks>.001&&rnd()<ks){if(mt>.5){r*=al[0];g*=al[1];b*=al[2]}const d2=2*(dx*nx+dy*ny+dz*nz),a2=ro*ro;
+        let qx=dx-d2*nx,qy=dy-d2*ny,qz=dz-d2*nz;for(let i=0;i<4;i++){const u1=rnd()*2-1,ph=6.283185307*rnd(),sr=Math.sqrt(1-u1*u1),wx=qx+a2*sr*Math.cos(ph),wy=qy+a2*sr*Math.sin(ph),wz=qz+a2*u1;
+          if(wx*nx+wy*ny+wz*nz>0){qx=wx;qy=wy;qz=wz;break}}const ql=Math.hypot(qx,qy,qz);dx=qx/ql;dy=qy/ql;dz=qz/ql;
+        spec=true;if(depth>=2){const pr=Math.max(r,g,b);if(rnd()>pr)return;r/=pr;g/=pr;b/=pr}continue}
+      r*=al[0];g*=al[1];b*=al[2];
+      // room lights: a point on a small sphere about each, if nothing is in the way
+      for(let li=0;li<lights.length;li++){const L=lights[li];let lx=L.p[0]+(rnd()-.5)*.4-ox,ly=L.p[1]+(rnd()-.5)*.4-oy,lz=L.p[2]+(rnd()-.5)*.4-oz;const d2=lx*lx+ly*ly+lz*lz,dl=Math.sqrt(d2);
+        if(dl>L.dist)continue;lx/=dl;ly/=dl;lz/=dl;const cl=nx*lx+ny*ly+nz*lz;if(cl<=0)continue;const f=1-Math.pow(dl/L.dist,4),att=f*f/Math.max(d2,.25)*cl;
+        if(att<1e-4||hit(ox,oy,oz,lx,ly,lz,dl-.1))continue;
+        // after a bounce, a point right by the lamp is found too rarely to average out: its share is capped (it would leave specks)
+        const ca=depth?Math.min(att,.35):att;out[0]+=r*L.c[0]*ca;out[1]+=g*L.c[1]*ca;out[2]+=b*L.c[2]*ca}
       // sun: sample a cone around its direction for soft shadow edges
       let sx=sun.d[0]+(rnd()-.5)*.02,sy=sun.d[1]+(rnd()-.5)*.02,sz=sun.d[2]+(rnd()-.5)*.02;const sl=Math.hypot(sx,sy,sz);sx/=sl;sy/=sl;sz/=sl;
       const cs=nx*sx+ny*sy+nz*sz;
@@ -3268,12 +3301,14 @@ function ptWorker(){
       const bx=ny*tz-nz*ty,by=nz*tx-nx*tz,bz=nx*ty-ny*tx;dx=tx*lx+bx*ly+nx*lz;dy=ty*lx+by*ly+ny*lz;dz=tz*lx+bz*ly+nz*lz}}
   const px=[0,0,0];
   onmessage=e=>{const d=e.data;
-    if(d.init){({tri,uv,tm,mats,texs,W,H,k,N,cam,sun,sky}=d);build();acc=null;return}
+    if(d.init){({tri,uv,tm,mats,texs,W,H,k,N,cam,sun,sky,lights,depthMax}=d);build();acc=null;return}
     const rows=[];for(let y=k;y<H;y+=N)rows.push(y);const out=new Float32Array(rows.length*W*3);
     rows.forEach((y,ri)=>{for(let x=0;x<W;x++){seed=(Math.imul(y*W+x+1,2654435761)^Math.imul(d.s+1,40503)^0x9e3779b9)>>>0||1;rnd();rnd();
       const sx=((x+rnd())/W*2-1)*cam.th*cam.as,sy=(1-(y+rnd())/H*2)*cam.th;
       let dx=cam.f[0]+cam.r[0]*sx+cam.u[0]*sy,dy=cam.f[1]+cam.r[1]*sx+cam.u[1]*sy,dz=cam.f[2]+cam.r[2]*sx+cam.u[2]*sy;const l=Math.hypot(dx,dy,dz);
-      trace(cam.p[0],cam.p[1],cam.p[2],dx/l,dy/l,dz/l,px);const o=(ri*W+x)*3;
+      trace(cam.p[0],cam.p[1],cam.p[2],dx/l,dy/l,dz/l,px);const o=(ri*W+x)*3,pm=Math.max(px[0],px[1],px[2]);
+      // a rare very bright path (sunlight found through a small window after a bounce) is capped, so it does not leave a speck
+      if(pm>3){const f=3/pm;px[0]*=f;px[1]*=f;px[2]*=f}
       out[o]=isFinite(px[0])?px[0]:0;out[o+1]=isFinite(px[1])?px[1]:0;out[o+2]=isFinite(px[2])?px[2]:0}});
     postMessage({k,s:d.s,out},[out.buffer])}}
 const srgb2lin=c=>c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4);
@@ -3284,7 +3319,10 @@ function ptScene(){
   const texOf=t=>{if(ti.has(t.image))return ti.get(t.image);const c=t.image,g=c.getContext('2d'),px=g.getImageData(0,0,c.width,c.height).data,d=new Float32Array(c.width*c.height*3);
     for(let i=0,j=0;i<px.length;i+=4,j+=3){d[j]=srgb2lin(px[i]/255);d[j+1]=srgb2lin(px[i+1]/255);d[j+2]=srgb2lin(px[i+2]/255)}
     texs.push({w:c.width,h:c.height,d});ti.set(t.image,texs.length-1);return texs.length-1};
-  const matOf=m=>{if(!m)return 0;if(mi.has(m))return mi.get(m);const q={c:[m.color.r,m.color.g,m.color.b],tex:-1,rep:[1,1],off:[0,0],glass:!!m.transparent};
+  const rAvg=new Map(),roughOf=m=>{let r=m.roughness==null?1:m.roughness;const t=m.roughnessMap&&m.roughnessMap.image;
+    if(t&&t.getContext){if(!rAvg.has(t)){const d=t.getContext('2d').getImageData(0,0,t.width,t.height).data;let a=0,n=0;for(let i=0;i<d.length;i+=4*97){a+=d[i+1];n++}rAvg.set(t,n?a/n/255:1)}r*=rAvg.get(t)}return Math.min(1,Math.max(0,r))};
+  const matOf=m=>{if(!m)return 0;if(mi.has(m))return mi.get(m);const q={c:[m.color.r,m.color.g,m.color.b],tex:-1,rep:[1,1],off:[0,0],glass:!!m.transparent,rough:roughOf(m),metal:m.metalness||0};
+    if(m.emissive&&m.emissiveIntensity>=.9){const e=m.emissive,k=m.emissiveIntensity*3;if(e.r+e.g+e.b>0)q.em=[e.r*k,e.g*k,e.b*k]}
     if(m.map&&m.map.image&&m.map.image.getContext){q.tex=texOf(m.map);q.rep=[m.map.repeat.x,m.map.repeat.y];q.off=[m.map.offset.x,m.map.offset.y]}
     mats.push(q);mi.set(m,mats.length-1);return mats.length-1};
   const v=new THREE.Vector3(),add=o=>{if(!o.isMesh||!o.visible)return;const g=o.geometry,P=g.attributes.position,U=g.attributes.uv,id=g.index,cnt=id?id.count:P.count;
@@ -3292,22 +3330,25 @@ function ptScene(){
     const mAt=i=>{if(!arr)return m;const G=g.groups.find(q=>i>=q.start&&i<q.start+q.count);return ms[G?G.materialIndex:0]};
     for(let i=0;i<cnt;i++){const j=id?id.getX(i):i;v.fromBufferAttribute(P,j).applyMatrix4(o.matrixWorld);tri.push(v.x,v.y,v.z);uv.push(U?U.getX(j):0,U?U.getY(j):0);if(i%3===2)tm.push(mAt(i))}};
   refs.updateMatrixWorld(true);root.traverseVisible(add);refs.traverse(add);add(ground);
-  return{tri:new Float32Array(tri),uv:new Float32Array(uv),tm:new Int32Array(tm),mats,texs}}
+  // the room lights (Interior lights in Realistic mode), as in the live view: colour times intensity, fading to nothing at their range
+  const lights=[],lp=new THREE.Vector3();root.traverseVisible(o=>{if(!o.isPointLight||!(o.intensity>0))return;o.getWorldPosition(lp);const k=o.intensity*Math.PI;
+    lights.push({p:lp.toArray(),c:[o.color.r*k,o.color.g*k,o.color.b*k],dist:o.distance||60})});
+  return{tri:new Float32Array(tri),uv:new Float32Array(uv),tm:new Int32Array(tm),mats,texs,lights}}
 function ptStart(){ptStop(true);if(!S.real)setMode(true);if(cam===ocam)frame(false);
-  const c=$('pt'),r=view.getBoundingClientRect(),k=Math.min(1,1280/r.width),W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
+  const Q=PTQ[$('ptq').value]||PTQ.std,c=$('pt'),r=view.getBoundingClientRect(),k=Math.min(Q.k,Q.cap/r.width),W=Math.max(1,Math.round(r.width*k)),H=Math.max(1,Math.round(r.height*k));
   c.width=W;c.height=H;c.hidden=false;$('ptbar').hidden=false;$('ptstop').disabled=false;
   const sc=ptScene(),[top,hor]=skyColors(),sd=sun.position.clone().sub(sun.target.position).normalize();
   const f=new THREE.Vector3(),ri=new THREE.Vector3(),up=new THREE.Vector3();cam.updateMatrixWorld();cam.matrixWorld.extractBasis(ri,up,f);f.negate();
   const N=Math.max(1,Math.min(8,(navigator.hardwareConcurrency||4)-1)),src=URL.createObjectURL(new Blob(['('+ptWorker.toString()+')()'],{type:'text/javascript'}));
-  PT={W,H,N,acc:new Float32Array(W*H*3),cnt:new Int32Array(N),workers:[],img:c.getContext('2d').createImageData(W,H),run:true,max:1024,t0:performance.now()};
-  const init={...sc,W,H,N,cam:{p:cam.position.toArray(),f:f.toArray(),r:ri.toArray(),u:up.toArray(),th:Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as:W/H},
+  PT={W,H,N,acc:new Float32Array(W*H*3),cnt:new Int32Array(N),workers:[],img:c.getContext('2d').createImageData(W,H),run:true,max:Q.max,q:$('ptq').value,t0:performance.now()};
+  const init={...sc,W,H,N,depthMax:Q.depth,cam:{p:cam.position.toArray(),f:f.toArray(),r:ri.toArray(),u:up.toArray(),th:Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),as:W/H},
     sun:{d:sd.toArray(),c:[sun.color.r*sun.intensity,sun.color.g*sun.intensity,sun.color.b*sun.intensity]},
     sky:{top:[top.r,top.g,top.b].map(srgb2lin),hor:[hor.r,hor.g,hor.b].map(srgb2lin),k:.85}};
   for(let i=0;i<N;i++){const w=new Worker(src);PT.workers.push(w);
     w.onmessage=e=>{if(!PT||!PT.workers.includes(w))return;const d=e.data;PT.cnt[d.k]++;ptAdd(d.k,d.out);if(PT.run&&PT.cnt[d.k]<PT.max)w.postMessage({s:PT.cnt[d.k]});else ptDone()};
     w.onerror=e=>{msg('Path tracing stopped: '+e.message);ptStop(false)};
     w.postMessage({...init,init:true,k:i});w.postMessage({s:0})}
-  URL.revokeObjectURL(src);$('ptn').textContent='Tracing the first pass…';msg('Path tracing. The image gets cleaner the longer it runs.')}
+  URL.revokeObjectURL(src);$('ptn').textContent=({draft:'Draft',std:'Standard',final:'Final'}[PT.q]||'')+' · '+W+'×'+H+' · 0 of '+PT.max+' samples · tracing the first pass…';msg('Path tracing. The image gets cleaner the longer it runs.')}
 const ACES=v=>{const a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.432951)+.238081;return a/b};
 const lin2srgb=c=>c<=.0031308?c*12.92:1.055*Math.pow(c,1/2.4)-.055;
 function ptAdd(k,out){const {W,H,N,acc,img}=PT,n=PT.cnt[k],ex=1.05/.6;let ri=0;
@@ -3317,7 +3358,7 @@ function ptAdd(k,out){const {W,H,N,acc,img}=PT,n=PT.cnt[k],ex=1.05/.6;let ri=0;
     const p=(y*W+x)*4;img.data[p]=255*lin2srgb(Math.min(1,Math.max(0,1.60475*fr-.53108*fg-.07367*fb)));img.data[p+1]=255*lin2srgb(Math.min(1,Math.max(0,-.10208*fr+1.10813*fg-.00605*fb)));
     img.data[p+2]=255*lin2srgb(Math.min(1,Math.max(0,-.00327*fr-.07276*fg+1.07602*fb)));img.data[p+3]=255}
   $('pt').getContext('2d').putImageData(img,0,0);const s=Math.min(...PT.cnt);
-  $('ptn').textContent=s+' sample'+(s===1?'':'s')+' · '+Math.round((performance.now()-PT.t0)/1000)+' s'+(PT.run?'':' · stopped')}
+  $('ptn').textContent=({draft:'Draft',std:'Standard',final:'Final'}[PT.q]||'')+' · '+PT.W+'×'+PT.H+' · '+s+' of '+PT.max+' sample'+(PT.max===1?'':'s')+' · '+Math.round((performance.now()-PT.t0)/1000)+' s'+(PT.run?'':' · stopped')}
 function ptDone(){if(PT&&PT.cnt.every((c,i)=>c>=PT.max||!PT.run)){$('ptstop').disabled=true}}
 function ptStop(close){if(!PT)return;PT.run=false;$('ptstop').disabled=true;
   if(close){PT.workers.forEach(w=>w.terminate());PT=null;$('pt').hidden=true;$('ptbar').hidden=true}}
@@ -3326,7 +3367,7 @@ $('ptstop').onclick=()=>{ptStop(false);$('ptn').textContent+=' · stopped';msg('
 $('ptclose').onclick=()=>{ptStop(true);msg('Back to the model.')};
 $('ptsave').onclick=()=>{const c=$('pt'),out=document.createElement('canvas');out.width=c.width;out.height=c.height;const g=out.getContext('2d');g.drawImage(c,0,0);
   drawLabels(g,c.width/view.getBoundingClientRect().width);
-  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-pathtraced.png';a.click()})};
+  out.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='contractor-cad-'+(PT&&PT.q==='final'?'final':'pathtraced')+'-'+c.width+'x'+c.height+'.png';a.click()})};
 addEventListener('keydown',e=>{if(e.key==='Escape'&&PT){ptStop(true);msg('Back to the model.')}});
 /* ---------- PDF drawings: any page can sit under the plan as a tracing underlay, at a scale you calibrate ---------- */
 const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';

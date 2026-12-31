@@ -30,6 +30,7 @@ The owner supplied a client's foundation/basement plan as a phone photo of the b
 ## Milestones
 | Date | Milestone | State | Commit |
 |---|---|---|---|
+| 2026-12-31 | Path tracer: Draft / Standard / Final quality, room lights, glossy and metal reflections, glowing fixtures; drawing set on ARCH C and D paper at a chosen scale, with chosen sheets | Done, tested | this commit |
 | 2026-12-31 | Flatten a photographed sheet (perspective correction from a dimensioned rectangle); vector wall recognition benchmarked on a real foundation plan (dashed lines, extension lines along wall faces, walls broken by windows) | Done, tested (see Benchmark below) | this commit |
 | 2026-12-31 | Branches consolidated: main, claude/wizardly-pasteur-2ab4kx and claude/amazing-edison-qfn3it merged into one file (see Consolidation below) | Done, tested (tests/regression.mjs 153/153; 72 browser scripts in the development container) | merge commit |
 | 2026-12-19 | Covered and screened porches (porch roof over a deck) | Done, tested | 3a7e3a7 |
@@ -117,6 +118,8 @@ The owner supplied a client's foundation/basement plan as a phone photo of the b
 | 2026-12-19 | Gable-end walls trimmed to the roof line | Done, tested; ChatGPT review pending | b206c11 |
 
 ## Partly done
+- Path tracer: no normal or roughness maps per pixel (each material's average roughness is used), no depth of field, no denoiser; indoor views need many samples (Final) to lose their grain, as light through small windows is found by chance. Room lights are small sphere lights at the room's centre; the light reaching a point beside a lamp after a bounce is capped, which slightly darkens ceilings right around lamps.
+- Drawing set: plans, elevations and sections are still pictures of the model at print resolution (about 200 dpi), not vector line drawings; elevations are rendered at a fixed 1800 px.
 - Wall length references: apply to wall labels and the wall panel; placed dimensions measure between their two ends, which can snap to a wall's finished face, framing face or centerline (and then follow that face); there is no snap to openings, stairs or room corners yet.
 - Plan wall layers: drawn on the level being edited only, for walls without a thickness override; no layer lines in sections or in 3D, no hatch for masonry or stone veneer, and the insulation symbol does not turn the corner or wrap around openings' framing.
 - Door and window schedule: marks are renumbered from the model each time (they are not stored), so adding an opening can shift later marks; no hardware, glazing or fire rating columns; marks are not shown on the 3D view.

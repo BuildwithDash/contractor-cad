@@ -1435,6 +1435,37 @@ check(r.n30 === 24 && r.got === r.want && r.hdr && r.backers === 8, 'the takeoff
   }
 }
 
+// ---- render quality and the drawing set's paper, scale and sheets ----
+{
+  await page.evaluate(() => document.getElementById('sample').click());
+  r = await page.evaluate(async () => {
+    const $ = id => document.getElementById(id), out = {}, vw = $('view').getBoundingClientRect().width;
+    $('ptq').value = 'draft'; $('ptgo').click(); await new Promise(f => setTimeout(f, 300));
+    out.draft = $('pt').width === Math.max(1, Math.round(vw * Math.min(.5, 640 / vw))) && / of 32 samples/.test($('ptn').textContent); $('ptclose').click();
+    $('ptq').value = 'final'; $('ptgo').click(); await new Promise(f => setTimeout(f, 300));
+    out.final = $('pt').width === Math.max(1, Math.round(vw * Math.min(2, 3200 / vw))) && / of 4096 samples/.test($('ptn').textContent); $('ptclose').click(); $('ptq').value = 'std';
+    const c = window.__cad, sc = c.ptScene(); out.gloss = sc.mats.some(m => m.rough < .5) && sc.mats.some(m => m.metal > .5);
+    const il = $('ilights'); if (!il.checked) il.click(); await new Promise(f => setTimeout(f, 100));
+    let n = 0; c.root.traverseVisible(o => { if (o.isPointLight) n++; }); out.lights = [c.ptScene().lights.length, n]; if (il.checked) il.click();
+    return out;
+  });
+  check(r.draft && r.final && r.gloss && r.lights[0] > 0 && r.lights[0] === r.lights[1], 'path-traced render quality: Draft at half size (32 samples), Final at twice the size (4096); glossy and metal materials and the room lights reach the tracer', JSON.stringify(r));
+  r = await page.evaluate(async () => {
+    const $ = id => document.getElementById(id), out = {}; window.print = () => { window.__pr = (window.__pr || 0) + 1; };
+    const pick = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('change')); };
+    const run = async () => { window.__pr = 0; $('prsheet').click(); for (let i = 0; i < 400 && !window.__pr; i++) await new Promise(f => setTimeout(f, 50)); const sh = $('sheet');
+      return { css: (sh.querySelector('style') || {}).textContent || '', pages: [...sh.querySelectorAll('section.pg .tb')].map(t => t.textContent), sched: !!sh.querySelector('table.sched'), tk: !!sh.querySelector('table.tk'), w: (sh.querySelector('section.pg img') || {}).naturalWidth }; };
+    pick('pjp', 'archd'); pick('pjs', '2'); let a = await run(); out.archd = /914\.4mm 609\.6mm/.test(a.css); out.quarter = a.pages.filter(t => /Plan,/.test(t)).every(t => /Scale1\/4" = 1'-0"/.test(t)) && a.w > 1800;
+    pick('pjp', 'letter'); pick('pjs', '0'); a = await run(); out.fallback = a.pages.filter(t => /Plan,/.test(t)).every(t => !/Scale1\/2"/.test(t)) && /not fit at 1\/2" = 1'-0"/.test($('status').textContent);
+    pick('pjs', ''); document.querySelectorAll('#pjsh input').forEach(i => { i.checked = i.dataset.sh === 'plan'; }); $('pjsh').dispatchEvent(new Event('change'));
+    a = await run(); out.only = a.pages.length > 0 && a.pages.every(t => /Plan,/.test(t)) && !a.sched && !a.tk;
+    const c = window.__cad, d = c.toJSON(); c.fromJSON(JSON.parse(JSON.stringify(d))); out.saved = JSON.stringify(c.S.proj);
+    document.querySelectorAll('#pjsh input').forEach(i => { i.checked = true; }); $('pjsh').dispatchEvent(new Event('change')); pick('pjp', 'letter'); $('sheet').textContent = '';
+    return out;
+  });
+  check(r.archd && r.quarter && r.fallback && r.only && r.saved === '{"sheets":["plan"]}', 'drawing set: ARCH D paper at a chosen 1/4" = 1\'-0" (rendered sharp enough), a drawing too big for the chosen scale falls back to the largest that fits and says so, only the chosen sheets print, and the choice saves with the project', JSON.stringify(r));
+}
+
 // ---- source checks ----
 {
   // two function declarations with one name: the later silently replaces the earlier (this hid the roof section panel once)
