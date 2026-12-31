@@ -181,7 +181,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
     <div class="row"><button id="pdfcal">Calibrate scale</button><button id="pdfmove">Move drawing</button></div>
     <div id="pdfclw" hidden><label for="pdfcl">Real length between the two points</label><input id="pdfcl" type="text" autocomplete="off" spellcheck="false" placeholder="e.g. 31'8 7/8&quot;"></div>
     <div class="row"><button id="pdfdet">Detect walls</button><button id="pdfdim">Read dimensions</button></div>
-    <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimlist" class="dimlist"></div>
+    <div id="dimw" hidden><p class="note" id="dimn" style="margin:4px 0"></p><div id="dimchain" class="note" style="margin:0 0 6px"></div><div id="dimlist" class="dimlist"></div>
       <div class="row"><button id="dimscale">Set scale from agreeing dimensions</button><button id="dimclose">Close</button></div></div>
     <div id="propw" hidden><h2 style="margin:6px 0 2px">Import review</h2><p class="note" id="propn" style="margin:4px 0"></p>
       <div id="propkey" class="note" style="display:flex;flex-wrap:wrap;gap:2px 10px;margin:2px 0 4px"><span><b style="color:#c2410c">■</b> exterior wall</span><span><b style="color:#f59e0b">■</b> interior wall</span><span><b style="color:#2563eb">■</b> door</span><span><b style="color:#0891b2">■</b> window</span><span><b style="color:#9333ea">■</b> stair</span><span><b style="color:#dc2626">■</b> included, uncertain</span><span><b style="color:#94a3b8">┄</b> left out</span></div>
@@ -2591,7 +2591,8 @@ function dimMeasure(bin,W,H,b,alongX,th){
     const P=u=>alongX?[u,v]:[v,u];return{a:P(A.u),b:P(B.u),len:B.u-A.u,ticks:A.tick&&B.tick}}
   return null}
 $('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H=c.height;$('pdfdim').disabled=true;
-  try{msg('Loading the text reader…');const T=await needOcr();msg('Reading the dimensions on page '+UL.page+'… This takes a few seconds.');
+  try{if(pdfUseVec()){const r=await vecDims(UL.pageObj,W);if(r&&r.found.length){DIMS={list:r.found,vec:true};UL.labels={page:UL.page,list:r.labels};dimList();
+      msg('Read '+r.found.length+' dimension'+(r.found.length===1?'':'s')+' from the drawing\'s own text (no text recognition needed). Lines are measured from its vector lines.');return}}msg('Loading the text reader…');const T=await needOcr();msg('Reading the dimensions on page '+UL.page+'… This takes a few seconds.');
     const wk=await T.createWorker('eng',1,{workerPath:OCR_JS+'worker.min.js',corePath:OCR_CORE,langPath:OCR_LANG});
     const found=[],labels=[];
     try{await wk.setParameters({tessedit_pageseg_mode:'11'});
@@ -2612,6 +2613,50 @@ $('pdfdim').onclick=async()=>{if(!UL.canvas)return;const c=UL.canvas,W=c.width,H
     msg(found.length?'Read '+found.length+' dimension'+(found.length===1?'':'s')+'. Check the list: the reader can misread text, so correct any entry by typing.':'No dimensions were read on this page. Calibrate from a labeled dimension by hand.')}
   catch(err){msg('Could not read the dimensions: '+err.message+'.')}
   finally{$('pdfdim').disabled=false}};
+/* dimension text on a vector page: the PDF's text items, joined along their baseline; each dimension's line is the vector line
+   under or through the text, cut where an extension line or tick crosses it on either side. Everything is returned in the page
+   canvas's pixels, like the text recognition */
+async function vecDims(page,W){if(!page||!UL.vec)return null;const L=await needPdf(),U=L.Util,v1=page.getViewport({scale:1}),k=W/UL.ptW,tc=await page.getTextContent();
+  const it=tc.items.filter(t=>t.str&&t.str.trim()).map(t=>{const m=U.transform(v1.transform,t.transform),fs=Math.hypot(m[2],m[3])||Math.hypot(m[0],m[1]),dx=m[0]/Math.hypot(m[0],m[1]),dy=m[1]/Math.hypot(m[0],m[1]),w=t.width*(Math.hypot(m[0],m[1])/Math.hypot(t.transform[0],t.transform[1])||1);
+    return{s:t.str,x:m[4],y:m[5],dx,dy,fs,w}});
+  // join pieces that continue one another along the same baseline
+  const used=new Set(),runs=[];it.forEach(a=>{if(used.has(a))return;used.add(a);const r={...a};let grew=true;while(grew){grew=false;for(const b of it){if(used.has(b)||Math.abs(b.dx-r.dx)>.02||Math.abs(b.dy-r.dy)>.02)continue;
+    const ex=r.x+r.dx*r.w,ey=r.y+r.dy*r.w,al=(b.x-ex)*r.dx+(b.y-ey)*r.dy,off=Math.abs(-(b.x-ex)*r.dy+(b.y-ey)*r.dx);if(off<.3*r.fs&&al>-.3*r.fs&&al<.8*r.fs){used.add(b);r.s+=(al>.2*r.fs?' ':'')+b.s;r.w=(b.x+b.dx*b.w-r.x)*r.dx+(b.y+b.dy*b.w-r.y)*r.dy;grew=true}}}runs.push(r)});
+  const segs=UL.vec.segs.filter(q=>!q[5]),found=[],labels=[];
+  runs.forEach(r=>{const t=r.s.trim();
+    // the up direction of the text (sheet y grows downward)
+    const nx=r.dy,ny=-r.dx,cx=r.x+r.dx*r.w/2+nx*r.fs*.35,cy=r.y+r.dy*r.w/2+ny*r.fs*.35;
+    if(/^[A-Z][A-Z/&' -]{2,}$/.test(t)&&ROOM_WORDS.test(t)&&!/WINDOW|DOOR|SCOPE|EXIST|PROPOSED|NEW\b/.test(t)&&Math.abs(r.dx)>.9)labels.push({t,cx:cx*k,cy:cy*k});
+    if(dimParse(t)==null)return;
+    const P=[[0,0],[r.w,0],[r.w,r.fs],[0,r.fs]].map(([u,v])=>[r.x+r.dx*u+nx*v,r.y+r.dy*u+ny*v]),bx=P.map(q=>q[0]),by=P.map(q=>q[1]);
+    const box={x0:Math.min(...bx)*k,x1:Math.max(...bx)*k,y0:Math.min(...by)*k,y1:Math.max(...by)*k};
+    // the line: parallel to the text, within about two text heights of its middle, running past it at both ends
+    let best=null;segs.forEach(q=>{const sx=q[2]-q[0],sy=q[3]-q[1],l=Math.hypot(sx,sy);if(l<r.w)return;const ux=sx/l,uy=sy/l;if(Math.abs(ux*r.dx+uy*r.dy)<.999)return;
+      const off=-(cx-q[0])*uy+(cx-q[0])*0+(cy-q[1])*ux,t0=(cx-q[0])*ux+(cy-q[1])*uy;if(Math.abs(off)>2*r.fs||t0<0||t0>l)return;if(!best||Math.abs(off)<Math.abs(best.off))best={q,ux,uy,l,t0,off}});
+    let m=null;if(best){const {q,ux,uy,l,t0}=best;let lo=0,hi=l;
+      // what crosses the line: tick marks (short, crossing near their middle) end a dimension; where there are ticks on both
+      // sides, extension lines running on through the line (to a dimension further out) are ignored
+      const X=[];segs.forEach(e=>{if(e===q)return;const ex=e[2]-e[0],ey=e[3]-e[1],el=Math.hypot(ex,ey);if(el<.5*r.fs)return;if(Math.abs((ex*ux+ey*uy)/el)>.94)return;
+        const den=ux*ey-uy*ex;if(Math.abs(den)<1e-9)return;const ax=e[0]-q[0],ay=e[1]-q[1],tt=(ax*ey-ay*ex)/den,ss=(ax*uy-ay*ux)/den;if(ss<-.02||ss>1.02||tt<-.5||tt>l+.5)return;
+        X.push({tt,tick:el<3*r.fs&&ss>.2&&ss<.8})});
+      const tk=X.filter(x=>x.tick),use=tk.some(x=>x.tt<t0-r.w/2)&&tk.some(x=>x.tt>t0+r.w/2)?tk:X;
+      use.forEach(({tt})=>{if(tt<t0-r.w/2&&tt>lo)lo=tt;if(tt>t0+r.w/2&&tt<hi)hi=tt});
+      const A=[q[0]+ux*lo,q[1]+uy*lo],B=[q[0]+ux*hi,q[1]+uy*hi];m={a:[A[0]*k,A[1]*k],b:[B[0]*k,B[1]*k],len:(hi-lo)*k,ticks:lo>0||hi<l}}
+    found.push({text:t,read:t,box,up:Math.abs(r.dx)<.5,conf:100,m,src:'text'})});
+  found.sort((p,q)=>p.box.y0-q.box.y0||p.box.x0-q.box.x0);return{found,labels}}
+/* dimension chains: dimensions whose lines run along one line, end to end, under a longer one spanning the same ends.
+   Their written values must add up to its written value */
+function dimChains(){const L=DIMS.list.filter(d=>d.m&&d.v),out=[],tol=1/32/12;
+  const ax=d=>{const dx=d.m.b[0]-d.m.a[0],dy=d.m.b[1]-d.m.a[1],l=Math.hypot(dx,dy);return{ux:dx/l,uy:dy/l,l}};
+  L.forEach(D=>{const A=ax(D),e=Math.max(2,D.m.len*.004),T=p=>(p[0]-D.m.a[0])*A.ux+(p[1]-D.m.a[1])*A.uy,N=p=>-(p[0]-D.m.a[0])*A.uy+(p[1]-D.m.a[1])*A.ux;
+    const cand=L.filter(d=>d!==D&&d.m.len<D.m.len-e&&Math.abs(Math.abs(ax(d).ux*A.ux+ax(d).uy*A.uy)-1)<1e-3&&Math.abs(N(d.m.a))>e).map(d=>{const a=T(d.m.a),b=T(d.m.b);return{d,t0:Math.min(a,b),t1:Math.max(a,b),n:N(d.m.a)}})
+      .filter(c=>c.t0>-e&&c.t1<D.m.len+e);
+    // one row of dimensions, at one offset, tiling the overall from end to end
+    const rows={};cand.forEach(c=>{const key=Math.round(c.n/(e*2));(rows[key]=rows[key]||[]).push(c)});
+    Object.values(rows).forEach(R=>{R.sort((a,b)=>a.t0-b.t0);let at=0;for(const c of R){if(Math.abs(c.t0-at)>e)return;at=c.t1}if(Math.abs(at-D.m.len)>e||R.length<2)return;
+      const sum=R.reduce((t,c)=>t+c.d.v,0);out.push({D,parts:R.map(c=>c.d),sum,ok:Math.abs(sum-D.v)<=tol})})});
+  // one result per overall dimension: the nearest row
+  const by=new Map();out.forEach(c=>{if(!by.has(c.D))by.set(c.D,c)});return[...by.values()]}
 /* the scale every dimension is checked against: the calibration, or else what most measured dimensions agree on */
 function dimRef(){const L=DIMS.list,W=UL.canvas.width,fpp=UL.ftPerPt*UL.ptW/W;L.forEach(d=>{d.v=dimParse(d.text)});
   if(UL.cal)return{fpp,from:'cal'};
@@ -2639,6 +2684,9 @@ function dimList(){if(!DIMS)return;const R=dimRef(),box=$('dimlist');box.innerHT
   const n=DIMS.list.length;$('dimn').textContent=n?n+' dimension'+(n===1?'':'s')+' read: '+ok+' match, '+bad+' to check (orange), '+na+' not checked. '+
     (R.from==='cal'?'Checked against the calibrated scale.':R.fpp?'Checked against the scale '+R.n+' of them agree on; the page is not calibrated.':'The page is not calibrated and its dimensions do not agree on one scale: it may not be drawn to scale, so rely on its written dimensions.')+
     ' Text is read automatically: correct any entry by typing.':'No dimensions were read.';
+  const C=dimChains(),cb=$('dimchain');cb.innerHTML='';C.forEach(c=>{c.D.chain=c.ok?'ok':'bad';const p=document.createElement('div');p.className=c.ok?'ok':'bad';
+    p.textContent=(c.ok?'Chain adds up: ':'Chain does not add up: ')+c.parts.map(d=>fmt(d.v)).join(' + ')+' = '+fmt(c.sum)+(c.ok?', the overall ':' but the overall reads ')+fmt(c.D.v)+(c.ok?'.':' (off by '+fmt(Math.abs(c.sum-c.D.v))+'). Check the drawing before relying on either.');cb.appendChild(p)});
+  if(DIMS.list.length&&!C.length){const p=document.createElement('div');p.textContent='No dimension chains with an overall dimension were found to check.';cb.appendChild(p)}
   $('dimscale').hidden=!(R.from==='agree');$('dimw').hidden=false;dimDraw()}
 function dimDraw(){dimObj.children.slice().forEach(o=>{dimObj.remove(o);o.geometry.dispose();o.material.dispose()});if(!DIMS||!UL.canvas)return;
   const W=UL.canvas.width,f=UL.ftPerPt*UL.ptW/W,P=q=>[UL.x+q[0]*f,UL.z+q[1]*f],col={ok:0x16a34a,bad:0xea580c,unread:0xea580c,na:0x64748b},by={};
@@ -2848,7 +2896,7 @@ $('fdxf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     S.walls=d.walls;S.rooms=[];S.roof=null;$('secp').hidden=true;S.start=null;line.visible=false;rebuild();frame(false);
     msg('Imported '+d.walls.length+' wall'+(d.walls.length===1?'':'s')+' from '+f.name+(d.centers?' (wall centerlines)':'')+', in '+d.uname+'. Add doors, windows, rooms and a roof with the tools.')})
   .catch(err=>msg('Could not import '+f.name+': '+err.message+'.'))};
-window.__cad={planGraph,plan:()=>PLAN,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
+window.__cad={planGraph,plan:()=>PLAN,dims:()=>DIMS,rarea,rnet,parseLen,fmt,S,get cam(){return cam},root,rebuild,frame,toJSON,fromJSON,pt:()=>PT,toDXF,parseDXF,refs,renderer,rs:()=>RS,rcalc:()=>roofCalc(RS),secH,ptScene,ctl,UL,prop:()=>PROP,dims:()=>DIMS,dimParse,stairGeo,LV,pen:()=>PEN,walk:{start:()=>walkStart(),end:()=>walkEnd(),keys:WK},env:()=>scene.environment};/* hook for automated tests */
 resize();setTool('wall');{const r=restore();setTimeout(pdfFromBrowser,50);if(!r){$('sample').click();setMode(false)}else if(r===1){frame(false);setMode(false)}}
 // the camera is saved locally when you stop orbiting, so a reload comes back to the same view
 ctl.addEventListener('end',()=>{if(!S.walk)autosave()});
