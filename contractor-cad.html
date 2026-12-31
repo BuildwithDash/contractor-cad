@@ -195,6 +195,7 @@ tr.h td{font-weight:600;padding-top:12px;color:var(--mute);text-align:left}
       <label for="pvo">Drawing opacity</label><input id="pvo" type="range" min="0.1" max="1" step="0.05" value="0.6">
       <div class="row"><button id="pvlik">Select likely</button><button id="pvall">Select all</button><button id="pvnone">Select none</button></div>
       <div class="row"><button id="pvarea">Detect again in an area</button></div>
+      <div id="pvalw" hidden><p class="note" id="pvaln" style="margin:2px 0"></p><div class="row"><button id="pvalign">Line up the drawing</button></div></div>
       <p class="note" style="margin:2px 0 4px">Click a proposal to include or leave it out. Drag a box to include everything inside it; Shift-drag to leave it out. Walls you have already added are kept and not proposed again.</p>
       <div class="row"><button id="propok">Add selected walls</button><button id="propno">Discard</button></div></div>
     <label for="pdfo">Drawing opacity</label><input id="pdfo" type="range" min="0.1" max="1" step="0.05" value="0.6">
@@ -2602,7 +2603,7 @@ function propDraw(){propObj.children.slice().forEach(c=>{propObj.remove(c);c.geo
   const on=PROP.list.filter(p=>p.on).length,lk=PROP.list.filter(p=>p.likely).length;
   $('propn').textContent=(PROP.src==='vector'?'Read from the drawing\'s vector lines: '+PROP.nExt+' exterior and '+PROP.nInt+' interior. ':'')+PROP.list.length+' wall'+(PROP.list.length===1?'':'s')+' found: '+lk+' likely, '+(PROP.list.length-lk)+' uncertain'+(PROP.med?' (usual thickness '+inch(PROP.med)+')':'')+'. '+on+' selected, shown in colour. '+(()=>{const O=PROP.ops,n=k=>O.filter(o=>o.kind===k).length,sel=O.filter(o=>o.on).length;
     return O.length?n('window')+' window'+(n('window')===1?'':'s')+' and '+n('door')+' door'+(n('door')===1?'':'s')+' found, '+sel+' selected, shown in colour with their swings. Openings get their width from the drawing; heights and sills are defaults for you to check. ':''})()+(PROP.stairs.length?PROP.stairs.length+' stair'+(PROP.stairs.length===1?'':'s')+' found (purple). '+PROP.stairs.map(t=>t.known?'Direction read from '+t.how+' (the arrow points up)'+(t.down?'; it goes down from this floor, so it belongs to the level below':'')+'. ':'Which end is the bottom is not known'+(t.how?' ('+t.how+')':'')+', so check its direction. ').join(''):'')+'Click a proposal to include or leave it out.';
-  $('propw').hidden=false;$('pvo').value=UL.opacity;$('pvU').checked=UL.visible;$('pvarea').setAttribute('aria-pressed',!!PROP.area)}
+  propAlignShow();$('propw').hidden=false;$('pvo').value=UL.opacity;$('pvU').checked=UL.visible;$('pvarea').setAttribute('aria-pressed',!!PROP.area)}
 function propEnd(){PBOX=null;rect.visible=false;PROP=null;propDraw();$('propw').hidden=true;if(S.tool==='prop')setTool('wall')}
 $('pdfdet').onclick=()=>{if(!UL.canvas)return;if(!UL.cal){msg('Calibrate the scale first, so detected walls get real lengths and thicknesses.');return}
   msg('Looking for walls…');setTimeout(()=>{const r=propRun();
@@ -2613,6 +2614,19 @@ function propRun(){let r=pdfUseVec()?detectWallsVec(UL.vec):null;if(!r||!r.list.
     r.list=r.list.filter(p=>!S.walls.some(w=>{const m=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2],dx=w.b[0]-w.a[0],dz=w.b[1]-w.a[1],L=Math.hypot(dx,dz)||1,
       t=((m[0]-w.a[0])*dx+(m[1]-w.a[1])*dz)/L/L,d=Math.abs((m[0]-w.a[0])*dz-(m[1]-w.a[1])*dx)/L;return t>0&&t<1&&d<Math.max(p.t,wallT(w))&&Math.abs(Math.abs(dx*(p.b[0]-p.a[0])+dz*(p.b[1]-p.a[1]))/L/(p.len||1)-1)<.05}));
     return r}
+/* line a floor plan up with another level: the shift that lands the most proposed exterior corners on wall corners of the
+   nearest level with walls (below first). Three or more matching corners within 1/4 in are needed before it is offered */
+function propAlign(){if(!PROP)return null;let ref=null;for(let k=1;k<S.levels.length&&!ref;k++)[S.lv-k,S.lv+k].forEach(i=>{if(!ref&&S.levels[i]&&S.levels[i].walls.length)ref=i});if(ref===null)return null;
+  const C=[];S.levels[ref].walls.forEach(w=>[w.a,w.b].forEach(p=>{if(!C.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.05))C.push(p)}));
+  const Q=[];PROP.list.filter(p=>p.likely&&p.ext).forEach(p=>[p.a,p.b].forEach(q=>{if(!Q.some(r=>Math.hypot(r[0]-q[0],r[1]-q[1])<.05))Q.push(q)}));if(Q.length<3||C.length<3)return null;
+  const tol=.25/12,cnt=(tx,tz)=>Q.reduce((n,q)=>n+(C.some(c=>Math.abs(q[0]+tx-c[0])<=tol&&Math.abs(q[1]+tz-c[1])<=tol)?1:0),0);let best={n:0};
+  Q.forEach(q=>C.forEach(c=>{const tx=c[0]-q[0],tz=c[1]-q[1];if(Math.hypot(tx,tz)>200)return;const n=cnt(tx,tz);if(n>best.n||n===best.n&&Math.hypot(tx,tz)<Math.hypot(best.tx,best.tz))best={n,tx,tz}}));
+  return best.n>=3?{...best,of:Q.length,ref}:null}
+function propAlignShow(){const A=propAlign(),w=$('pvalw');w.hidden=!A||Math.hypot(A.tx,A.tz)<1/192;if(w.hidden)return;
+  $('pvaln').textContent=A.n+' of '+A.of+' exterior corners line up with '+S.levels[A.ref].name+' if the drawing moves '+fmt(Math.abs(A.tx))+(A.tx>=0?' right':' left')+' and '+fmt(Math.abs(A.tz))+(A.tz>=0?' down':' up')+' on the plan.'}
+$('pvalign').onclick=()=>{const A=propAlign();if(!A)return;const T=q=>{q[0]=q16(q[0]+A.tx);q[1]=q16(q[1]+A.tz)};UL.x+=A.tx;UL.z+=A.tz;
+  PROP.list.forEach(p=>{T(p.a);T(p.b)});PROP.ops.forEach(o=>{o.c=[o.c[0]+A.tx,o.c[1]+A.tz]});PROP.stairs.forEach(t=>{t.x=q16(t.x+A.tx);t.z=q16(t.z+A.tz);t.foot=t.foot.map(q=>[q[0]+A.tx,q[1]+A.tz])});
+  ulPlace();ulRemember();propDraw();msg('Drawing moved to line up with '+S.levels[A.ref].name+': '+A.n+' exterior corners now match. Check one corner against the level below before adding walls.')};
 /* review: drag a box to include (or with Shift leave out) everything in it; in area mode the box is detected again */
 let PBOX=null;
 const pIn=(B,q)=>q[0]>=B[0]-1e-6&&q[0]<=B[1]+1e-6&&q[1]>=B[2]-1e-6&&q[1]<=B[3]+1e-6;
